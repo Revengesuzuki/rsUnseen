@@ -41,9 +41,16 @@ the check passes.
 Everything else is only listed. New files that arrive already marked are listed
 too, without an error.
 
-There is no list of exceptions. A mark that is already in the base branch never
-causes the error, so `.gitattributes` is that list, and a pull request cannot
-extend it for itself.
+Two cases are listed without the error, because the reader could already know:
+
+- The old version of the file says at its top that it is generated and must not
+  be edited. The pull request cannot change the old version.
+- The file moves into `vendor/` and `go.mod` gets the Go module it belongs to in
+  the same pull request.
+
+There is no other list of exceptions. A mark that is already in the base branch
+never causes the error, so `.gitattributes` is that list, and a pull request
+cannot extend it for itself.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -93,22 +100,30 @@ going through their merge base.
 
 GitHub publishes few of these rules. The rest was measured on real pages in
 December 2026, and [docs/display-rules.md](docs/display-rules.md) has the tables.
-Three things to keep in mind:
+Four things to keep in mind:
 
 - The page closes a diff over 400 lines or 16,000 bytes. Pull requests with fewer
   than eight files get more room, and with one or two files nothing is closed
-  below 20,000 lines. A file that the page happens to load on its own stays open
-  too, so these are reported as "may be closed".
+  below 20,000 lines.
+- These are reported as "may be closed", because a file that is loaded on its own
+  stays open. Which files are loaded alone changes with the window and with
+  scrolling, so rsUnseen cannot tell. Only the first file on the page opened every
+  time, and the report says when a long diff is that one.
 - `-diff` and `binary` in `.gitattributes` hide a file from `git diff`. GitHub
   ignores them, so rsUnseen does too.
 - If GitHub changes its page, this tool is wrong until it is updated.
 
-It was run on 14,254 merged changes from 57 public projects, up to 251 from each.
-In 13% of them something other than a deleted file was folded, partly shown,
-missing from the list or long enough to be folded. The error came up 3 times: for
-a dependency moved into a vendor folder, for generated code and for a test
-baseline. An earlier run over 7,833 changes from 32 projects had 13 errors, and
-one of those closed a file written by hand.
+Version 0.3.0 was run on 15,792 merged changes from 63 public projects that were
+not used while writing it. The error came up twice. One was a source file written
+by hand that a long line had closed. The other was a generated file with a new
+header, and its old header is recognized since then. In 12% of the changes
+something other than a deleted file was listed.
+
+To see what gets past it, 210 real changes from seven projects were hidden in up
+to 16 ways each. All 2,419 results were in the report: 1,305 as an error and 1,114
+only in the list. A change that is moved to a new file which arrives marked, or
+that follows a mark merged earlier, is never an error, so read the list too.
+[docs/measurements.md](docs/measurements.md) has the table.
 
 ## Where it runs
 
