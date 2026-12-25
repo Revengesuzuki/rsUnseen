@@ -1,0 +1,4 @@
+file defined_twice.txt
+first line
+second line
+third line

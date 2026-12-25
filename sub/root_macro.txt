@@ -1,0 +1,4 @@
+file sub/root_macro.txt
+first line
+second line
+third line

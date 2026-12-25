@@ -1,0 +1,4 @@
+file space_after.txt
+first line
+second line
+third line

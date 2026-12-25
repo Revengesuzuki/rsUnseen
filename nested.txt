@@ -1,0 +1,4 @@
+file nested.txt
+first line
+second line
+third line

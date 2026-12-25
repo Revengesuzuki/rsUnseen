@@ -1,0 +1,4 @@
+file off_then_macro.txt
+first line
+second line
+third line

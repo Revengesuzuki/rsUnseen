@@ -1,0 +1,4 @@
+file bare.txt
+first line
+second line
+third line

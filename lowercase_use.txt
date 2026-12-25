@@ -1,0 +1,4 @@
+file lowercase_use.txt
+first line
+second line
+third line

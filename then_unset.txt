@@ -1,0 +1,4 @@
+file then_unset.txt
+first line
+second line
+third line

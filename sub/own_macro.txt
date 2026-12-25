@@ -1,0 +1,4 @@
+file sub/own_macro.txt
+first line
+second line
+third line

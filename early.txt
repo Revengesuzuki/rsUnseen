@@ -1,0 +1,4 @@
+file early.txt
+first line
+second line
+third line

@@ -1,0 +1,4 @@
+file space_before.txt
+first line
+second line
+third line

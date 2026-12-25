@@ -2,3 +2,41 @@ d_nodiff_old.txt -diff
 d_binary_old.txt binary
 d_generated_old.txt linguist-generated
 d_unmarked_by_pr.txt linguist-generated
+early.txt late
+[attr]gen linguist-generated
+[attr]gentrue linguist-generated=true
+[attr]genfalse linguist-generated=false
+[attr]nogen -linguist-generated
+[attr]outer gen
+[attr]multi -diff linguist-generated
+[attr]Upper linguist-generated
+[attr]twice -linguist-generated
+[attr]twice linguist-generated
+[attr] spaced linguist-generated
+  [attr]indented linguist-generated
+[ATTR]loud linguist-generated
+[attr]binary linguist-generated
+plain.txt linguist-generated
+bare.txt gen
+withtrue.txt gentrue
+withfalse/Cargo.lock genfalse
+minus/Cargo.lock nogen
+nested.txt outer
+several.txt multi
+lowercase_use.txt upper
+uppercase_use.txt Upper
+defined_twice.txt twice
+space_after.txt spaced
+space_before.txt indented
+loud_keyword.txt loud
+builtin.txt binary
+then_unset.txt gen
+then_unset.txt -gen
+then_mark_off.txt gen
+then_mark_off.txt -linguist-generated
+off_then_macro.txt -linguist-generated
+off_then_macro.txt gen
+value.txt gen=true
+unspecified.txt linguist-generated
+unspecified.txt !gen
+[attr]late linguist-generated
