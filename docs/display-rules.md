@@ -59,9 +59,16 @@ On a first visit the page loaded files like this:
 2. The first file in the file tree is loaded on its own if it was not among them.
 3. The rest is loaded four at a time. A single file left at the end is on its own.
 
+This is what 14 pages did. On two others
+the groups were different: the second file was loaded alone as well, or a file in
+the middle was. The groups follow what is on the screen, so the window and the
+speed of scrolling change them. The order of the files does not change: folders
+come first and case is ignored, as in 3,467 of 3,467 files from 20 pull requests.
+
 So with one or two files nothing is closed for its size, and rsUnseen lists
 nothing. With three or more, a file over the limit is closed unless it is the one
-from step 2 or the single one from step 3. The browser also keeps files from
+from step 2 or ends up alone in step 3. The file from step 2 was open on all eight
+pages where it was over the limit. The browser also keeps files from
 earlier visits, which changes the groups. rsUnseen does not follow the groups and
 lists every file over the limit.
 
