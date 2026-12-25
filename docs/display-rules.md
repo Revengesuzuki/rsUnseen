@@ -206,13 +206,34 @@ groups the files: the same file was drawn when it was loaded in another group.
 | Submodule with `ignore = all` in `.gitmodules` | shown, although git leaves it out |
 | Mode change on an existing file | shown in the file header |
 | New file with mode 100755 | the mode is not shown |
-| Error that a workflow reports for a closed file, without a line number | not shown, also not after "Load Diff" |
 
 The file names were seen in a public pull request whose submodule is a public
 repository on GitHub. The same pull request had `ignore = all`.
 
 JPEG, GIF and PSD are treated as pictures because GitHub's documentation lists
 them. Only PNG was looked at.
+
+## Errors of a workflow
+
+A workflow can report an error for a file with
+`::error file=config.js,line=3::text`. Pull request #24 reported ten and a warning.
+
+| Reported on | Page |
+| --- | --- |
+| A line that the change adds | below that line |
+| Another line of the diff | below that line |
+| A line outside the diff | the page adds the lines around it and shows it there |
+| A line of a closed file | in the list of alerts, and below the line after "Load Diff" |
+| An open or closed file, without a line | not shown |
+| A file that the pull request does not change | not shown |
+
+Every file with an error that is shown has a red cross in the file tree, open or
+closed. Without a line there is no cross either. The warning was shown like the
+errors.
+
+GitHub [documents](https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md)
+a limit of 10 errors for each step. The action therefore reports up to five
+`.gitattributes` lines first, each with the files it closes, and then the files.
 
 ## How the port and the predictions were checked
 

@@ -2,6 +2,37 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## False alarms, 0.7.0
+
+25,600 merged changes from 128 projects, 200 from each. The projects were picked
+for this set. The names of the older sets were not kept, so some may be in both.
+
+| | Changes |
+| --- | --- |
+| Error | 2, and 3 with 0.6.1 |
+| Notice | 31 |
+
+- One error is right by the rule: the change marks an API description in
+  `.gitattributes` and changes it as well.
+- One is a style sheet of 204 lines that became minified build output.
+- The third is gone in 0.7.0. A bundle of 1,045,719 bytes had a source map line at
+  its end, where GitHub does not read. The change made it smaller than 512,000
+  bytes, so the same line closed it. If the old file had such a line anywhere, it is
+  no error now. A long line after that limit does not count, because it says nothing
+  about who wrote the file.
+
+The first and the third were opened on the page, and it keeps both files closed.
+
+13 notices are in one project, and ten of those split a test file into many next to
+generated ones. Five others move to another package manager or build tool, with a
+new lock file or bundle. Of the notices, only the names, the reasons and the
+titles of the changes were read.
+
+The search for the line in `.gitattributes` that closed a file was compared with
+git. In random files with macros, folders and marks that are switched off again, each
+line got a value of its own, and git printed the value of the line that counts. All
+608 answers were the same.
+
 ## Copies of closed files, 0.6.1
 
 The rule for moved files below brought four more notices. The four changes were
