@@ -44,10 +44,18 @@ public:
     // linguist-generated for each path, read from the .gitattributes files of that commit.
     std::map<std::string, Mark> marks(const std::string& commit, const std::vector<std::string>& paths) const;
 
+    // The line of one .gitattributes file that marks each path. attributes is its
+    // path and id its content. Stops after a number of lines, and leaves out paths
+    // that no line in this file marks.
+    std::map<std::string, size_t> mark_lines(const std::string& commit, const std::string& attributes, const std::string& id,
+                                             std::set<std::string> paths, size_t limit) const;
+
     std::map<std::string, std::string> blobs(const std::vector<std::string>& ids) const;
 
 private:
     std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
+    std::vector<std::string> macros(const std::string& commit) const;
+    std::map<std::string, Mark> ask(std::vector<std::string> options, const std::vector<std::string>& paths) const;
     std::string dir_;
     std::string empty_tree_;
     std::set<std::string> local_words_;  // attributes named in info/attributes

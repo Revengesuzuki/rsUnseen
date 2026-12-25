@@ -31,7 +31,11 @@ bool is_binary(const std::string& data) { return std::string_view(data).substr(0
 struct Side {
     bool generated = false;
     std::string proof;
+    size_t line = 1;
 };
+
+const std::string kMarked = "linguist-generated is set for it in ";
+constexpr size_t kMarkLines = 5;  // GitHub keeps 10 errors, and the files need some of them
 
 std::string describe(const GeneratedHit& h) {
     if (h.line) return "GitHub detects it as generated (" + h.rule + "), line " + std::to_string(h.line) + ": " + h.text;
@@ -40,12 +44,12 @@ std::string describe(const GeneratedHit& h) {
 
 // One side of the change. data is null when the file was not read.
 Side side(const std::string& path, Mark mark, const std::string* data) {
-    if (mark == Mark::Generated) return {true, "linguist-generated is set for it in .gitattributes"};
+    if (mark == Mark::Generated) return {true, kMarked + ".gitattributes"};
     if (mark == Mark::NotGenerated) return {};
     GeneratedHit h = generated_by_path(path);
     if (!h && data && !is_binary(*data))
         h = generated_by_content(path, std::string_view(*data).substr(0, kGeneratedBytes));
-    if (h) return {true, describe(h)};
+    if (h) return {true, describe(h), size_t(std::max(h.line, 1))};
     return {};
 }
 
@@ -139,6 +143,35 @@ private:
 std::array<std::string_view, 3> parts(std::string_view p) {
     const size_t name = p.rfind('/') + 1, dot = std::min(p.find('.', name + 1), p.size()), end = std::min(p.rfind('.'), p.size());
     return {p.substr(0, name), p.substr(name, dot - name), end > name ? p.substr(end) : ""};
+}
+
+// Finds the lines in changed .gitattributes files that closed something.
+void name_marks(const Git& git, const std::vector<Change>& changes, const std::map<std::string, Mark>& marks, Report& rep) {
+    std::map<std::string, Item*> open;
+    for (Item& i : rep.items)
+        if (i.hidden_here && marks.at(i.path) == Mark::Generated) open[i.path] = &i;
+    std::vector<const Change*> files;
+    for (const Change& c : changes)
+        if (is_file(c.new_mode) && (c.new_path == ".gitattributes" || c.new_path.ends_with("/.gitattributes"))) files.push_back(&c);
+    // The one closest to a file counts.
+    std::stable_sort(files.begin(), files.end(), [](const Change* a, const Change* b) { return a->new_path.size() > b->new_path.size(); });
+    size_t left = kMarkLines;
+    for (const Change* c : files) {
+        const std::string folder = c->new_path.substr(0, c->new_path.size() - 14);
+        std::set<std::string> paths, lines;
+        for (const auto& [path, item] : open)
+            if (path.starts_with(folder)) paths.insert(path);
+        if (paths.empty() || !left) continue;
+        for (const auto& [path, line] : git.mark_lines(rep.head, c->new_path, c->new_id, paths, left)) {
+            Item& i = *open.at(path);
+            i.mark_file = c->new_path;
+            i.mark_line = line;
+            i.proof.replace(kMarked.size(), 14, c->new_path + ", line " + std::to_string(line));
+            open.erase(path);
+            lines.insert(std::to_string(line));
+        }
+        left -= lines.size();
+    }
 }
 
 }  // namespace
@@ -244,7 +277,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         auto add = [&](Kind k, Shown s, std::string proof) -> Item& {
             unseen.insert(c.new_path);
             rep.items.push_back({k, s, c.new_path, c.old_path == c.new_path ? "" : c.old_path, c.added, c.removed,
-                                 std::move(proof), false});
+                                 std::move(proof)});
             return rep.items.back();
         };
         // Git and the page use the same order here.
@@ -291,8 +324,11 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
                                !side(c.old_path, old_marks.at(c.old_path), data(c.old_id)).generated;
             std::string known;
             if (hidden_here && old_marks.at(c.old_path) == Mark::None) {
-                if (says_generated(git.blobs({c.old_id}).at(c.old_id)))
+                const std::string old = git.blobs({c.old_id}).at(c.old_id);
+                if (says_generated(old))
                     known = ", its header said that it is generated before this change";
+                else if (old.size() > kGeneratedBytes && generated_by_content(c.old_path, old).line)
+                    known = ", it said so before this change, but after the 512,000 bytes that GitHub reads";
                 else if (const std::string m = modules.added_with(c.new_path); c.status == 'R' && !m.empty())
                     known = ", go.mod adds the module " + m + " in this change";
                 hidden_here = known.empty();
@@ -300,6 +336,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             if (!listed && !hidden_here) continue;
             Item& it = add(Kind::Generated, Shown::Closed, now.proof);
             it.hidden_here = hidden_here;
+            it.line = now.line;
             if (c.old_mode == kNone) arrived.push_back({rep.items.size() - 1, &c});
             it.proof += hidden_here ? ", and that was not so before this change" : known;
         } else if (listed && c.lines > kMaxLines) {
@@ -309,6 +346,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         }
     }
     rep.unseen_files = unseen.size();
+    name_marks(git, changes, new_marks, rep);
     if (arrived.empty()) return rep;
 
     // Deleting a file and adding a rewritten one that arrives closed hides the
