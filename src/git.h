@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -46,6 +47,7 @@ private:
     std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
     std::string dir_;
     std::string empty_tree_;
+    std::set<std::string> local_words_;  // attributes named in info/attributes
 };
 
 }  // namespace rsu

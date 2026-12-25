@@ -23,6 +23,7 @@ struct Item {
     long added = 0, removed = 0;
     std::string proof;
     bool hidden_here = false;  // existed before, was open before, this change closes it
+    bool notice = false;       // new and closed, and the change removes a file that was open
 };
 
 struct Report {
@@ -32,6 +33,7 @@ struct Report {
     size_t unseen_files = 0;  // files with at least one item
 
     size_t hidden_here() const;
+    size_t notices() const;
 };
 
 // Compares two commits. Throws CheckError when a part cannot be checked.

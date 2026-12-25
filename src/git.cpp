@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string_view>
 
 #include "command.h"
@@ -47,14 +48,19 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
     std::filesystem::path file(local);
     if (file.is_relative()) file = std::filesystem::path(dir_) / file;
     std::ifstream in(file, std::ios::binary);
-    std::string text{std::istreambuf_iterator<char>(in), {}};
-    if (text.find("linguist-generated") != std::string::npos)
+    for (std::string word; in >> word;) {
+        word.erase(0, word.find_first_not_of("-!"));
+        local_words_.insert(word.substr(0, word.find('=')));
+    }
+    if (local_words_.count("linguist-generated"))
         throw CheckError(file.string() + " sets linguist-generated on this machine only, remove it first");
 }
 
 std::string Git::call(std::vector<std::string> args, const std::string& input, const char* what) const {
     // The user's own attributes file says nothing about what GitHub does.
-    std::vector<std::string> all{"git", "-C", dir_, "-c", std::string("core.attributesFile=") + kNothing};
+    // On Windows and macOS git sets core.ignoreCase, and marks would then match names that GitHub leaves alone.
+    std::vector<std::string> all{"git", "-C", dir_, "-c", std::string("core.attributesFile=") + kNothing,
+                                 "-c", "core.ignoreCase=false", "-c", "diff.suppressBlankEmpty=false"};
     all.insert(all.end(), args.begin(), args.end());
     ProcessResult r = run_process(all, input);
     if (r.status != 0) {
@@ -75,7 +81,7 @@ std::string Git::merge_base(const std::string& a, const std::string& b) const {
 }
 
 std::vector<Change> Git::changes(const std::string& base, const std::string& head) const {
-    const std::string raw = call({"diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", base, head}, "", "list the changes");
+    const std::string raw = call({"diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", "--ignore-submodules=none", base, head}, "", "list the changes");
     std::vector<Change> list;
     for (sv s = raw; !s.empty();) {
         sv info = field(s);
@@ -106,7 +112,7 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
     const std::string patch =
         call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-p", "-M", "-U3", "--inter-hunk-context=0",
               "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers",
-              "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/", base, head},
+              "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", base, head},
              "", "read the diff");
 
     // Sections come in the same order as the raw list. A type change has two.
@@ -149,6 +155,18 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
 std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vector<std::string>& paths) const {
     std::map<std::string, Mark> out;
     if (paths.empty()) return out;
+    // info/attributes can also use a macro of the repository. Git takes macros from the top folder only.
+    if (!local_words_.empty()) {
+        std::istringstream macros(call({"cat-file", "--batch"}, commit + ":.gitattributes\n", "read .gitattributes"));
+        for (std::string line; std::getline(macros, line);) {
+            const size_t at = line.find("[attr]");
+            if (at == std::string::npos) continue;
+            const std::string macro = line.substr(at + 6, line.find_first_of(" \t\r", at) - at - 6);
+            if (local_words_.count(macro))
+                throw CheckError("info/attributes uses " + macro + " on this machine only, remove it first");
+        }
+    }
+
     std::string input;
     for (const auto& p : paths) input += p, input += '\0';
     const std::string text = call({"--attr-source=" + commit, "check-attr", "-z", "--stdin", "linguist-generated"}, input,

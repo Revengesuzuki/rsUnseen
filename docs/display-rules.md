@@ -2,10 +2,11 @@
 
 GitHub documents only part of this. The rest was read from real pages on
 25 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Eight pull requests made for the purpose held 113
+(`/pull/<number>/changes`). Ten pull requests made for the purpose held 176
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
+[page-check.md](page-check.md) is the list to find out.
 
 ## Generated files
 
@@ -25,6 +26,59 @@ The head commit decides. A pull request can therefore close its own files.
 
 The names and content checks are a port of `generated.rb` from Linguist 9.8.2.
 Which Linguist version github.com runs is not public.
+
+## Attribute macros
+
+`[attr]gen linguist-generated` in `.gitattributes` defines a macro, and
+`config.js gen` then marks the file. One pull request with 26 files tested this.
+The page did what `git check-attr` says in all of them.
+
+| Case | Page |
+| --- | --- |
+| Macro with `linguist-generated` or `linguist-generated=true` | closed |
+| Macro that uses another macro | closed |
+| Macro that sets `-diff` as well | closed |
+| Macro used above the line that defines it | closed |
+| Macro defined two times, first with `-linguist-generated` | closed, the last one counts |
+| `binary` defined again with `linguist-generated` | closed |
+| Macro from the top folder used by a `.gitattributes` in a subfolder | closed |
+| Macro defined in a subfolder | open |
+| `gen=true` instead of `gen` | open |
+| `gen`, and `-gen` or `-linguist-generated` in a later line | open |
+| `-linguist-generated`, and `gen` in a later line | closed |
+| `linguist-generated`, and `!gen` in a later line | closed |
+| Macro with `-linguist-generated` or `=false` on a `Cargo.lock` | open |
+| Spaces before `[attr]` | closed |
+| `[attr] gen` with a space, or `[ATTR]gen` | open |
+| `[attr]Gen` used as `gen` | open |
+
+So a macro can close files without the word `linguist-generated` next to their
+names.
+
+## Upper and lower case
+
+Another pull request with 37 files tested names that differ only in case.
+
+| Case | Page |
+| --- | --- |
+| Pattern `CONFIG.TXT` or `Web/*` for `config.txt` or `web/a.txt` | open |
+| Pattern `config.txt` for `Config.txt` | open |
+| `Linguist-Generated` as the attribute | open |
+| A file called `.GitAttributes` | ignored |
+| `linguist-generated=FALSE`, `=False`, `=no` or `=0` | closed |
+| `linguist-generated=false` on a `Cargo.lock` | open |
+| `linguist-generated=FALSE` on a `Cargo.lock` | closed |
+| `cargo.lock`, `CARGO.LOCK`, `Package-Lock.json`, `Node_Modules/` | open |
+| `B.Designer.CS` | closed, like `a.designer.cs` |
+| `b.NIB` | open, unlike `a.nib` |
+| Source map line in a `.JS` file | closed, like `.js` |
+| `// Code generated` line in a `.GO` file, or `// code generated` in a `.go` file | open |
+| `//# sourcemappingurl=` in a `.js` file | open |
+
+Only the lower case word `false` switches the mark off. Every other value sets it.
+
+Git sets `core.ignoreCase` when it makes a clone on Windows or macOS, and patterns
+then match names in any case. rsUnseen turns that off.
 
 ## Git attributes that do nothing here
 
@@ -102,9 +156,13 @@ groups the files: the same file was drawn when it was loaded in another group.
 | Binary file | "Binary file not shown." |
 | PNG image | shown as a picture |
 | Deleted file | closed behind "Load Diff" |
-| Submodule | the two commit names, not the changes between them |
+| Submodule | the two commit names, or the names of the changed files with their line counts. Never the lines |
+| Submodule with `ignore = all` in `.gitmodules` | shown, although git leaves it out |
 | Mode change on an existing file | shown in the file header |
 | New file with mode 100755 | the mode is not shown |
+
+The file names were seen in a public pull request whose submodule is a public
+repository on GitHub. The same pull request had `ignore = all`.
 
 JPEG, GIF and PSD are treated as pictures because GitHub's documentation lists
 them. Only PNG was looked at.

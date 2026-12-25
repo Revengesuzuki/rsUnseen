@@ -1,0 +1,86 @@
+# Checking that the page still works this way
+
+GitHub does not announce changes to its pull request page. Go through this list
+before a release, or when somebody reports a wrong result.
+
+Last run: 25 December 2026, for 0.4.0.
+
+## 1. Files that should be closed
+
+These pull requests of this repository were made for measuring. Sign in, because
+the page can look different without an account.
+
+| Pull request | It holds | Closed on the page |
+| --- | --- | --- |
+| #1 | marks, generated names and headers, long diffs, a binary file | 25 of 41 |
+| #10 | very long diffs | 6 of 7, the first one is open |
+| #13 | attribute macros | 14 of 26 |
+| #14 | upper and lower case | 16 of 37 |
+
+Print what rsUnseen expects:
+
+```
+git fetch origin refs/pull/13/head
+rsunseen --direct --all 37d59fb FETCH_HEAD
+```
+
+Then open `/pull/13/changes`, paste this into the browser console and wait. It
+scrolls through the page and prints every file that has no diff.
+
+```js
+(async () => {
+  const ids = new Set([...document.querySelectorAll('div[id]')].map(d => d.id).filter(id => /^diff-[0-9a-f]{64}$/.test(id)));
+  const closed = [];
+  for (const id of ids) {
+    const file = () => document.getElementById(id);
+    file().scrollIntoView();
+    for (let i = 0; i < 25 && !file().querySelector('table') && !file().innerText.includes('Load Diff'); i++)
+      await new Promise(done => setTimeout(done, 200));
+    if (!file().querySelector('table')) closed.push(file().querySelector('h3').innerText);
+  }
+  console.log(`${ids.size} files, ${closed.length} closed\n${closed.join('\n')}`);
+})();
+```
+
+- [ ] The number of files is right. If it is 0, the page is built differently now
+      and the script needs new selectors. Compare by eye.
+- [ ] Every file the console prints is in the list from rsUnseen.
+- [ ] Every file under "Closed as generated" is printed by the console.
+
+Files under "Closed as large" may be open. Which ones depends on the window, so
+the counts for #1 can move by a few.
+
+## 2. Things to look at
+
+- [ ] [webpack/webpack#24351](https://github.com/webpack/webpack/pull/24351/changes)
+      changes 3,392 files. The tab says "3000+" and the counter "0 / 3000 viewed".
+- [ ] [containerd/containerd#13163](https://github.com/containerd/containerd/pull/13163/changes)
+      turns `core/runtime/v2/README.md` into a symbolic link. The header says
+      +1 -546, the new target is there two times, and no removed line is shown.
+- [ ] [JabRef/jabref#18197](https://github.com/JabRef/jabref/pull/18197/changes)
+      moves a submodule that has `ignore = all` in `.gitmodules`. The page lists
+      two files with their line counts and none of the lines.
+- [ ] [rails/rails#60410](https://github.com/rails/rails/pull/60410/changes) adds
+      `tools/rbs_progress.rb` with mode 100755. The page does not say so.
+
+## 3. Linguist
+
+- [ ] The newest release is the one in `kLinguistVersion` in `src/generated.h`.
+      If not, compare `lib/linguist/generated.rb` between the two.
+
+```
+git ls-remote --tags --sort=-v:refname https://github.com/github-linguist/linguist | head -n 1
+```
+
+## When something is different
+
+| What changed | Where it is |
+| --- | --- |
+| Marks, macros, case | `Git::marks()` in `src/git.cpp` |
+| Generated names and content | `src/generated.cpp` |
+| Long diffs | `too_large()` in `src/scan.cpp`, `kMaxLines` in `src/scan.h` |
+| Number of files | `kMaxFiles` in `src/scan.h` |
+| Links, submodules, modes | `scan()` in `src/scan.cpp` |
+
+Write the new observation into [display-rules.md](display-rules.md) with its date,
+and add it to `tests/tests.cpp` before changing the code.
