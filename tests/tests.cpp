@@ -432,9 +432,24 @@ static void rewritten() {
     check(named({{"a.bin", {"\0"s + long_old}}, {"empty", {""}}}, with(after, {{"b.bin", {"\0"s + long_old}}, {"also_empty", {""}}})).empty(), "a binary and an empty file moved");
     check(named({{"web/config.js", {long_old}}}, {{"web/old.js", {long_old}}, {"web/x.js", {fresh}}}).empty(), "a file moved and the new file is open");
 
+    // A new module often starts with a copy of a lock file that the repository already has.
+    const std::string sum = "version = 3\n";
+    const Tree module{{"a/Cargo.lock", {sum}}, {"a/schema.yaml", {long_old}}}, copied{{"a/Cargo.lock", {sum}}, {"b/Cargo.lock", {sum}}, {"b/schema.yaml", {long_old}}};
+    const std::string seen = "b/Cargo.lock this change moves a/schema.yaml to b/schema.yaml;";
+    check(named(module, copied).empty(), "a copy of a file that was closed under the same name");
+    check(named(module, {{"b/Cargo.lock", {sum}}, {"b/schema.yaml", {long_old}}}).empty(), "the closed file itself moves");
+    check(named(module, with({{"b/Cargo.lock", {sum + "\n"}}}, copied)) == seen, "a copy with one more line");
+    check(named({{"a/list.txt", {sum}}, {"a/schema.yaml", {long_old}}}, {{"a/list.txt", {sum}}, {"b/Cargo.lock", {sum}}, {"b/schema.yaml", {long_old}}}) == seen, "a copy of an open file");
+    check(named(with(module, {{".gitattributes", {"a/Cargo.lock -linguist-generated\n"}}}), with(copied, {{".gitattributes", {"a/Cargo.lock -linguist-generated\n"}}})) == seen,
+          "a copy of a file with the same name that was open");
+    check(named(with(module, {{".gitattributes", {mark}}}), {{".gitattributes", {mark}}, {"a/Cargo.lock", {sum}}, {"b/x.gen.js", {sum}}, {"b/schema.yaml", {long_old}}}) ==
+              "b/x.gen.js this change moves a/schema.yaml to b/schema.yaml;", "a copy with another name");
+
     const auto r = repo.scan({{"web/config.js", {old}}}, after);
     const std::string text = rsu::text_report(r, false), page = rsu::markdown_report(r);
     check(r.hidden_here() == 0 && r.notices().size() == 1, "a notice is not an error");
+    check(rsu::text_report(repo.scan({{"a", {old}}}, {{"a", {fresh}}}), false).find("\nThe only changed file is open on the page") != std::string::npos, "one open file");
+    check(rsu::text_report(repo.scan({}, {{"go.lock", {"\0"s}}}), false).find("\n1 of 1 changed file has something") != std::string::npos, "one closed file");
     check(text.find("\nNOTICE: 1 new file is closed or left out while open files are removed or moved\n  web/x.gen.js  +3 -0\n") != std::string::npos &&
               text.find("Closed as generated") == std::string::npos, "the notice in the text report");
     check(page.find("#### New files closed or left out while open files are removed or moved: 1\n") != std::string::npos, "the notice in the job summary");

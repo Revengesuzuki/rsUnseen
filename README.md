@@ -57,10 +57,15 @@ A pull request can edit the workflow that runs this check. Look at changes under
 You need git 2.41 or newer, CMake 3.20 and a C++20 compiler.
 
 ```
+git clone https://github.com/Revengesuzuki/rsUnseen
+cd rsUnseen
 cmake -S . -B build
-cmake --build build
+cmake --build build --config Release
 build/rsunseen --repo path/to/project main feature
 ```
+
+With Visual Studio the program is `build\Release\rsunseen.exe`. `main` and
+`feature` are any two commits or branches of the project.
 
 `--help` lists the options. `--format json` is for scripts, and `--all` prints
 every file where the report stops after 20.
@@ -92,7 +97,8 @@ hides a change too, but git sees two unrelated files. When a new file is closed 
 comes after the first 3,000, and the same pull request removes or moves files that
 were open, the report starts with a notice that names one of them. The exit code
 stays 0, because replacing one package manager's lock file with another's looks
-the same.
+the same. A new file does not count if the project already had a closed file with
+the same name and the same content.
 
 Exit code 2 means that something could not be checked. The reason is on stderr.
 

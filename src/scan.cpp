@@ -234,7 +234,11 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     }
 
     std::set<std::string> unseen;
-    std::vector<size_t> arrived;  // items that are new text files the page keeps closed or leaves out
+    struct Arrival {
+        size_t item;
+        const Change* file;
+    };
+    std::vector<Arrival> arrived;  // new text files the page keeps closed or leaves out
     for (size_t at = 0; at < changes.size(); ++at) {
         const Change& c = changes[at];
         auto add = [&](Kind k, Shown s, std::string proof) -> Item& {
@@ -248,7 +252,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (!listed) {
             add(Kind::PastLimit, Shown::Closed,
                 "file " + std::to_string(at + 1) + " of " + std::to_string(changes.size()) + ", the page stops after 3,000");
-            if (c.old_mode == kNone && is_file(c.new_mode) && !c.binary && c.lines) arrived.push_back(rep.items.size() - 1);
+            if (c.old_mode == kNone && is_file(c.new_mode) && !c.binary && c.lines) arrived.push_back({rep.items.size() - 1, &c});
             // Only the question whether the change closed the file itself is left.
             if (c.binary || !is_file(c.old_mode) || !is_file(c.new_mode)) continue;
         }
@@ -296,7 +300,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             if (!listed && !hidden_here) continue;
             Item& it = add(Kind::Generated, Shown::Closed, now.proof);
             it.hidden_here = hidden_here;
-            if (c.old_mode == kNone) arrived.push_back(rep.items.size() - 1);
+            if (c.old_mode == kNone) arrived.push_back({rep.items.size() - 1, &c});
             it.proof += hidden_here ? ", and that was not so before this change" : known;
         } else if (listed && c.lines > kMaxLines) {
             add(Kind::Large, Shown::Closed, size + ", over the limit of 20,000 lines");
@@ -328,12 +332,32 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         return side(c->old_path, old_marks.at(c->old_path), old).generated;
     });
     if (gone.empty()) return rep;
+
+    // A copy of a file that was there before under the same name, and closed,
+    // brings nothing that was not in the repository already.
+    std::set<std::string> ids;
+    for (const Arrival& a : arrived)
+        if (rep.items[a.item].kind == Kind::Generated) ids.insert(a.file->new_id);
+    if (!ids.empty()) {
+        const auto twins = git.files_with(base, ids);
+        std::vector<std::string> paths;
+        for (const auto& [id, path] : twins) paths.push_back(path);
+        const auto marks = git.marks(base, paths);
+        const auto file_name = [](const std::string& path) { return path.substr(path.rfind('/') + 1); };
+        std::erase_if(arrived, [&](const Arrival& a) {
+            if (rep.items[a.item].kind != Kind::Generated) return false;
+            const auto [first, last] = twins.equal_range(a.file->new_id);
+            return std::any_of(first, last, [&](const auto& twin) {
+                return file_name(twin.second) == file_name(a.file->new_path) && side(twin.second, marks.at(twin.second), data(twin.first)).generated;
+            });
+        });
+    }
     const auto moved = std::count_if(gone.begin(), gone.end(), [](const Change* c) { return c->status == 'R'; });
     const std::string verb = moved == 0 ? "removes " : moved == long(gone.size()) ? "moves " : "removes or moves ";
     std::vector<std::array<std::string_view, 3>> gone_parts;
     for (const Change* c : gone) gone_parts.push_back(parts(c->old_path));
-    for (size_t n : arrived) {
-        Item& it = rep.items[n];
+    for (const Arrival& a : arrived) {
+        Item& it = rep.items[a.item];
         // The closest one has the same ending, then the same name, then the same folder.
         const auto own = parts(it.path);
         const Change* best = nullptr;

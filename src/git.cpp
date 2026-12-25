@@ -152,6 +152,20 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
     return list;
 }
 
+std::multimap<std::string, std::string> Git::files_with(const std::string& commit, const std::set<std::string>& ids) const {
+    std::multimap<std::string, std::string> out;
+    const std::string text = call({"ls-tree", "-r", "-z", "--full-tree", commit}, "", "list the files");
+    for (sv s = text; !s.empty();) {
+        // 100644 blob <id><tab><path>
+        const sv line = field(s);
+        const size_t tab = line.find('\t'), id = line.rfind(' ', tab) + 1;
+        if (tab == sv::npos || id == 0) throw CheckError("git printed something unexpected");
+        const std::string found(line.substr(id, tab - id));
+        if (line.substr(0, 3) == "100" && ids.count(found)) out.emplace(found, line.substr(tab + 1));
+    }
+    return out;
+}
+
 std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vector<std::string>& paths) const {
     std::map<std::string, Mark> out;
     if (paths.empty()) return out;
