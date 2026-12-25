@@ -58,6 +58,22 @@ cannot extend it for itself.
 | 1 | it did |
 | 2 | something could not be checked, and the reason is on stderr |
 
+## Rewritten files
+
+Somebody can delete `web/config.js` and add a rewritten `web/settings.js` that is
+marked as generated. Git sees no connection between the two, so this is no error.
+When a new file arrives closed and the same pull request removes files that were
+open, the report starts with a notice:
+
+```
+NOTICE: 1 new file arrives closed while open files are removed
+  web/settings.js  +50 -0
+      linguist-generated is set for it in .gitattributes, and this change removes web/config.js
+```
+
+The exit code stays 0, because a move from `yarn.lock` to `pnpm-lock.yaml` looks
+the same.
+
 ## On every pull request
 
 ```yaml
@@ -77,7 +93,7 @@ jobs:
 ```
 
 The list goes to the job summary, and each error becomes an annotation on the
-file. The action compiles rsUnseen first and needs no token.
+file. A notice becomes one warning. The action compiles rsUnseen first and needs no token.
 
 A pull request can also edit the workflow that runs this check. Look at changes
 under `.github/workflows` yourself.
@@ -112,17 +128,20 @@ Four things to keep in mind:
 - `-diff` and `binary` in `.gitattributes` hide a file from `git diff`. GitHub
   ignores them, so rsUnseen does too.
 - If GitHub changes its page, this tool is wrong until it is updated.
+  [docs/page-check.md](docs/page-check.md) is a short list to find that out.
 
-Version 0.3.0 was run on 15,792 merged changes from 63 public projects that were
-not used while writing it. The error came up twice. One was a source file written
-by hand that a long line had closed. The other was a generated file with a new
-header, and its old header is recognized since then. In 12% of the changes
-something other than a deleted file was listed.
+Version 0.4.0 was run on 11,293 merged changes from 58 public projects that were
+not used while writing its new rule. There was no error, and 8 changes got a
+notice. Version 0.3.0 raised 2 errors in 15,792 changes from 63 projects. One was
+a source file written by hand that a long line had closed. The other was a
+generated file with a new header, and its old header is recognized since then. In
+13% of the changes something other than a deleted file was listed.
 
-To see what gets past it, 210 real changes from seven projects were hidden in up
+To see what gets past 0.3.0, 210 real changes from seven projects were hidden in up
 to 16 ways each. All 2,419 results were in the report: 1,305 as an error and 1,114
 only in the list. A change that is moved to a new file which arrives marked, or
 that follows a mark merged earlier, is never an error, so read the list too.
+Since 0.4.0 the first of these two is a notice if the old file is removed.
 [docs/measurements.md](docs/measurements.md) has the table.
 
 ## Where it runs

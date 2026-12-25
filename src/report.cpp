@@ -19,7 +19,7 @@ const Group kGroups[] = {
     {Kind::Large, Shown::Closed, "Too large for the page"},
     {Kind::Large, Shown::MayClose, "Closed as large, unless the page loads the file on its own"},
     {Kind::Binary, Shown::Closed, "Binary, no content shown"},
-    {Kind::Submodule, Shown::Partly, "Submodules, only commit names shown"},
+    {Kind::Submodule, Shown::Partly, "Submodules, changed lines not shown"},
     {Kind::Executable, Shown::Partly, "New executable files, mode not shown"},
     {Kind::FileType, Shown::Partly, "Symbolic links, old content not shown"},
     {Kind::Deleted, Shown::Closed, "Deleted, old content closed"},
@@ -29,7 +29,7 @@ const Group kGroups[] = {
 std::vector<const Item*> pick(const Report& r, const Group& g) {
     std::vector<const Item*> v;
     for (const Item& i : r.items)
-        if (!i.hidden_here && i.kind == g.kind && i.shown == g.shown) v.push_back(&i);
+        if (!i.hidden_here && !i.notice && i.kind == g.kind && i.shown == g.shown) v.push_back(&i);
     return v;
 }
 
@@ -189,6 +189,13 @@ std::string text_report(const Report& r, bool all) {
         for (const Item& i : r.items)
             if (i.hidden_here) row(i);
     }
+    if (size_t n = r.notices()) {
+        o += "\nNOTICE: " + std::to_string(n) + (n == 1 ? " new file arrives" : " new files arrive") + " closed while open files are removed\n";
+        size_t shown = 0;
+        for (const Item& i : r.items)
+            if (i.notice && shown++ < limit) row(i);
+        if (n > limit) o += "  and " + std::to_string(n - limit) + " more, use --all to list them\n";
+    }
     for (const Group& g : kGroups) {
         const auto v = pick(r, g);
         if (v.empty()) continue;
@@ -210,7 +217,8 @@ std::string json_report(const Report& r) {
         if (!i.old_path.empty()) o += ", \"old_path\": " + json_string(i.old_path);
         o += ", \"kind\": " + json_string(name(i.kind)) + ", \"shown\": " + json_string(name(i.shown)) +
              ", \"added\": " + std::to_string(i.added) + ", \"removed\": " + std::to_string(i.removed) +
-             ", \"error\": " + (i.hidden_here ? "true" : "false") + ", \"proof\": " + json_string(i.proof) + "}";
+             ", \"error\": " + (i.hidden_here ? "true" : "false") +
+             ", \"notice\": " + (i.notice ? "true" : "false") + ", \"proof\": " + json_string(i.proof) + "}";
     }
     return o + (r.items.empty() ? "]\n}\n" : "\n  ]\n}\n");
 }
@@ -227,12 +235,18 @@ std::string markdown_report(const Report& r) {
         }
         if (v.size() > limit) o += "\nand " + std::to_string(v.size() - limit) + " more in the job log\n";
     };
-    std::vector<const Item*> bad;
-    for (const Item& i : r.items)
+    std::vector<const Item*> bad, notices;
+    for (const Item& i : r.items) {
         if (i.hidden_here) bad.push_back(&i);
+        if (i.notice) notices.push_back(&i);
+    }
     if (!bad.empty()) {
         o += "\n#### Changed and closed by the same pull request: " + std::to_string(bad.size()) + "\n";
         table(bad);
+    }
+    if (!notices.empty()) {
+        o += "\n#### New files that arrive closed while open files are removed: " + std::to_string(notices.size()) + "\n";
+        table(notices);
     }
     for (const Group& g : kGroups) {
         const auto v = pick(r, g);
@@ -250,6 +264,14 @@ std::string annotations(const Report& r) {
         if (i.hidden_here)
             o += "::error file=" + command_value(i.path, true) +
                  ",title=Changed and closed by the same pull request::" + command_value(visible(i.proof), false) + "\n";
+    // One is enough, a large change can have thousands.
+    for (const Item& i : r.items)
+        if (i.notice) {
+            const size_t n = r.notices();
+            o += "::warning file=" + command_value(i.path, true) + ",title=New files that arrive closed while open files are removed::" +
+                 command_value(visible(i.proof) + (n > 1 ? ". The job summary lists " + std::to_string(n) + " such files." : ""), false) + "\n";
+            break;
+        }
     return o;
 }
 

@@ -2,6 +2,7 @@
 #include "scan.h"
 
 #include <algorithm>
+#include <array>
 #include <set>
 
 #include "generated.h"
@@ -122,10 +123,24 @@ private:
     std::map<std::string, const Change*> changed_;
 };
 
+// How much two paths have in common: the ending, the folder, the name.
+int alike(const std::string& a, const std::string& b) {
+    auto cut = [](const std::string& p) {
+        const size_t name = p.rfind('/') + 1, dot = std::min(p.find('.', name + 1), p.size()), end = std::min(p.rfind('.'), p.size());
+        return std::array{p.substr(0, name), p.substr(name, dot - name), end > name ? p.substr(end) : ""};
+    };
+    const auto x = cut(a), y = cut(b);
+    return (x[2] == y[2]) * 4 + (x[1] == y[1]) * 2 + (x[0] == y[0]);
+}
+
 }  // namespace
 
 size_t Report::hidden_here() const {
     return size_t(std::count_if(items.begin(), items.end(), [](const Item& i) { return i.hidden_here; }));
+}
+
+size_t Report::notices() const {
+    return size_t(std::count_if(items.begin(), items.end(), [](const Item& i) { return i.notice; }));
 }
 
 const char* name(Kind k) {
@@ -207,6 +222,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     }
 
     std::set<std::string> unseen;
+    std::vector<size_t> arrived;  // items that are new files, closed as generated
     for (size_t at = 0; at < changes.size(); ++at) {
         const Change& c = changes[at];
         auto add = [&](Kind k, Shown s, std::string proof) -> Item& {
@@ -229,7 +245,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
                 c.old_mode != kSubmodule   ? "new submodule at " + id(c.new_id)
                 : c.new_mode != kSubmodule ? "submodule removed, it was at " + id(c.old_id)
                                            : "moved from " + id(c.old_id) + " to " + id(c.new_id) +
-                                                 ", the page names the commits and not their changes");
+                                                 ", the page does not show the changed lines");
             continue;
         }
         if (c.new_mode == kNone) {
@@ -267,6 +283,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             if (!listed && !hidden_here) continue;
             Item& it = add(Kind::Generated, Shown::Closed, now.proof);
             it.hidden_here = hidden_here;
+            if (c.old_mode == kNone) arrived.push_back(rep.items.size() - 1);
             it.proof += hidden_here ? ", and that was not so before this change" : known;
         } else if (listed && c.lines > kMaxLines) {
             add(Kind::Large, Shown::Closed, size + ", over the limit of 20,000 lines");
@@ -275,6 +292,31 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         }
     }
     rep.unseen_files = unseen.size();
+    if (arrived.empty()) return rep;
+
+    // Deleting a file and adding a rewritten one that arrives closed hides the
+    // change, and git sees two unrelated files. Name the file that went away.
+    std::vector<const Change*> gone;
+    std::set<std::string> gone_ids;
+    for (const Change& c : changes)
+        if (is_file(c.old_mode) && !is_file(c.new_mode) && !c.binary && c.removed) {
+            gone.push_back(&c);
+            if (needs(c.old_path, old_marks.at(c.old_path))) gone_ids.insert(c.old_id);
+        }
+    const auto gone_blobs = git.blobs({gone_ids.begin(), gone_ids.end()});
+    std::erase_if(gone, [&](const Change* c) {
+        const auto it = gone_blobs.find(c->old_id);
+        return side(c->old_path, old_marks.at(c->old_path), it == gone_blobs.end() ? nullptr : &it->second).generated;
+    });
+    if (gone.empty()) return rep;
+    for (size_t n : arrived) {
+        Item& it = rep.items[n];
+        const Change* best = *std::max_element(gone.begin(), gone.end(), [&](const Change* a, const Change* b) {
+            return std::pair{alike(a->old_path, it.path), a->removed} < std::pair{alike(b->old_path, it.path), b->removed};
+        });
+        it.notice = true;
+        it.proof += ", and this change removes " + (gone.size() == 1 ? "" : std::to_string(gone.size()) + " open files, among them ") + best->old_path;
+    }
     return rep;
 }
 

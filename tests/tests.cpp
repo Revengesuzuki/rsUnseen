@@ -8,6 +8,7 @@
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -183,6 +184,53 @@ static void measured_page() {
     expect(repo.scan(a, b), want, "measured page");
 }
 
+// Two more pull requests read on github.com on 25 December 2026: attribute
+// macros, and names that differ only in upper and lower case.
+static void macros_and_case() {
+    Repo repo("macros");
+    repo.git({"config", "core.ignoreCase", "true"});  // the default on Windows and macOS
+    const std::string text = "first line\nsecond line\n";
+    auto page = [&](const std::string& marks, const std::string& closed, const std::string& open, Tree extra, const std::string& title) {
+        std::map<std::string, std::string> want;
+        extra[".gitattributes"] = {marks};
+        for (const auto& [list, shut] : {std::pair{closed, true}, std::pair{open, false}}) {
+            std::istringstream names(list);
+            for (std::string p; names >> p;) {
+                if (!extra.count(p)) extra[p] = {text};
+                if (shut) want[p] = "generated closed";
+            }
+        }
+        expect(repo.scan({}, extra), want, title);
+    };
+    page("early late\n"
+         "[attr]gen linguist-generated\n[attr]gentrue linguist-generated=true\n[attr]genfalse linguist-generated=false\n"
+         "[attr]nogen -linguist-generated\n[attr]outer gen\n[attr]multi -diff linguist-generated\n[attr]Upper linguist-generated\n"
+         "[attr]twice -linguist-generated\n[attr]twice linguist-generated\n[attr] spaced linguist-generated\n"
+         "  [attr]indented linguist-generated\n[ATTR]loud linguist-generated\n[attr]binary linguist-generated\n"
+         "bare gen\nwithtrue gentrue\na/Cargo.lock genfalse\nb/Cargo.lock nogen\nnested outer\nseveral multi\n"
+         "lowercase_use upper\nuppercase_use Upper\ndefined_twice twice\nspace_after spaced\nspace_before indented\n"
+         "loud_keyword loud\nbuiltin binary\nthen_unset gen\nthen_unset -gen\nthen_mark_off gen\n"
+         "then_mark_off -linguist-generated\noff_then_macro -linguist-generated\noff_then_macro gen\nvalue gen=true\n"
+         "unspecified linguist-generated\nunspecified !gen\n[attr]late linguist-generated\n",
+         "early bare withtrue nested several uppercase_use defined_twice space_before builtin off_then_macro unspecified sub/root_macro",
+         "a/Cargo.lock b/Cargo.lock lowercase_use space_after loud_keyword then_unset then_mark_off value sub/own_macro",
+         {{"sub/.gitattributes", {"[attr]subgen linguist-generated\nown_macro subgen\nroot_macro gen\n"}}}, "macros");
+
+    const std::string go = "enerated by hand. DO NOT EDIT.\npackage a\n", js = "var a = 1;\nvar b = 2;\n//# source";
+    page("PATTERN_UPPER.TXT linguist-generated\npattern_lower.txt linguist-generated\nexact.txt linguist-generated\n"
+         "Folder_Upper/* linguist-generated\nattribute_name Linguist-Generated\nfalse_upper linguist-generated=FALSE\n"
+         "false_title linguist-generated=False\ntrue_upper linguist-generated=TRUE\nno linguist-generated=no\n"
+         "v1/Cargo.lock linguist-generated=FALSE\nv2/Cargo.lock linguist-generated=false\n",
+         "exact.txt false_upper false_title true_upper no v1/Cargo.lock v3/Cargo.lock package-lock.json n1/node_modules/a.txt "
+         "a.designer.cs B.Designer.CS a.nib code/a.go code/a.js code/b.JS",
+         "pattern_upper.txt Pattern_Lower.txt folder_upper/a.txt attribute_name v2/Cargo.lock cargo.lock CARGO.LOCK "
+         "Package-Lock.json n2/Node_Modules/a.txt b.NIB attrfile/a.txt code/b.GO code/c.go code/c.js",
+         {{"attrfile/.GitAttributes", {"a.txt linguist-generated\n"}},
+          {"code/a.go", {"// Code g" + go}}, {"code/b.GO", {"// Code g" + go}}, {"code/c.go", {"// code g" + go}},
+          {"code/a.js", {js + "MappingURL=a.js.map\n"}}, {"code/b.JS", {js + "MappingURL=a.js.map\n"}}, {"code/c.js", {js + "mappingurl=a.js.map\n"}}},
+         "upper and lower case");
+}
+
 static void hide_and_change() {
     Repo repo("hide");
     const std::string mark = "*.gen linguist-generated\n";
@@ -269,6 +317,50 @@ static void known_before() {
     check(moved({}, {{".gitattributes", {"go.mod linguist-generated\n"}}}) == error, "go.mod is closed as well");
 }
 
+// A file is deleted and a rewritten one arrives closed. Not an error, but the
+// report puts it on top and names the file that went away.
+static void rewritten() {
+    Repo repo("rewritten");
+    const std::string mark = "*.gen.js linguist-generated\n", old = "a\nb\nc\n", fresh = "1\n2\n3\n";
+    auto named = [&](const Tree& a, const Tree& b) {
+        std::string s;
+        const auto r = repo.scan(a, b);
+        for (const auto& i : r.items)
+            if (i.notice) s += i.path + (i.hidden_here ? " error" : "") + i.proof.substr(i.proof.find(", and") + 5) + ";";
+        return s;
+    };
+    const Tree after{{"web/x.gen.js", {fresh}}, {".gitattributes", {mark}}};
+    auto with = [](Tree t, const Tree& more) { t.insert(more.begin(), more.end()); return t; };
+
+    check(named({{"web/config.js", {old}}}, after) == "web/x.gen.js this change removes web/config.js;", "deleted and rewritten");
+    check(named({{"web/config.js", {old}}, {".gitattributes", {mark}}}, after) == "web/x.gen.js this change removes web/config.js;", "the mark was there before");
+    check(named({{"web/config.js", {old}}}, with(after, {{"web/config.js", {"x.gen.js", "120000"}}})) == "web/x.gen.js this change removes web/config.js;", "the old name becomes a link");
+    check(named({{"a.go", {old}}}, {{"b.go", {"// Code generated by x\n\n" + fresh}}}) == "b.go this change removes a.go;", "a header in the new file");
+    check(named({{"lib/x.js", {old}}, {"web/long.css", {rows(50, 20)}}, {"web/a.js", {old}}}, after) ==
+              "web/x.gen.js this change removes 3 open files, among them lib/x.js;", "the closest name is chosen");
+    check(named({{"web/config.js", {old}}}, with(after, {{"web/config.js", {old}}})).empty(), "nothing was deleted");
+    check(named({{"web/old.gen.js", {old}}, {".gitattributes", {mark}}}, after).empty(), "the deleted file was closed already");
+    check(named({{"old.go", {"// Code generated by x\n\n" + old}}}, after).empty(), "the deleted file had a generated header");
+    check(named({{"old.bin", {std::string("\0\1", 2)}}, {"empty", {""}}}, after).empty(), "a binary and an empty file were deleted");
+    check(named({{"web/config.js", {old}}}, {{"web/x.js", {fresh}}}).empty(), "the new file is open");
+
+    const auto r = repo.scan({{"web/config.js", {old}}}, after);
+    const std::string text = rsu::text_report(r, false), page = rsu::markdown_report(r);
+    check(r.hidden_here() == 0 && r.notices() == 1, "a notice is not an error");
+    check(text.find("\nNOTICE: 1 new file arrives closed while open files are removed\n  web/x.gen.js  +3 -0\n") != std::string::npos &&
+              text.find("Closed as generated") == std::string::npos, "the notice in the text report");
+    check(page.find("#### New files that arrive closed while open files are removed: 1\n") != std::string::npos, "the notice in the job summary");
+    check(rsu::json_report(r).find("\"error\": false, \"notice\": true") != std::string::npos, "the notice in json");
+    check(rsu::annotations(r).rfind("::warning file=web/x.gen.js,title=", 0) == 0, "the notice is a warning on the file");
+
+    Tree many = after;
+    for (int i = 0; i < 30; ++i) many["web/" + std::to_string(i) + ".gen.js"] = {fresh + std::to_string(i) + "\n"};
+    const auto m = repo.scan({{"web/config.js", {old}}}, many);
+    const std::string notes = rsu::annotations(m);
+    check(rsu::text_report(m, false).find("  and 11 more, use --all") != std::string::npos, "20 notices in the text report");
+    check(notes.find("::warning") == notes.rfind("::warning") && notes.find("lists 31 such files") != std::string::npos, "one warning for many files");
+}
+
 static void first_file() {
     Repo repo("first");
     Tree a, b;
@@ -302,6 +394,12 @@ static void kinds() {
             {"huge.txt", "large closed"},
             {"wide.txt", "large may be closed"}},
            "kinds");
+
+    // The page shows such a submodule, whatever .gitmodules asks git to do.
+    const File quiet{"[submodule \"sub\"]\n\tpath = sub\n\turl = ./x\n\tignore = all\n"};
+    std::ofstream(repo.dir / ".gitmodules") << quiet.content;
+    expect(repo.scan({{"sub", {c1, "160000"}}, {".gitmodules", quiet}}, {{"sub", {c2, "160000"}}, {".gitmodules", quiet}}),
+           {{"sub", "submodule partly shown"}}, "submodule with ignore = all");
 }
 
 // Diffs seen open or closed on github.com while they were loaded together with
@@ -426,9 +524,16 @@ static void program(const std::string& exe) {
     }
 
     // Marks that only exist in this clone say nothing about GitHub.
-    fs::create_directories(repo.dir / ".git" / "info");
-    std::ofstream(repo.dir / ".git" / "info" / "attributes") << "a linguist-generated\n";
-    check(run({base, open}).status == 2, "local marks are refused");
+    const std::string macro = repo.commit({{"a", {"2\n"}}, {"b", {"1\n"}}, {".gitattributes", {"[attr]gen linguist-generated\n[attr]lfs filter=lfs -text\n"}}}, base);
+    auto local = [&](const std::string& marks, const std::string& head) {
+        fs::create_directories(repo.dir / ".git" / "info");
+        std::ofstream(repo.dir / ".git" / "info" / "attributes") << marks;
+        return run({base, head}).status;
+    };
+    check(local("a linguist-generated\n", open) == 2, "local marks are refused");
+    check(local("a gen\n", macro) == 2, "local use of a macro is refused");
+    check(local("a -gen\n", macro) == 2, "local use of a macro that is switched off is refused");
+    check(local("a filter=lfs -text\n", macro) == 0, "other local attributes are fine");
 }
 
 static void rules() {
@@ -460,9 +565,11 @@ int main(int argc, char** argv) {
     set_env("GITHUB_STEP_SUMMARY", "");
     rules();
     measured_page();
+    macros_and_case();
     hide_and_change();
     kinds();
     known_before();
+    rewritten();
     first_file();
     size_limits();
     links();
