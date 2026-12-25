@@ -1,0 +1,4 @@
+file spaces/tab.txt
+first line
+second line
+third line

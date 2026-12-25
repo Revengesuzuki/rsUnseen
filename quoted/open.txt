@@ -1,0 +1,4 @@
+file quoted/open.txt
+first line
+second line
+third line

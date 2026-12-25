@@ -1,0 +1,4 @@
+file spaces/trailing.txt
+first line
+second line
+third line

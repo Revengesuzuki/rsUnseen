@@ -1,0 +1,4 @@
+file spaces/class x.txt
+first line
+second line
+third line

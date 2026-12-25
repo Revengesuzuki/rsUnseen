@@ -1,0 +1,4 @@
+file quoted/plain.txt
+first line
+second line
+third line

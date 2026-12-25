@@ -1,0 +1,4 @@
+file quoted/glued.txt
+first line
+second line
+third line

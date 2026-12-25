@@ -1,0 +1,4 @@
+file quoted/single.txt
+first line
+second line
+third line

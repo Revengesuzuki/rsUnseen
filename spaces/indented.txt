@@ -1,0 +1,4 @@
+file spaces/indented.txt
+first line
+second line
+third line

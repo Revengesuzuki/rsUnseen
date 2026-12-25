@@ -1,0 +1,4 @@
+file quoted/star1.txt
+first line
+second line
+third line
