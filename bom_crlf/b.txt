@@ -1,0 +1,4 @@
+file bom_crlf/b.txt
+first line
+second line
+third line

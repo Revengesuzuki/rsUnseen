@@ -1,0 +1,4 @@
+file bom_note/a.txt
+first line
+second line
+third line
