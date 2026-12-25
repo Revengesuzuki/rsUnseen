@@ -2,6 +2,25 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Copies of closed files, 0.6.1
+
+The rule for moved files below brought four more notices. The four changes were
+opened and read:
+
+- One moves a whole project into a folder. Three new files come after the first
+  3,000, and one of them is an executable script. The notice is right.
+- One adds test files under `node_modules/` that somebody wrote by hand. The page
+  keeps them closed, so the notice is right.
+- One adds generated headers next to moved tests. Nothing is wrong there, but the
+  report cannot know that.
+- One adds a `go.sum` to a new module, and the same file with the same content was
+  already in the module it came from. That notice was useless.
+
+Since 0.6.1 a new closed file does not count if the project already had a closed
+file with the same name and the same content. In the 36,400 changes this leaves 38
+notices of 40, and three other notices list fewer files, one of them 152 instead
+of 217. The 840 hidden changes below give the same result as with 0.6.0.
+
 ## Files that git takes for moved, 0.6.0
 
 Somebody deletes `web/config.js`, puts its old content into a new `web/old.js` and
