@@ -4,17 +4,18 @@ on:
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
-      other_systems:
-        description: Also build on Windows and macOS
-        type: boolean
-        default: false
+      system:
+        description: System to build on
+        type: choice
+        options: [linux, windows, macos]
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.system }}
   cancel-in-progress: true
 jobs:
   linux:
+    if: github.event_name == 'pull_request' || inputs.system == 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -28,12 +29,8 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: ./
   other:
-    if: github.event_name == 'workflow_dispatch' && inputs.other_systems
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
+    if: inputs.system == 'windows' || inputs.system == 'macos'
+    runs-on: ${{ inputs.system == 'windows' && 'windows-2022' || 'macos-15' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
