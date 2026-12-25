@@ -112,9 +112,9 @@ one of those closed a file written by hand.
 
 ## Where it runs
 
-The tests pass on Ubuntu 24.04, macOS 15 and Windows Server 2022. The action has
-only been run on Ubuntu 24.04. GitLab, Bitbucket and GitHub Enterprise Server fold files by
-their own rules, and rsUnseen does not know those.
+The tests pass on Ubuntu 24.04, macOS 15 and Windows Server 2022, and the action
+has been run on all three. GitLab, Bitbucket and GitHub Enterprise Server fold
+files by their own rules, and rsUnseen does not know those.
 
 ## License
 
