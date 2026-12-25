@@ -21,6 +21,7 @@ target_compile_definitions(rsunseen PRIVATE RSUNSEEN_VERSION="${PROJECT_VERSION}
 foreach(t rsunseen_core rsunseen)
   if(MSVC)
     target_compile_options(${t} PRIVATE /W4 /permissive- /utf-8)
+    target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
   else()
     target_compile_options(${t} PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
   endif()
