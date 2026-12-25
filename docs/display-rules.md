@@ -206,6 +206,7 @@ groups the files: the same file was drawn when it was loaded in another group.
 | Submodule with `ignore = all` in `.gitmodules` | shown, although git leaves it out |
 | Mode change on an existing file | shown in the file header |
 | New file with mode 100755 | the mode is not shown |
+| Error that a workflow reports for a closed file, without a line number | not shown, also not after "Load Diff" |
 
 The file names were seen in a public pull request whose submodule is a public
 repository on GitHub. The same pull request had `ignore = all`.

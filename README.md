@@ -46,8 +46,9 @@ jobs:
       - uses: Revengesuzuki/rsUnseen@main
 ```
 
-The list goes to the job summary, and an error is also shown on the file. The
-action compiles rsUnseen first and needs no token.
+The list goes to the job summary, and an error makes the check fail. GitHub does
+not show the error next to the file, so open the failed check. The action compiles
+rsUnseen first and needs no token.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
