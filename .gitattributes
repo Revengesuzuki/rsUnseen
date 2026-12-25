@@ -2,3 +2,4 @@ d_nodiff_old.txt -diff
 d_binary_old.txt binary
 d_generated_old.txt linguist-generated
 d_unmarked_by_pr.txt linguist-generated
+d_plain.txt linguist-generated
