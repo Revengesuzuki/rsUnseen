@@ -10,7 +10,7 @@ endif()
 
 find_package(Threads REQUIRED)
 
-add_library(rsunseen_core STATIC src/command.cpp src/generated.cpp src/git.cpp src/report.cpp src/scan.cpp)
+add_library(rsunseen_core STATIC src/command.cpp src/generated.cpp src/git.cpp src/lockfile.cpp src/report.cpp src/scan.cpp)
 target_include_directories(rsunseen_core PUBLIC src)
 target_link_libraries(rsunseen_core PUBLIC Threads::Threads)
 
