@@ -1,0 +1,44 @@
+name: CI
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      other_systems:
+        description: Also build on Windows and macOS
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: cmake -S . -B build && cmake --build build --parallel 4
+      - run: ctest --test-dir build --output-on-failure
+      - name: Run the action on this pull request
+        if: github.event_name == 'pull_request'
+        uses: ./
+  other:
+    if: github.event_name == 'workflow_dispatch' && inputs.other_systems
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release --parallel 4
+      - run: ctest --test-dir build -C Release --output-on-failure

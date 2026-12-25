@@ -1,0 +1,37 @@
+name: rsUnseen
+description: Lists the changes your pull request page did not show you.
+author: Revengesuzuki
+branding:
+  icon: eye-off
+  color: orange
+inputs:
+  base:
+    description: Commit the change starts from. Default is the base of the pull request.
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Commit the change ends at. Default is the head of the pull request.
+    default: ${{ github.event.pull_request.head.sha }}
+  path:
+    description: Folder of the checked out repository.
+    default: .
+runs:
+  using: composite
+  steps:
+    - name: Build rsUnseen
+      shell: bash
+      env:
+        SOURCE: ${{ github.action_path }}
+      run: |
+        cmake -S "$SOURCE" -B "$RUNNER_TEMP/rsunseen" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF > "$RUNNER_TEMP/rsunseen.log" 2>&1 &&
+        cmake --build "$RUNNER_TEMP/rsunseen" --config Release --target rsunseen --parallel 4 >> "$RUNNER_TEMP/rsunseen.log" 2>&1 ||
+        { cat "$RUNNER_TEMP/rsunseen.log"; exit 2; }
+    - name: List what the page keeps closed
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        REPO: ${{ inputs.path }}
+      run: |
+        program="$RUNNER_TEMP/rsunseen/rsunseen"
+        if [ ! -f "$program" ]; then program="$RUNNER_TEMP/rsunseen/Release/rsunseen.exe"; fi
+        "$program" --repo "$REPO" --format github "$BASE" "$HEAD"

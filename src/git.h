@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace rsu {
+
+// Something could not be checked. The program ends with exit code 2.
+struct CheckError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+struct Change {
+    char status = 'M';  // A D M R C T
+    std::string old_mode, new_mode;
+    std::string old_id, new_id;
+    std::string old_path, new_path;
+
+    // Size of the diff as GitHub counts it: hunk headers, context, changes
+    // and "\ No newline" lines.
+    long lines = 0;
+    long bytes = 0;
+    long added = 0;
+    long removed = 0;
+    bool binary = false;
+};
+
+enum class Mark { None, Generated, NotGenerated };
+
+class Git {
+public:
+    explicit Git(std::string dir);
+
+    std::string commit(const std::string& name) const;
+    std::string merge_base(const std::string& a, const std::string& b) const;
+    std::vector<Change> changes(const std::string& base, const std::string& head) const;
+
+    // linguist-generated for each path, read from the .gitattributes files of that commit.
+    std::map<std::string, Mark> marks(const std::string& commit, const std::vector<std::string>& paths) const;
+
+    std::map<std::string, std::string> blobs(const std::vector<std::string>& ids) const;
+
+private:
+    std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
+    std::string dir_;
+    std::string empty_tree_;
+};
+
+}  // namespace rsu

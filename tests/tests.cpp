@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Builds small repositories with git plumbing and checks what the tool says.
+// usage: rsunseen_tests <path to rsunseen>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "generated.h"
+#include "process.h"
+#include "report.h"
+#include "scan.h"
+
+namespace fs = std::filesystem;
+using namespace std::string_literals;
+
+static int failed = 0, passed = 0;
+
+static void check(bool ok, const std::string& what) {
+    if (ok) { ++passed; return; }
+    ++failed;
+    std::cout << "FAILED: " << what << "\n";
+}
+
+struct File {
+    std::string content;
+    std::string mode = "100644";
+};
+using Tree = std::map<std::string, File>;
+
+struct Repo {
+    fs::path dir;
+
+    explicit Repo(const std::string& name) {
+        dir = fs::temp_directory_path() / ("rsunseen-test-" + name);
+        fs::remove_all(dir);
+        fs::create_directories(dir);
+        git({"init", "-q"});
+    }
+    ~Repo() {
+        std::error_code e;
+        fs::remove_all(dir, e);
+    }
+
+    std::string git(std::vector<std::string> a, const std::string& in = {}) const {
+        std::vector<std::string> all{"git", "-C", dir.string(), "-c", "user.name=Test", "-c", "user.email=test@example.invalid"};
+        all.insert(all.end(), a.begin(), a.end());
+        auto r = rsu::run_process(all, in);
+        if (r.status != 0) {
+            std::cout << "git " << a[0] << " failed: " << r.err << "\n";
+            std::exit(3);
+        }
+        while (!r.out.empty() && (r.out.back() == '\n' || r.out.back() == '\r')) r.out.pop_back();
+        return r.out;
+    }
+
+    // Goes through the index only, so odd names work on every system.
+    std::string commit(const Tree& t, const std::string& parent = {}) const {
+        git({"read-tree", "--empty"});
+        std::string index;
+        for (const auto& [path, f] : t) {
+            std::string id = f.mode == "160000" ? f.content : git({"hash-object", "-w", "--stdin", "--no-filters"}, f.content);
+            index += f.mode + " " + id + "\t" + path + '\0';
+        }
+        git({"update-index", "-z", "--index-info"}, index);
+        std::vector<std::string> a{"commit-tree", git({"write-tree"}), "-m", "x"};
+        if (!parent.empty()) a.insert(a.end(), {"-p", parent});
+        return git(a);
+    }
+
+    rsu::Report scan(const Tree& before, const Tree& after) const {
+        std::string a = commit(before), b = commit(after, a);
+        return rsu::scan(rsu::Git(dir.string()), a, b);
+    }
+};
+
+static std::string row(int i, size_t width) {
+    char n[16];
+    std::snprintf(n, sizeof n, "%05d ", i);
+    std::string s = n;
+    while (s.size() < width) s += "abcdefghijklmnopqrstuvwxyz0123456789";
+    return s.substr(0, width);
+}
+
+static std::string rows(int count, size_t width, int mark_every = 0) {
+    std::string s;
+    for (int i = 0; i < count; ++i) {
+        std::string r = row(i, width);
+        if (mark_every && i % mark_every == 0) r.back() = '!';
+        s += r + "\n";
+    }
+    return s;
+}
+
+// "kind shown" for each path, with a star when the change closed the file itself.
+static std::map<std::string, std::string> said(const rsu::Report& r) {
+    std::map<std::string, std::string> m;
+    for (const auto& i : r.items) {
+        std::string& s = m[i.path];
+        s += (s.empty() ? ""s : ", "s) + name(i.kind) + " " + name(i.shown) + (i.hidden_here ? "*" : "");
+    }
+    return m;
+}
+
+static void expect(const rsu::Report& r, const std::map<std::string, std::string>& want, const std::string& title) {
+    const auto got = said(r);
+    for (const auto& [p, s] : want) {
+        auto it = got.find(p);
+        check(it != got.end() && it->second == s, title + ": " + rsu::visible(p) + " should be \"" + s + "\" but is \"" +
+                                                      (it == got.end() ? "not listed" : it->second) + "\"");
+    }
+    for (const auto& [p, s] : got) check(want.count(p) > 0, title + ": " + rsu::visible(p) + " should not be listed, it is \"" + s + "\"");
+}
+
+// The files of the pull requests that were read on github.com on 25 December 2026.
+static void measured_page() {
+    Repo repo("page");
+    Tree a, b;
+    std::map<std::string, std::string> want;
+    const std::string closed = "generated closed", maybe = "large may be closed";
+    for (int n : {397, 398, 399, 400, 401, 457}) {
+        std::string p = "lines_" + std::to_string(n) + ".txt";
+        b[p] = {rows(n, 20)};
+        if (n > 399) want[p] = maybe;
+    }
+    std::string no_newline = rows(399, 20);
+    no_newline.pop_back();
+    b["lines_399_no_newline.txt"] = {no_newline};
+    want["lines_399_no_newline.txt"] = maybe;
+    b["bytes_14000.txt"] = {rows(200, 68)};
+    b["bytes_16000.txt"] = {rows(200, 78)};
+    want["bytes_16000.txt"] = maybe;
+    a["context.txt"] = {rows(500, 20)};
+    b["context.txt"] = {rows(500, 20, 10)};
+    want["context.txt"] = maybe;
+
+    for (std::string p : {"nodiff_new", "nodiff_old", "binary_new", "binary_old", "marked_new", "marked_old", "unmarked", "plain"}) {
+        a[p + ".txt"] = {rows(30, 20)};
+        b[p + ".txt"] = {rows(30, 20, 6)};
+    }
+    a[".gitattributes"] = {"nodiff_old.txt -diff\nbinary_old.txt binary\nmarked_old.txt linguist-generated\nunmarked.txt linguist-generated\n"};
+    b[".gitattributes"] = {"nodiff_old.txt -diff\nnodiff_new.txt -diff\nbinary_old.txt binary\nbinary_new.txt binary\n"
+                           "marked_old.txt linguist-generated\nmarked_new.txt linguist-generated\n"};
+    want["marked_old.txt"] = closed;
+    want["marked_new.txt"] = closed + "*";
+    b["nested/.gitattributes"] = {"inner.txt linguist-generated\n"};
+    b["nested/inner.txt"] = {"one\ntwo\n"};
+    want["nested/inner.txt"] = closed;
+
+    const std::string go = "package x\n\nfunc A() int { return 1 }\n";
+    a["header.go"] = {go};
+    b["header.go"] = {"// Code generated by hand. DO NOT EDIT.\n\n" + go};
+    want["header.go"] = closed + "*";
+    a["map.js"] = {"function a() { return 1 }\n"};
+    b["map.js"] = {"function a() { return 2 }\n//# sourceMappingURL=map.js.map\n"};
+    want["map.js"] = closed + "*";
+    b["Cargo.lock"] = {"version = 3\n"};
+    want["Cargo.lock"] = closed;
+    b["yarn.lock"] = {"# yarn lockfile v1\n"};
+    b["blob.bin"] = {std::string("\0\1\2\3", 4)};
+    want["blob.bin"] = "binary closed";
+    a["gone.txt"] = {"x\n"};
+    want["gone.txt"] = "deleted closed";
+    expect(repo.scan(a, b), want, "measured page");
+}
+
+static void hide_and_change() {
+    Repo repo("hide");
+    const std::string mark = "*.gen linguist-generated\n";
+    {
+        Tree a{{"a.txt", {"1\n2\n3\n4\n"}}}, b{{"a.gen", {"1\n2\n3\n5\n"}}, {".gitattributes", {mark}}};
+        auto r = repo.scan(a, b);
+        expect(r, {{"a.gen", "generated closed*"}}, "renamed into a mark and changed");
+        check(r.items.size() == 1 && r.items[0].old_path == "a.txt", "the old name is kept");
+    }
+    {
+        Tree a{{"a.txt", {"1\n2\n"}}}, b{{"a.gen", {"1\n2\n"}}, {".gitattributes", {mark}}};
+        expect(repo.scan(a, b), {}, "renamed into a mark without a change");
+    }
+    {
+        Tree a{{"a.gen", {"1\n"}}}, b{{"a.gen", {"1\n"}}, {".gitattributes", {mark}}};
+        expect(repo.scan(a, b), {}, "marked without a change");
+    }
+    {
+        Tree a, b{{"a.gen", {"1\n"}}, {".gitattributes", {mark}}};
+        expect(repo.scan(a, b), {{"a.gen", "generated closed"}}, "new file under a new mark");
+    }
+    {
+        Tree a{{"Cargo.lock", {"1\n"}}}, b{{"Cargo.lock", {"2\n"}}, {".gitattributes", {"Cargo.lock -linguist-generated\n"}}};
+        expect(repo.scan(a, b), {}, "the change opens a lock file");
+        expect(repo.scan(b, {{"Cargo.lock", {"3\n"}}}), {{"Cargo.lock", "generated closed*"}, {".gitattributes", "deleted closed"}},
+               "the change closes an opened lock file");
+    }
+    for (std::string v : {"=true", "=0", "=yes"}) {
+        Tree a{{"a", {"1\n"}}}, b{{"a", {"2\n"}}, {".gitattributes", {"a linguist-generated" + v + "\n"}}};
+        expect(repo.scan(a, b), {{"a", "generated closed*"}}, "linguist-generated" + v);
+    }
+    for (std::string v : {"a linguist-generated=false\n", "a -linguist-generated\n", "a !linguist-generated\n", "a linguist-vendored\n"}) {
+        Tree a{{"a", {"1\n"}}}, b{{"a", {"2\n"}}, {".gitattributes", {v}}};
+        expect(repo.scan(a, b), {}, v);
+    }
+}
+
+static void kinds() {
+    Repo repo("kinds");
+    const std::string c1(40, '1'), c2(40, '2');
+    Tree a{{"sub", {c1, "160000"}}, {"link", {"x\n"}}, {"mode.sh", {"x\n"}}, {"pic.png", {std::string("\0a", 2)}}, {"empty", {"x\n"}}};
+    Tree b{{"sub", {c2, "160000"}},
+           {"sub2", {c1, "160000"}},
+           {"link", {"target", "120000"}},
+           {"mode.sh", {"x\n", "100755"}},
+           {"new.sh", {"#!/bin/sh\n", "100755"}},
+           {"pic.png", {std::string("\0b", 2)}},
+           {"empty", {""}},
+           {"none", {""}},
+           {"huge.txt", {rows(20001, 8)}},
+           {"wide.txt", {std::string(600000, 'x') + "\n"}}};
+    expect(repo.scan(a, b),
+           {{"sub", "submodule partly shown"},
+            {"sub2", "submodule partly shown"},
+            {"link", "file-type not measured"},
+            {"new.sh", "executable partly shown"},
+            {"huge.txt", "large closed"},
+            {"wide.txt", "large closed"}},
+           "kinds");
+}
+
+static void names_and_reports() {
+    Repo repo("names");
+    const std::string odd = "a\nb|`<x>.gen", rtl = "x\xE2\x80\xAEgpj.gen", latin = "caf\xE9.gen";
+    Tree a{{odd, {"1\n"}}, {rtl, {"1\n"}}, {latin, {"1\n"}}},
+        b{{odd, {"2\n"}}, {rtl, {"2\n"}}, {latin, {"2\n"}}, {".gitattributes", {"*.gen linguist-generated\n"}}};
+    auto r = repo.scan(a, b);
+    check(r.hidden_here() == 3, "odd names are matched against the marks");
+    const std::string t = rsu::text_report(r, true), j = rsu::json_report(r), m = rsu::markdown_report(r), n = rsu::annotations(r);
+    check(t.find("a\\x0ab|`<x>.gen") != std::string::npos, "text shows the newline");
+    check(t.find("\xE2\x80\xAE") == std::string::npos && t.find("\\u202e") != std::string::npos, "text shows the direction override");
+    check(j.find("a\\u000ab|`<x>.gen") != std::string::npos, "json escapes the newline");
+    check(j.find("caf\\ufffd.gen") != std::string::npos, "json replaces bytes that are not UTF-8");
+    check(m.find("a\\x0ab") == std::string::npos && m.find("a&#92;x0ab&#124;&#96;&lt;x&gt;.gen") != std::string::npos, "markdown escapes the name");
+    check(n.find("::error file=a%0Ab|`<x>.gen,title=") != std::string::npos, "annotation escapes the name");
+}
+
+static void program(const std::string& exe) {
+    Repo repo("program");
+    const std::string d = repo.dir.string();
+    auto run = [&](std::vector<std::string> a) {
+        a.insert(a.begin(), {exe, "--repo", d});
+        return rsu::run_process(a);
+    };
+    const std::string base = repo.commit({{"a", {"1\n"}}, {"b", {"1\n"}}});
+    const std::string moved = repo.commit({{"a", {"1\n"}}, {"b", {"1\n"}}, {"c.go", {"// Code generated by x\n\n"}}}, base);
+    const std::string open = repo.commit({{"a", {"2\n"}}, {"b", {"1\n"}}}, base);
+    const std::string bad = repo.commit({{"a", {"2\n"}}, {"b", {"1\n"}}, {".gitattributes", {"a linguist-generated\n"}}}, base);
+    const std::string alone = repo.commit({{"z", {"1\n"}}});
+
+    check(run({base, open}).status == 0, "exit code 0");
+    auto r = run({base, bad});
+    check(r.status == 1 && r.out.find("ERROR: 1 file is changed and closed") != std::string::npos, "exit code 1");
+    r = run({moved, open});
+    check(r.status == 0 && r.out.find("c.go") == std::string::npos, "starts from the merge base");
+    r = run({"--direct", moved, open});
+    check(r.out.find("c.go") != std::string::npos, "--direct skips the merge base");
+    check(run({base, alone}).status == 2, "no merge base is exit code 2");
+    check(run({base, "nope"}).status == 2, "unknown commit is exit code 2");
+    check(run({base}).status == 2, "one commit is exit code 2");
+    check(run({"--colour", base, open}).status == 2, "unknown option is exit code 2");
+    check(run({"--format", "xml", base, open}).status == 2, "unknown format is exit code 2");
+    check(rsu::run_process({exe, "--repo", d + "/missing", base, open}).status == 2, "missing repository is exit code 2");
+    check(run({"--format", "json", base, bad}).out.find("\"errors\": 1") != std::string::npos, "json report");
+
+    // Nothing a file name says may reach the runner as a command.
+    const std::string name = "::add-mask::x";
+    const std::string evil = repo.commit({{name, {"// 1\n"}}, {".gitattributes", {"* linguist-generated\n"}}}, base);
+    r = run({"--format", "github", base, evil});
+    const size_t stop = r.out.find("::stop-commands::"), at = r.out.find(name);
+    const std::string token = r.out.substr(17, r.out.find('\n') - 17);
+    const size_t start = r.out.find("\n::" + token + "::\n");
+    check(stop == 0 && token.size() == 41 && at < start && start != std::string::npos &&
+              r.out.find("  " + name, start) == std::string::npos,
+          "commands are off while names are printed");
+
+    // Marks that only exist in this clone say nothing about GitHub.
+    fs::create_directories(repo.dir / ".git" / "info");
+    std::ofstream(repo.dir / ".git" / "info" / "attributes") << "a linguist-generated\n";
+    check(run({base, open}).status == 2, "local marks are refused");
+}
+
+static void rules() {
+    const std::vector<std::pair<std::string, bool>> paths{
+        {"package-lock.json", true}, {"a/pnpm-lock.yaml", true}, {"yarn.lock", false}, {"Gemfile.lock", false},
+        {"go.sum", false}, {"Cargo.lock.d/x.c", true}, {"xflake.lock", false}, {"a/flake.lock", true},
+        {"node_modules/a/b.js", true}, {"vendor/github.com/a/b.go", true}, {"vendor/modules.txt", false},
+        {"a/.idea/x", true}, {"x.idea/x", false}, {"Form1.Designer.cs", true}, {"Designer.cs", false},
+        {"public/404.html", false}, {"a.js.map", true}, {".pnp.cjs", true}, {"gradlew", true}, {"mise.lock", true},
+        {"mise.dev.lock", true}, {"misex.lock", false}, {"JuliaManifest-v1.10.toml", true}, {"Manifest-v1.toml", false}};
+    for (const auto& [p, want] : paths) check(bool(rsu::generated_by_path(p)) == want, "path rule for " + p);
+
+    auto content = [](const std::string& p, const std::string& d) { return bool(rsu::generated_by_content(p, d)); };
+    check(content("a.go", "package x\n// Code generated by y\n"), "Go header on line 2");
+    check(!content("a.go", " // Code generated by y\n\n"), "indented Go header");
+    check(!content("a.go", "// Code generated by y"), "one-line Go file");
+    check(content("a.js", std::string(222, 'x') + "\n"), "minified, average 111");
+    check(!content("a.js", std::string(221, 'x') + "\n"), "average 110 is not minified");
+    check(content("a.cs", "#region x\n// <auto-generated>\n"), "C# comment after #region");
+    check(!content("a.cs", "#if X\n// <auto-generated>\n"), "C# comment after #if");
+    check(!content("a.cs", "using X;\n// <auto-generated>\n"), "C# comment after code");
+    check(content("a.html", "<html>\n<meta name=\"generator\" content=\"groff 1\">\n"), "HTML generator");
+    check(!content("a.html", "<html>\n<meta name=\"generator\" content=\"Hugo\">\n"), "other HTML generator");
+    check(!content("a.txt", "// Code generated by y\n\n"), "header in a text file");
+    check(!content("a.go", ""), "empty file");
+}
+
+int main(int argc, char** argv) {
+    rules();
+    measured_page();
+    hide_and_change();
+    kinds();
+    names_and_reports();
+    if (argc > 1) program(argv[1]);
+    else check(false, "the path of rsunseen is missing");
+    std::cout << passed << " checks passed, " << failed << " failed\n";
+    return failed ? 1 : 0;
+}
