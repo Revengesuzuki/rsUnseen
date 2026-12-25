@@ -1,6 +1,46 @@
 # Measurements
 
-25 December 2026. The tables name the version they were made with.
+25 and 26 December 2026. The tables name the version they were made with.
+
+## Files that git takes for moved, 0.6.0
+
+Somebody deletes `web/config.js`, puts its old content into a new `web/old.js` and
+the rewritten code into a third file that arrives closed. Git then reports a move
+and no deleted file, and 0.5.0 gave no notice. Since 0.6.0 a moved file counts like
+a deleted one if it was open.
+
+210 merged changes from seven projects were hidden this way, 30 from each. The
+closed file had the lines of the new version in reverse order.
+
+| Where the old content went | Error | Notice, 0.6.0 | Notice, 0.5.0 |
+| --- | --- | --- | --- |
+| Next to the old name | 0 | 210 | 0 |
+| The same, without every fifth line | 178 | 32 | 0 |
+| Other folder and ending, and the closed file has another name too | 0 | 210 | 0 |
+| Other folder and the same name | 1 | 209 | 0 |
+
+Each notice names the file. Where there is an error, git took the closed file for
+the new name of the old one, and 0.5.0 gave it as well.
+
+Honest changes move files all the time, but few of them also add a closed file:
+
+| Set | Changes | Errors | Notices, 0.6.0 | Notices, 0.5.0 |
+| --- | --- | --- | --- | --- |
+| 103 projects, up to 200 changes from each, used for this decision | 20,600 | 0 | 26 | 25 |
+| 79 other projects, up to 200 | 15,800 | 3 | 14 | 11 |
+
+That is one more notice in 9,100 changes, so there is no limit on names or
+folders, which somebody could work around. Moved files that are binary or empty do
+not count. For these two sets the names and reasons in the report were read, but
+not the content of the files.
+
+The three errors are expected output of compiler tests, where long lines push the
+average over 110 characters. The first set had one error with 0.5.0, for a file
+with "do not edit" at its top. A license comment stood above that line, without a
+star in front of each line, and 0.5.0 stopped reading there. 0.6.0 reads on.
+
+Some of these projects may be in the older sets below, because the names of those
+were not kept.
 
 ## False alarms, 0.5.0
 
@@ -67,7 +107,8 @@ that they are generated. One of them did not mean it: a documentation tool write
 These words no longer count, and the table is from before that.
 
 In one change git took the deleted file for the source of another new file, so
-nothing counted as removed and there was no notice.
+nothing counted as removed and there was no notice. The first section of this page is
+about that.
 
 ## Hidden on purpose, 0.3.0
 
