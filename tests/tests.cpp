@@ -284,21 +284,34 @@ static void program(const std::string& exe) {
 
     // Nothing a file name says may reach the runner as a command.
     const std::string name = "::add-mask::x";
-    const std::string evil = repo.commit({{name, {"// 1\n"}}, {".gitattributes", {"* linguist-generated\n"}}}, base);
+    // Git for Windows leaves this name out of an index, so the tree is written directly.
+    auto blob = [&](const std::string& text) { return repo.git({"hash-object", "-w", "--stdin", "--no-filters"}, text); };
+    const std::string tree = repo.git({"mktree", "-z"}, "100644 blob " + blob("* linguist-generated\n") + "\t.gitattributes" + '\0' +
+                                                            "100644 blob " + blob("// 1\n") + "\t" + name + '\0');
+    const std::string evil = repo.git({"commit-tree", tree, "-m", "x", "-p", base});
     const fs::path summary = repo.dir / "summary.md";
     set_env("GITHUB_STEP_SUMMARY", summary.string());
     r = run({"--format", "github", base, evil});
     set_env("GITHUB_STEP_SUMMARY", "");
     std::ifstream in(summary);
     const std::string page{std::istreambuf_iterator<char>(in), {}};
-    check(page.find("### rsUnseen") == 0 && page.find("<code>::add-mask::x</code>") != std::string::npos, "job summary is written");
-    const size_t stop = r.out.find("::stop-commands::"), at = r.out.find(name);
-    const std::string token = r.out.substr(17, r.out.find('\n') - 17);
-    const size_t start = r.out.find("\n::" + token + "::\n");
-    check(stop == 0 && token.size() == 41 && at < start && start != std::string::npos &&
-              r.out.find("  " + name, start) == std::string::npos,
-          "commands are off while names are printed, got " + std::to_string(r.status) + "\n" + r.out + r.err + "\nsummary:\n" + page +
-              "\ngit: " + repo.git({"diff-tree", "-r", "--name-status", base, evil}));
+    const std::string got = ", got " + std::to_string(r.status) + "\n" + r.out + r.err;
+#ifdef _WIN32
+    const bool refused = r.status == 2 && r.out.empty();
+#else
+    const bool refused = false;
+#endif
+    if (!refused) {
+        check(page.find("### rsUnseen") == 0 && page.find("<code>::add-mask::x</code>") != std::string::npos, "job summary is written" + got);
+        const size_t stop = r.out.find("::stop-commands::"), at = r.out.find(name);
+        const std::string token = r.out.substr(17, r.out.find('\n') - 17);
+        const size_t start = r.out.find("\n::" + token + "::\n");
+        check(stop == 0 && token.size() == 41 && at < start && start != std::string::npos &&
+                  r.out.find("  " + name, start) == std::string::npos,
+              "commands are off while names are printed" + got);
+    } else {
+        std::cout << "git refused the name " << name << ": " << r.err;
+    }
 
     // Marks that only exist in this clone say nothing about GitHub.
     fs::create_directories(repo.dir / ".git" / "info");
