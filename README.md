@@ -57,7 +57,7 @@ jobs:
   unseen:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -104,8 +104,8 @@ file written by hand, the others closed files that look generated or copied.
 
 ## Where it runs
 
-Tested on Ubuntu 24.04 with GCC 13. Windows and macOS code is in place but has
-not been tried yet. GitLab, Bitbucket and GitHub Enterprise Server fold files by
+The tests pass on Ubuntu 24.04, macOS 15 and Windows Server 2022. The action has
+only been run on Ubuntu 24.04. GitLab, Bitbucket and GitHub Enterprise Server fold files by
 their own rules, and rsUnseen does not know those.
 
 ## License

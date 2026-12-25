@@ -10,7 +10,7 @@ endif()
 
 find_package(Threads REQUIRED)
 
-add_library(rsunseen_core STATIC src/generated.cpp src/git.cpp src/process.cpp src/report.cpp src/scan.cpp)
+add_library(rsunseen_core STATIC src/command.cpp src/generated.cpp src/git.cpp src/report.cpp src/scan.cpp)
 target_include_directories(rsunseen_core PUBLIC src)
 target_link_libraries(rsunseen_core PUBLIC Threads::Threads)
 
@@ -21,6 +21,7 @@ target_compile_definitions(rsunseen PRIVATE RSUNSEEN_VERSION="${PROJECT_VERSION}
 foreach(t rsunseen_core rsunseen)
   if(MSVC)
     target_compile_options(${t} PRIVATE /W4 /permissive- /utf-8)
+    target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
   else()
     target_compile_options(${t} PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
   endif()
