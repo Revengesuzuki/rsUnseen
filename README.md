@@ -1,15 +1,16 @@
 # rsUnseen
 
-A pull request page does not show everything it contains. GitHub folds generated
-files, stops drawing long diffs, leaves out file modes and lists no more than
-3,000 files. When a file is replaced by a symbolic link, the page never shows the
-lines that went away. You can approve all of that without having seen it.
+A pull request page on GitHub does not show everything that changes. For some
+files it prints a "Load Diff" button instead of the change, for example when it
+takes them for generated code or when the diff is long. It does not tell you that
+a new file is executable, and it stops after 3,000 files. You can approve all of
+that without having seen it.
 
-rsUnseen reads the same two commits and lists what stayed out of view:
+rsUnseen compares the same two commits with git and lists what the page left out:
 
 ```
 $ rsunseen main feature
-rsUnseen: c219a8dd53..9f94817c7e
+rsUnseen: 0941b56445..2a8a89c968
 3 of 4 changed files have something the page does not show, or may not show.
 
 ERROR: 1 file is changed and closed by the same pull request
@@ -25,56 +26,9 @@ New executable files, mode not shown: 1
       new file with mode 100755, the page does not show the mode
 ```
 
-## The one thing it fails on
+"Closed" means that the page shows the button and not the change.
 
-A pull request can fold its own files. Add `web/*.js linguist-generated` to
-`.gitattributes`, change `web/config.js` in the same branch, and the page shows
-"Some generated files are not rendered by default" where the change should be.
-A `// Code generated` line at the top of a Go file does the same without
-touching `.gitattributes`.
-
-rsUnseen ends with exit code 1 when a file that was there before gets changed
-and closed by the same pull request. Most of the time this is somebody marking
-build output, and it is harmless. Put the mark in a pull request of its own and
-the check passes.
-
-Everything else is only listed. New files that arrive already marked are listed
-too, without an error.
-
-Two cases are listed without the error, because the reader could already know:
-
-- The old version of the file says at its top that it is generated and must not
-  be edited. The pull request cannot change the old version.
-- The file moves into `vendor/` and `go.mod` gets the Go module it belongs to in
-  the same pull request.
-
-There is no other list of exceptions. A mark that is already in the base branch
-never causes the error, so `.gitattributes` is that list, and a pull request
-cannot extend it for itself.
-
-| Exit code | Meaning |
-| --- | --- |
-| 0 | the pull request did not close any of its own changes |
-| 1 | it did |
-| 2 | something could not be checked, and the reason is on stderr |
-
-## Rewritten files
-
-Somebody can delete `web/config.js` and add a rewritten `web/settings.js` that is
-marked as generated. Git sees no connection between the two, so this is no error.
-When a new file arrives closed and the same pull request removes files that were
-open, the report starts with a notice:
-
-```
-NOTICE: 1 new file arrives closed while open files are removed
-  web/settings.js  +50 -0
-      linguist-generated is set for it in .gitattributes, and this change removes web/config.js
-```
-
-The exit code stays 0, because a move from `yarn.lock` to `pnpm-lock.yaml` looks
-the same.
-
-## On every pull request
+## Check every pull request
 
 ```yaml
 name: Unseen changes
@@ -92,13 +46,13 @@ jobs:
       - uses: Revengesuzuki/rsUnseen@main
 ```
 
-The list goes to the job summary, and each error becomes an annotation on the
-file. A notice becomes one warning. The action compiles rsUnseen first and needs no token.
+The list goes to the job summary, and an error is also shown on the file. The
+action compiles rsUnseen first and needs no token.
 
-A pull request can also edit the workflow that runs this check. Look at changes
-under `.github/workflows` yourself.
+A pull request can edit the workflow that runs this check. Look at changes under
+`.github/workflows` yourself.
 
-## On your own machine
+## Run it yourself
 
 You need git 2.41 or newer, CMake 3.20 and a C++20 compiler.
 
@@ -108,47 +62,65 @@ cmake --build build
 build/rsunseen --repo path/to/project main feature
 ```
 
-`--format json` prints everything for scripts, `--all` lifts the limit of 20
-files per group in the text report, and `--direct` compares two commits without
-going through their merge base.
+`--help` lists the options. `--format json` is for scripts, and `--all` prints
+every file where the report stops after 20.
 
-## What it knows and what it guesses
+## What is an error
 
-GitHub publishes few of these rules. The rest was measured on real pages in
-December 2026, and [docs/display-rules.md](docs/display-rules.md) has the tables.
-Four things to keep in mind:
+A pull request can close its own files. Somebody adds this line to
+`.gitattributes` and changes `web/config.js` in the same branch:
 
-- The page closes a diff over 400 lines or 16,000 bytes. Pull requests with fewer
-  than eight files get more room, and with one or two files nothing is closed
-  below 20,000 lines.
-- These are reported as "may be closed", because a file that is loaded on its own
-  stays open. Which files are loaded alone changes with the window and with
-  scrolling, so rsUnseen cannot tell. Only the first file on the page opened every
-  time, and the report says when a long diff is that one.
-- `-diff` and `binary` in `.gitattributes` hide a file from `git diff`. GitHub
-  ignores them, so rsUnseen does too.
-- If GitHub changes its page, this tool is wrong until it is updated.
-  [docs/page-check.md](docs/page-check.md) is a short list to find that out.
+```
+web/*.js linguist-generated
+```
 
-Version 0.4.0 was run on 11,293 merged changes from 58 public projects that were
-not used while writing its new rule. There was no error, and 8 changes got a
-notice. Version 0.3.0 raised 2 errors in 15,792 changes from 63 projects. One was
-a source file written by hand that a long line had closed. The other was a
-generated file with a new header, and its old header is recognized since then. In
-13% of the changes something other than a deleted file was listed.
+The page then shows no change in `web/config.js`. A `// Code generated` line at
+the top of a Go file does the same without `.gitattributes`.
 
-To see what gets past 0.3.0, 210 real changes from seven projects were hidden in up
-to 16 ways each. All 2,419 results were in the report: 1,305 as an error and 1,114
-only in the list. A change that is moved to a new file which arrives marked, or
-that follows a mark merged earlier, is never an error, so read the list too.
-Since 0.4.0 the first of these two is a notice if the old file is removed.
-[docs/measurements.md](docs/measurements.md) has the table.
+This is the only error, and the exit code is 1. Most of the time somebody is
+marking build output and means no harm. Put the mark in a pull request of its own,
+merge it first, and the check passes.
 
-## Where it runs
+There is no error when the old version of the file already said at its top that
+it is generated, or when the file moves into `vendor/` and the same pull request
+adds its Go module to `go.mod`.
 
-The tests pass on Ubuntu 24.04, macOS 15 and Windows Server 2022, and the action
-has been run on all three. GitLab, Bitbucket and GitHub Enterprise Server fold
-files by their own rules, and rsUnseen does not know those.
+## What is a notice
+
+Deleting `web/config.js` and adding a rewritten `web/settings.js` that is closed
+hides a change too, but git sees two unrelated files. When a new file is closed or
+comes after the first 3,000, and the same pull request removes files that were
+open, the report starts with a notice that names one of the removed files. The
+exit code stays 0, because replacing one package manager's lock file with
+another's looks the same.
+
+Exit code 2 means that something could not be checked. The reason is on stderr.
+
+## How far to trust it
+
+GitHub publishes few of these rules, so most were measured on real pages in
+December 2026. [docs/display-rules.md](docs/display-rules.md) has the results. If
+GitHub changes the page, rsUnseen is wrong until it is updated, and
+[docs/page-check.md](docs/page-check.md) is the list to find that out.
+
+Long diffs are reported as "may be closed". Whether the page draws them depends on
+the size of the window and on scrolling.
+
+Version 0.5.0 was run on 17,491 merged changes from 94 public projects. Three got
+an error, two for translations and one for build output, because long lines closed
+them. 27 got a notice, 20 of them in one project that commits its build output.
+Looked at one by one, all of them were harmless. For 797 files the report was
+compared with what the page itself says about them. One was different, and that is
+fixed.
+
+Hiding 210 real changes in up to eight ways never kept one out of the report.
+[docs/measurements.md](docs/measurements.md) has the tables.
+
+A change that uses a mark merged earlier is never an error, so read the list too.
+
+The tests and the action have been run on Ubuntu 24.04, macOS 15 and Windows
+Server 2022. GitLab, Bitbucket and GitHub Enterprise Server have rules of their
+own, and rsUnseen does not know them.
 
 ## License
 
