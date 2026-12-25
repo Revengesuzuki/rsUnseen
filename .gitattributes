@@ -1,4 +1,9 @@
 d_nodiff_old.txt -diff
 d_binary_old.txt binary
 d_generated_old.txt linguist-generated
-d_unmarked_by_pr.txt linguist-generated
+d_nodiff_new.txt -diff
+d_nodiff_add.txt -diff
+d_binary_new.txt binary
+d_binary_add.txt binary
+d_diffbinary_new.txt diff=binary
+d_generated_new.txt linguist-generated
