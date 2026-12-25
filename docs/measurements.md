@@ -2,6 +2,41 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Plan for 0.8.0
+
+Written on 26 December 2026, before any project of the new set was downloaded.
+
+The 31 notices of 0.7.0 were read with the files they are about. In 18 the closed or
+left out file took over something from a removed file that was open, or came after
+the first 3,000. 13 had nothing to do with the removed files: five lock files, two
+Xcode workspaces, two minified libraries and four files with a generated header.
+
+0.8.0 gives no notice for a lock file or an Xcode workspace that holds what its name
+says, unless a removed file was a lock file too or has half of its words in the new
+one. That leaves 25 of the 31. The minified libraries and the headers stay, because
+nothing in such a file shows that it is harmless.
+
+The rule was made with these 31, so they do not show how good it is. A new set does:
+
+- Source: a public list of 25 December 2026 with the 100 projects that have most
+  stars in each of 34 languages. The SHA-256 of the file starts with 673997ea93a15fd9.
+- For each language go from place 100 upwards and take the first four projects that
+  had a commit in December 2026, have at least 50 changes in the main line, can be
+  downloaded in 400 seconds, and are not in
+  [measured-projects.txt](measured-projects.txt) or taken for another language.
+- Up to 200 of the latest changes from each, with 0.7.0 and with the new rule.
+- Every notice that the new rule drops is read. If one of them is about a closed file
+  that took over something from a removed open file, the rule failed, and it goes
+  or gets narrower.
+- Every notice that stays is read too and counted as needed or not needed.
+- The rule does not change after the first result. If it has to, the new version
+  needs another set.
+
+For the other side, 210 changes from the new set get hidden behind the names of
+lock files: the rewritten file as it is, its lines as text inside a real lock file,
+and the same with every line encoded. The first two have to give a notice every
+time. The third will not, and the table will show it.
+
 ## False alarms, 0.7.0
 
 25,600 merged changes from 128 projects, 200 from each. The projects were picked
