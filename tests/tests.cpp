@@ -43,6 +43,7 @@ using Tree = std::map<std::string, File>;
 
 struct Repo {
     fs::path dir;
+    mutable std::map<std::string, std::string> ids;  // blobs written so far
 
     explicit Repo(const std::string& name) {
         dir = fs::temp_directory_path() / ("rsunseen-test-" + name);
@@ -72,7 +73,12 @@ struct Repo {
         git({"read-tree", "--empty"});
         std::string index;
         for (const auto& [path, f] : t) {
-            std::string id = f.mode == "160000" ? f.content : git({"hash-object", "-w", "--stdin", "--no-filters"}, f.content);
+            std::string id = f.content;
+            if (f.mode != "160000") {
+                std::string& known = ids[f.content];
+                if (known.empty()) known = git({"hash-object", "-w", "--stdin", "--no-filters"}, f.content);
+                id = known;
+            }
             index += f.mode + " " + id + "\t" + path + '\0';
         }
         git({"update-index", "-z", "--index-info"}, index);
@@ -231,11 +237,57 @@ static void kinds() {
     expect(repo.scan(a, b),
            {{"sub", "submodule partly shown"},
             {"sub2", "submodule partly shown"},
-            {"link", "file-type not measured"},
+            {"link", "file-type partly shown"},
             {"new.sh", "executable partly shown"},
             {"huge.txt", "large closed"},
-            {"wide.txt", "large closed"}},
+            {"wide.txt", "large may be closed"}},
            "kinds");
+}
+
+// Diffs seen open or closed on github.com while they were loaded together with
+// another file: files in the pull request, diff lines, diff bytes, closed.
+static void size_limits() {
+    struct Seen { size_t files; long lines, bytes; bool closed; };
+    const Seen seen[] = {
+        {3, 458, 14040, false}, {3, 759, 21885, false}, {3, 1027, 47849, true}, {3, 2831, 128927, true},
+        {4, 671, 21840, false}, {4, 749, 25190, false}, {4, 751, 9018, true}, {4, 101, 30000, false},
+        {4, 201, 30100, true}, {4, 868, 28236, true}, {5, 531, 16259, false}, {5, 521, 21303, false},
+        {5, 461, 20383, false}, {5, 633, 33667, true}, {5, 1049, 36988, true}, {6, 404, 16360, false},
+        {6, 620, 28498, true}, {6, 858, 44721, true}, {7, 422, 15238, false}, {7, 441, 21025, true},
+        {7, 529, 15222, true}, {8, 101, 16000, false}, {8, 101, 16500, true}, {8, 636, 18925, true},
+        {12, 486, 16869, true}, {15, 400, 8796, false}, {15, 401, 8824, true}, {30, 6, 16016, true},
+        {30, 201, 15018, false}, {41, 447, 9708, true}};
+    for (const Seen& s : seen)
+        check(rsu::too_large(s.lines, s.bytes, s.files) == s.closed,
+              std::to_string(s.lines) + " lines, " + std::to_string(s.bytes) + " bytes, " + std::to_string(s.files) + " files");
+    check(!rsu::too_large(3383, 157831, 2) && !rsu::too_large(20000, 180000, 1), "two files are loaded one by one");
+    check(rsu::too_large(20001, 180000, 1), "over 20,000 lines is always closed");
+}
+
+static void links() {
+    Repo repo("links");
+    Tree a{{"to_link", {rows(500, 20)}}, {"short", {"../short", "120000"}}, {"long", {"../long", "120000"}}, {"x", {"1\n"}}};
+    Tree b{{"to_link", {"target", "120000"}}, {"short", {rows(399, 20)}}, {"long", {rows(400, 20)}}, {"x", {"2\n"}}};
+    // Four files, so the limit is 750 lines and none of them is over it.
+    const std::string kind = "file-type partly shown";
+    expect(repo.scan(a, b), {{"to_link", kind}, {"short", kind}, {"long", kind}}, "links");
+    for (int i = 0; i < 6; ++i) b["more" + std::to_string(i)] = {"1\n"};
+    auto r = repo.scan(a, b);
+    expect(r, {{"to_link", kind}, {"short", kind}, {"long", kind + ", large may be closed"}}, "links in a longer list");
+    check(rsu::text_report(r, true).find("to_link  +1 -500") != std::string::npos, "the lines a link replaced are counted");
+}
+
+static void past_the_limit() {
+    Repo repo("many");
+    Tree a{{"z.txt", {"1\n"}}, {"z.gen", {"1\n"}}}, b{{"z.txt", {"2\n"}}, {"z.gen", {"2\n"}}, {"zz.sh", {"x\n", "100755"}}};
+    for (int i = 0; i < 2999; ++i) b["f" + std::to_string(i)] = {"1\n"};
+    b[".gitattributes"] = {"*.gen linguist-generated\n"};
+    auto r = repo.scan(a, b);
+    expect(r, {{"z.gen", "past-limit closed, generated closed*"}, {"z.txt", "past-limit closed"}, {"zz.sh", "past-limit closed"}},
+           "more than 3,000 files");
+    check(rsu::text_report(r, false).find("first 3,000 files. This pull request has 3003.") != std::string::npos, "the report says so");
+    b.erase("f0"), b.erase("f1"), b.erase("f2");
+    expect(repo.scan(a, b), {{"z.gen", "generated closed*"}, {"zz.sh", "executable partly shown"}}, "3,000 files");
 }
 
 static void names_and_reports() {
@@ -350,6 +402,9 @@ int main(int argc, char** argv) {
     measured_page();
     hide_and_change();
     kinds();
+    size_limits();
+    links();
+    past_the_limit();
     names_and_reports();
     if (argc > 1) program(argv[1]);
     else check(false, "the path of rsunseen is missing");
