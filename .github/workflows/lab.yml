@@ -1,0 +1,21 @@
+name: Lab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  annotations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo "::error file=.gitattributes,line=5,title=E1::added line with the mark"
+          echo "::error file=.gitattributes,line=1,title=E2::line above the added one"
+          echo "::error file=sub/.gitattributes,line=1,title=E3::new file in a folder"
+          echo "::error file=own/.gitattributes,line=2,title=E4::closes itself"
+          echo "::error file=d_plain.txt,line=3,title=E5::closed file, changed line"
+          echo "::error file=e_header.go,line=1,title=E6::closed by its header"
+          echo "::error file=e_plain.go,title=E7::open file, no line"
+          echo "::error file=d_nodiff_old.txt,line=25,title=E8::open file, line outside the diff"
+          echo "::error file=LICENSE,line=1,title=E9::file that is not changed"
+          echo "::error file=d_plain.txt,title=E10::closed file, no line"
+          echo "::warning file=.gitattributes,line=5,title=W1::warning on the same line"
