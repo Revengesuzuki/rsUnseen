@@ -38,6 +38,9 @@ public:
     std::string merge_base(const std::string& a, const std::string& b) const;
     std::vector<Change> changes(const std::string& base, const std::string& head) const;
 
+    // The files of that commit that have one of these ids, with their paths.
+    std::multimap<std::string, std::string> files_with(const std::string& commit, const std::set<std::string>& ids) const;
+
     // linguist-generated for each path, read from the .gitattributes files of that commit.
     std::map<std::string, Mark> marks(const std::string& commit, const std::vector<std::string>& paths) const;
 

@@ -43,9 +43,10 @@ std::string change(const Item& i) {
 std::string summary(const Report& r) {
     if (r.files == 0) return "No files changed.";
     if (r.items.empty())
-        return "All " + std::to_string(r.files) + " changed files are open on the page, going by the rules this tool knows.";
+        return (r.files == 1 ? "The only changed file is" : "All " + std::to_string(r.files) + " changed files are") +
+               " open on the page, going by the rules this tool knows.";
     return std::to_string(r.unseen_files) + " of " + std::to_string(r.files) +
-           " changed files have something the page does not show, or may not show.";
+           (r.files == 1 ? " changed file has" : " changed files have") + " something the page does not show, or may not show.";
 }
 
 std::string many(const Report& r) {
