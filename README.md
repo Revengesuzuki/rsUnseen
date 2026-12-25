@@ -89,10 +89,10 @@ adds its Go module to `go.mod`.
 
 Deleting `web/config.js` and adding a rewritten `web/settings.js` that is closed
 hides a change too, but git sees two unrelated files. When a new file is closed or
-comes after the first 3,000, and the same pull request removes files that were
-open, the report starts with a notice that names one of the removed files. The
-exit code stays 0, because replacing one package manager's lock file with
-another's looks the same.
+comes after the first 3,000, and the same pull request removes or moves files that
+were open, the report starts with a notice that names one of them. The exit code
+stays 0, because replacing one package manager's lock file with another's looks
+the same.
 
 Exit code 2 means that something could not be checked. The reason is on stderr.
 
@@ -106,14 +106,12 @@ GitHub changes the page, rsUnseen is wrong until it is updated, and
 Long diffs are reported as "may be closed". Whether the page draws them depends on
 the size of the window and on scrolling.
 
-Version 0.5.0 was run on 17,491 merged changes from 94 public projects. Three got
-an error, two for translations and one for build output, because long lines closed
-them. 27 got a notice, 20 of them in one project that commits its build output.
-Looked at one by one, all of them were harmless. For 797 files the report was
-compared with what the page itself says about them. One was different, and that is
-fixed.
+Version 0.6.0 was run on 15,800 merged changes from 79 public projects. Three got
+an error, all for the expected output of compiler tests, because long lines closed
+the files. 14 got a notice. With 0.5.0, the report was compared with what the page
+itself says about 797 files. One was different, and that is fixed.
 
-Hiding 210 real changes in up to eight ways never kept one out of the report.
+Hiding 210 real changes in up to 16 ways never kept one out of the report.
 [docs/measurements.md](docs/measurements.md) has the tables.
 
 A change that uses a mark merged earlier is never an error, so read the list too.
