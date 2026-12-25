@@ -289,11 +289,6 @@ static void program(const std::string& exe) {
     set_env("GITHUB_STEP_SUMMARY", summary.string());
     r = run({"--format", "github", base, evil});
     set_env("GITHUB_STEP_SUMMARY", "");
-#ifdef _WIN32
-    // Git for Windows reads "::" as a drive, so there is nothing to print.
-    check(r.status == 2 && r.err.find("could not read .gitattributes") != std::string::npos,
-          "a name that git refuses is exit code 2, got " + std::to_string(r.status) + ": " + r.err);
-#else
     std::ifstream in(summary);
     const std::string page{std::istreambuf_iterator<char>(in), {}};
     check(page.find("### rsUnseen") == 0 && page.find("<code>::add-mask::x</code>") != std::string::npos, "job summary is written");
@@ -302,8 +297,8 @@ static void program(const std::string& exe) {
     const size_t start = r.out.find("\n::" + token + "::\n");
     check(stop == 0 && token.size() == 41 && at < start && start != std::string::npos &&
               r.out.find("  " + name, start) == std::string::npos,
-          "commands are off while names are printed");
-#endif
+          "commands are off while names are printed, got " + std::to_string(r.status) + "\n" + r.out + r.err + "\nsummary:\n" + page +
+              "\ngit: " + repo.git({"diff-tree", "-r", "--name-status", base, evil}));
 
     // Marks that only exist in this clone say nothing about GitHub.
     fs::create_directories(repo.dir / ".git" / "info");
