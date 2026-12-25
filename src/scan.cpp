@@ -25,6 +25,9 @@ bool is_picture(const std::string& path) {
     return false;
 }
 
+// Git looks for a zero byte in the same part of a file.
+bool is_binary(const std::string& data) { return std::string_view(data).substr(0, 8000).find('\0') != std::string_view::npos; }
+
 struct Side {
     bool generated = false;
     std::string proof;
@@ -40,7 +43,7 @@ Side side(const std::string& path, Mark mark, const std::string* data) {
     if (mark == Mark::Generated) return {true, "linguist-generated is set for it in .gitattributes"};
     if (mark == Mark::NotGenerated) return {};
     GeneratedHit h = generated_by_path(path);
-    if (!h && data && data->substr(0, 8000).find('\0') == std::string::npos) 
+    if (!h && data && !is_binary(*data))
         h = generated_by_content(path, std::string_view(*data).substr(0, kGeneratedBytes));
     if (h) return {true, describe(h)};
     return {};
@@ -50,6 +53,7 @@ Side side(const std::string& path, Mark mark, const std::string* data) {
 // is asked only about the old content, which the pull request cannot change.
 bool says_generated(const std::string& data) {
     std::string top;
+    bool inside = false;  // between /* and */, where lines need no star in front
     size_t p = 0;
     for (int n = 0; n < 20 && p < data.size(); ++n) {
         size_t end = std::min(data.find('\n', p), data.size());
@@ -58,10 +62,12 @@ bool says_generated(const std::string& data) {
         const size_t first = line.find_first_not_of(" \t\r");
         if (first == std::string::npos) continue;
         line.erase(0, first);
-        bool comment = false;
+        bool comment = inside;
         for (const char* s : {"//", "#", "/*", "*", "<!--", "-->", "--", ";", "%"})
             comment = comment || line.rfind(s, 0) == 0;
         if (!comment || line.rfind("#include", 0) == 0) break;
+        if (line.rfind("/*", 0) == 0) inside = true;
+        if (line.find("*/") != std::string::npos) inside = false;
         for (char& c : line)
             if (c >= 'A' && c <= 'Z') c = char(c + 32);
         line.erase(0, line.find_first_not_of("/#*<!->;% \t"));
@@ -302,20 +308,28 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     if (arrived.empty()) return rep;
 
     // Deleting a file and adding a rewritten one that arrives closed hides the
-    // change, and git sees two unrelated files. Name the file that went away.
+    // change, and git sees two unrelated files. Name the file that went away. When
+    // another new file has the old content, git calls that a move, and the old
+    // name went away all the same.
     std::vector<const Change*> gone;
     std::set<std::string> gone_ids;
-    for (const Change& c : changes)
-        if (is_file(c.old_mode) && !is_file(c.new_mode) && !c.binary && c.removed) {
-            gone.push_back(&c);
-            if (needs(c.old_path, old_marks.at(c.old_path))) gone_ids.insert(c.old_id);
-        }
+    for (const Change& c : changes) {
+        const bool moved = c.status == 'R' && is_file(c.new_mode);
+        if (!is_file(c.old_mode) || c.binary || (!moved && (is_file(c.new_mode) || !c.removed))) continue;
+        gone.push_back(&c);
+        // Git prints no diff for a file that only moved, so nothing is known about its content yet.
+        if (moved || needs(c.old_path, old_marks.at(c.old_path))) gone_ids.insert(c.old_id);
+    }
     const auto gone_blobs = git.blobs({gone_ids.begin(), gone_ids.end()});
     std::erase_if(gone, [&](const Change* c) {
         const auto it = gone_blobs.find(c->old_id);
-        return side(c->old_path, old_marks.at(c->old_path), it == gone_blobs.end() ? nullptr : &it->second).generated;
+        const std::string* old = it == gone_blobs.end() ? nullptr : &it->second;
+        if (old && (old->empty() || is_binary(*old))) return true;
+        return side(c->old_path, old_marks.at(c->old_path), old).generated;
     });
     if (gone.empty()) return rep;
+    const auto moved = std::count_if(gone.begin(), gone.end(), [](const Change* c) { return c->status == 'R'; });
+    const std::string verb = moved == 0 ? "removes " : moved == long(gone.size()) ? "moves " : "removes or moves ";
     std::vector<std::array<std::string_view, 3>> gone_parts;
     for (const Change* c : gone) gone_parts.push_back(parts(c->old_path));
     for (size_t n : arrived) {
@@ -331,7 +345,9 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         }
         it.notice = true;
         it.likeness = most.first;
-        it.proof += ", and this change removes " + (gone.size() == 1 ? "" : std::to_string(gone.size()) + " open files, among them ") + best->old_path;
+        it.proof += ", and this change ";
+        if (gone.size() > 1) it.proof += verb + std::to_string(gone.size()) + " open files, among them " + best->old_path;
+        else it.proof += best->status == 'R' ? "moves " + best->old_path + " to " + best->new_path : "removes " + best->old_path;
     }
     return rep;
 }

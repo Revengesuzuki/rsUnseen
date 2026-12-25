@@ -23,8 +23,8 @@ struct Item {
     long added = 0, removed = 0;
     std::string proof;
     bool hidden_here = false;  // existed before, was open before, this change closes it
-    bool notice = false;       // new and closed or past the limit, and the change removes a file that was open
-    int likeness = 0;          // of a notice: how much its path is like the removed one, 0 to 7
+    bool notice = false;       // new and closed or past the limit, and the change removes or moves a file that was open
+    int likeness = 0;          // of a notice: how much its path is like the old one, 0 to 7
 };
 
 struct Report {

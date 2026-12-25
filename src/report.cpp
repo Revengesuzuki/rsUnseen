@@ -26,7 +26,7 @@ const Group kGroups[] = {
     {Kind::PastLimit, Shown::Closed, "Past the 3,000 files the page lists"},
 };
 
-constexpr const char* kNotice = " closed or left out while open files are removed";
+constexpr const char* kNotice = " closed or left out while open files are removed or moved";
 
 std::vector<const Item*> pick(const Report& r, const Group& g) {
     std::vector<const Item*> v;
