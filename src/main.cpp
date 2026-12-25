@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+#include "generated.h"
+#include "report.h"
+
+namespace {
+
+constexpr const char* kUsage =
+    "usage: rsunseen [options] <base> <head>\n"
+    "\n"
+    "Lists the changes between two commits that GitHub's pull request page\n"
+    "keeps closed. Like the page, it starts from the merge base.\n"
+    "\n"
+    "  --repo <dir>      repository to read, default is the current directory\n"
+    "  --format <name>   text, json or github, default is text\n"
+    "  --all             list every file in the text report\n"
+    "  --direct          compare the two commits as given, without the merge base\n"
+    "  --version         print the version\n"
+    "  --help            print this text\n"
+    "\n"
+    "exit code: 0 nothing was closed by the change itself\n"
+    "           1 a file that existed before is changed and closed by the same change\n"
+    "           2 the check could not be done\n";
+
+int fail(const std::string& why) {
+    std::fprintf(stderr, "rsunseen: %s\n", rsu::visible(why).c_str());
+    return 2;
+}
+
+void print(const std::string& s) { std::fwrite(s.data(), 1, s.size(), stdout); }
+
+}  // namespace
+
+int main(int argc, char** argv) {
+#ifdef _WIN32
+    _setmode(_fileno(stdout), _O_BINARY);
+    _putenv_s("GIT_ATTR_NOSYSTEM", "1");
+#else
+    setenv("GIT_ATTR_NOSYSTEM", "1", 1);
+#endif
+    std::string repo = ".", format = "text";
+    bool all = false, direct = false;
+    std::vector<std::string> names;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--help" || a == "-h") return print(kUsage), 0;
+        if (a == "--version")
+            return print(std::string("rsunseen " RSUNSEEN_VERSION " (Linguist rules ") + rsu::kLinguistVersion + ")\n"), 0;
+        if (a == "--all") all = true;
+        else if (a == "--direct") direct = true;
+        else if ((a == "--repo" || a == "--format") && i + 1 < argc) (a == "--repo" ? repo : format) = argv[++i];
+        else if (!a.empty() && a[0] == '-') return fail("unknown or incomplete option " + a);
+        else names.push_back(a);
+    }
+    if (names.size() != 2) return std::fputs(kUsage, stderr), 2;
+    if (format != "text" && format != "json" && format != "github") return fail("unknown format " + format);
+
+    try {
+        const rsu::Git git(repo);
+        std::string base = git.commit(names[0]);
+        const std::string head = git.commit(names[1]);
+        if (!direct) base = git.merge_base(base, head);
+        const rsu::Report r = rsu::scan(git, base, head);
+
+        if (format == "json") {
+            print(rsu::json_report(r));
+        } else {
+            const std::string text = rsu::text_report(r, all || format == "github");
+            print(format == "github" ? rsu::without_commands(text) : text);
+            if (format == "github") {
+                print(rsu::annotations(r));
+                if (const char* p = std::getenv("GITHUB_STEP_SUMMARY"); p && *p) {
+                    std::ofstream f(p, std::ios::binary | std::ios::app);
+                    f << rsu::markdown_report(r);
+                    if (!f.flush()) return fail("could not write the job summary");
+                }
+            }
+        }
+        if (std::fflush(stdout) != 0) return fail("could not write the report");
+        return r.hidden_here() ? 1 : 0;
+    } catch (const std::exception& e) {
+        return fail(e.what());
+    }
+}

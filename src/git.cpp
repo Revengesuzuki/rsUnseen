@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "git.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string_view>
+
+#include "process.h"
+
+namespace rsu {
+namespace {
+
+using sv = std::string_view;
+
+#ifdef _WIN32
+constexpr const char* kNothing = "NUL";
+#else
+constexpr const char* kNothing = "/dev/null";
+#endif
+
+std::string first_line(const std::string& s) { return s.substr(0, s.find_first_of("\r\n")); }
+
+// Cuts the next NUL-terminated field off the front.
+sv field(sv& s) {
+    size_t n = s.find('\0');
+    if (n == sv::npos) throw CheckError("git printed something unexpected");
+    sv f = s.substr(0, n);
+    s.remove_prefix(n + 1);
+    return f;
+}
+
+}  // namespace
+
+Git::Git(std::string dir) : dir_(std::move(dir)) {
+    ProcessResult v = run_process({"git", "--version"});
+    if (v.status != 0) throw CheckError("git is not available: " + first_line(v.err));
+    int major = 0, minor = 0;
+    if (std::sscanf(v.out.c_str(), "git version %d.%d", &major, &minor) != 2 || major < 2 || (major == 2 && minor < 41))
+        throw CheckError("git 2.41 or newer is needed, this is \"" + first_line(v.out) + "\"");
+    empty_tree_ = first_line(call({"hash-object", "-t", "tree", "--stdin"}, "", "read the repository"));
+
+    // Local attribute files would answer for this machine only.
+    std::string local = first_line(call({"rev-parse", "--git-path", "info/attributes"}, "", "read the repository"));
+    std::filesystem::path file(local);
+    if (file.is_relative()) file = std::filesystem::path(dir_) / file;
+    std::ifstream in(file, std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(in), {}};
+    if (text.find("linguist-generated") != std::string::npos)
+        throw CheckError(file.string() + " sets linguist-generated on this machine only, remove it first");
+}
+
+std::string Git::call(std::vector<std::string> args, const std::string& input, const char* what) const {
+    // The user's own attributes file says nothing about what GitHub does.
+    std::vector<std::string> all{"git", "-C", dir_, "-c", std::string("core.attributesFile=") + kNothing};
+    all.insert(all.end(), args.begin(), args.end());
+    ProcessResult r = run_process(all, input);
+    if (r.status != 0) {
+        std::string why = first_line(r.err);
+        throw CheckError(std::string("could not ") + what + (why.empty() ? "" : ": " + why));
+    }
+    return std::move(r.out);
+}
+
+std::string Git::commit(const std::string& name) const {
+    if (name.empty() || name[0] == '-') throw CheckError("\"" + name + "\" is not a commit name");
+    return first_line(call({"rev-parse", "--verify", "--quiet", name + "^{commit}"}, "", ("find commit " + name).c_str()));
+}
+
+std::string Git::merge_base(const std::string& a, const std::string& b) const {
+    return first_line(call({"merge-base", a, b}, "",
+                           "find the merge base (a shallow clone needs more history, for example fetch-depth: 0)"));
+}
+
+std::vector<Change> Git::changes(const std::string& base, const std::string& head) const {
+    const std::string raw = call({"diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", base, head}, "", "list the changes");
+    std::vector<Change> list;
+    for (sv s = raw; !s.empty();) {
+        sv info = field(s);
+        Change c;
+        // :100644 100644 <id> <id> M
+        auto word = [&] {
+            size_t n = info.find(' ');
+            sv w = info.substr(0, n);
+            info.remove_prefix(n == sv::npos ? info.size() : n + 1);
+            return std::string(w);
+        };
+        if (info.empty() || info[0] != ':') throw CheckError("git printed something unexpected");
+        info.remove_prefix(1);
+        c.old_mode = word();
+        c.new_mode = word();
+        c.old_id = word();
+        c.new_id = word();
+        std::string st = word();
+        if (st.empty()) throw CheckError("git printed something unexpected");
+        c.status = st[0];
+        c.old_path = std::string(field(s));
+        c.new_path = c.status == 'R' || c.status == 'C' ? std::string(field(s)) : c.old_path;
+        list.push_back(std::move(c));
+    }
+
+    // GitHub ignores -diff and binary attributes, so the sizes are taken with
+    // an empty attribute tree.
+    const std::string patch =
+        call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-p", "-M", "-U3", "--inter-hunk-context=0",
+              "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers",
+              "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/", base, head},
+             "", "read the diff");
+
+    // Sections come in the same order as the raw list. A type change has two.
+    size_t next = 0;
+    Change* cur = nullptr;
+    bool second = false, body = false;
+    for (size_t p = 0; p < patch.size();) {
+        size_t n = patch.find('\n', p);
+        if (n == std::string::npos) n = patch.size();
+        sv line(patch.data() + p, n - p);
+        p = n + 1;
+        if (line.substr(0, 11) == "diff --git ") {
+            if (cur && cur->status == 'T' && !second) {
+                second = true;
+            } else {
+                if (next >= list.size()) throw CheckError("the diff does not match the list of changes");
+                cur = &list[next++];
+                second = false;
+            }
+            body = false;
+            continue;
+        }
+        if (!cur) continue;
+        if (!body && line.substr(0, 3) == "@@ ") body = true;
+        if (!body) {
+            if (line.substr(0, 13) == "Binary files ") cur->binary = true;
+            continue;
+        }
+        ++cur->lines;
+        cur->bytes += long(line.size()) + 1;
+        if (!line.empty() && line[0] == '+') ++cur->added;
+        if (!line.empty() && line[0] == '-') ++cur->removed;
+    }
+    if (next != list.size()) throw CheckError("the diff does not match the list of changes");
+    return list;
+}
+
+std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vector<std::string>& paths) const {
+    std::map<std::string, Mark> out;
+    if (paths.empty()) return out;
+    std::string input;
+    for (const auto& p : paths) input += p, input += '\0';
+    const std::string text = call({"--attr-source=" + commit, "check-attr", "-z", "--stdin", "linguist-generated"}, input,
+                                  "read .gitattributes");
+    for (sv s = text; !s.empty();) {
+        std::string path(field(s));
+        field(s);
+        sv value = field(s);
+        // Linguist takes any value but "false" as yes, even linguist-generated=0.
+        out[path] = value == "unspecified"                    ? Mark::None
+                    : value == "unset" || value == "false" ? Mark::NotGenerated
+                                                              : Mark::Generated;
+    }
+    for (const auto& p : paths)
+        if (!out.count(p)) throw CheckError("git gave no attributes for " + p);
+    return out;
+}
+
+std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& ids) const {
+    std::map<std::string, std::string> out;
+    if (ids.empty()) return out;
+    std::string input;
+    for (const auto& id : ids) input += id + "\n";
+    const std::string text = call({"cat-file", "--batch"}, input, "read the files");
+    size_t p = 0;
+    for (const auto& id : ids) {
+        size_t n = text.find('\n', p);
+        if (n == std::string::npos) throw CheckError("could not read file " + id);
+        const std::string head = text.substr(p, n - p);
+        unsigned long long size = 0;
+        if (head.compare(0, id.size(), id) != 0 || std::sscanf(head.c_str() + id.size(), " blob %llu", &size) != 1 ||
+            n + 1 + size > text.size())
+            throw CheckError("could not read file " + id);
+        out[id] = text.substr(n + 1, size_t(size));
+        p = n + 1 + size_t(size) + 1;
+    }
+    return out;
+}
+
+}  // namespace rsu
