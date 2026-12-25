@@ -26,6 +26,8 @@ const Group kGroups[] = {
     {Kind::PastLimit, Shown::Closed, "Past the 3,000 files the page lists"},
 };
 
+constexpr const char* kNotice = " closed or left out while open files are removed";
+
 std::vector<const Item*> pick(const Report& r, const Group& g) {
     std::vector<const Item*> v;
     for (const Item& i : r.items)
@@ -189,12 +191,10 @@ std::string text_report(const Report& r, bool all) {
         for (const Item& i : r.items)
             if (i.hidden_here) row(i);
     }
-    if (size_t n = r.notices()) {
-        o += "\nNOTICE: " + std::to_string(n) + (n == 1 ? " new file arrives" : " new files arrive") + " closed while open files are removed\n";
-        size_t shown = 0;
-        for (const Item& i : r.items)
-            if (i.notice && shown++ < limit) row(i);
-        if (n > limit) o += "  and " + std::to_string(n - limit) + " more, use --all to list them\n";
+    if (const auto v = r.notices(); !v.empty()) {
+        o += "\nNOTICE: " + std::to_string(v.size()) + (v.size() == 1 ? " new file is" : " new files are") + kNotice + "\n";
+        for (size_t i = 0; i < v.size() && i < limit; ++i) row(*v[i]);
+        if (v.size() > limit) o += "  and " + std::to_string(v.size() - limit) + " more, use --all to list them\n";
     }
     for (const Group& g : kGroups) {
         const auto v = pick(r, g);
@@ -235,18 +235,16 @@ std::string markdown_report(const Report& r) {
         }
         if (v.size() > limit) o += "\nand " + std::to_string(v.size() - limit) + " more in the job log\n";
     };
-    std::vector<const Item*> bad, notices;
-    for (const Item& i : r.items) {
+    std::vector<const Item*> bad;
+    for (const Item& i : r.items)
         if (i.hidden_here) bad.push_back(&i);
-        if (i.notice) notices.push_back(&i);
-    }
     if (!bad.empty()) {
         o += "\n#### Changed and closed by the same pull request: " + std::to_string(bad.size()) + "\n";
         table(bad);
     }
-    if (!notices.empty()) {
-        o += "\n#### New files that arrive closed while open files are removed: " + std::to_string(notices.size()) + "\n";
-        table(notices);
+    if (const auto v = r.notices(); !v.empty()) {
+        o += "\n#### New files" + std::string(kNotice) + ": " + std::to_string(v.size()) + "\n";
+        table(v);
     }
     for (const Group& g : kGroups) {
         const auto v = pick(r, g);
@@ -265,13 +263,9 @@ std::string annotations(const Report& r) {
             o += "::error file=" + command_value(i.path, true) +
                  ",title=Changed and closed by the same pull request::" + command_value(visible(i.proof), false) + "\n";
     // One is enough, a large change can have thousands.
-    for (const Item& i : r.items)
-        if (i.notice) {
-            const size_t n = r.notices();
-            o += "::warning file=" + command_value(i.path, true) + ",title=New files that arrive closed while open files are removed::" +
-                 command_value(visible(i.proof) + (n > 1 ? ". The job summary lists " + std::to_string(n) + " such files." : ""), false) + "\n";
-            break;
-        }
+    if (const auto v = r.notices(); !v.empty())
+        o += "::warning file=" + command_value(v[0]->path, true) + ",title=New files" + kNotice + "::" +
+             command_value(visible(v[0]->proof) + (v.size() > 1 ? ". The job summary lists " + std::to_string(v.size()) + " such files." : ""), false) + "\n";
     return o;
 }
 

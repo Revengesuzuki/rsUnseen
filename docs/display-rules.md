@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on
 25 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Ten pull requests made for the purpose held 176
+(`/pull/<number>/changes`). Thirteen pull requests made for the purpose held 198
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -23,6 +23,16 @@ If GitHub changes the page, this file and `src/scan.cpp` have to follow.
 | Average line length of a `.js` file pushed over 110 by the change | closed |
 
 The head commit decides. A pull request can therefore close its own files.
+
+Only the first 512,000 bytes of a file are searched for signs of generated code:
+
+| Case | Page |
+| --- | --- |
+| Source map line at the end of a `.js` file with 512,000 bytes | closed as generated |
+| The same with 512,100 bytes | not generated |
+| Source map line that ends at byte 511,990, and 100,000 bytes after it | closed as generated |
+| Lines of 150 characters up to byte 512,000, and 200,000 bytes of short lines after them | closed as generated |
+| `// Code generated` at the top of a `.go` file with 1,100,000 bytes | closed as generated |
 
 The names and content checks are a port of `generated.rb` from Linguist 9.8.2.
 Which Linguist version github.com runs is not public.
@@ -174,7 +184,12 @@ The generated-file rules gave the same answer as the Ruby original on more than
 removed or swapped. The only differences were PDF files renamed to `.js` or
 `.css`, and rsUnseen skips that check for binary files.
 
-Eight public pull requests, 161 files in all, were then read to the end on the
-page and compared with the report: files closed as generated, closed as large,
-deleted, and open. All counts matched. Three more were compared by their
-generated files and one by its binary files, and those matched too.
+The page carries data about its files, and among them is whether a file counts as
+generated, binary, deleted or a submodule. For 220 public pull requests from 79
+projects this was compared with the report, 797 files in all. One was different: a
+`.js` file with 809,000 bytes, which led to the limit of 512,000 bytes. With that
+limit all 797 are the same.
+
+19 public pull requests with 593 files were also read to the end on the page:
+files closed as generated, closed as large, binary, deleted, and open. All counts
+matched.

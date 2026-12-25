@@ -23,7 +23,8 @@ struct Item {
     long added = 0, removed = 0;
     std::string proof;
     bool hidden_here = false;  // existed before, was open before, this change closes it
-    bool notice = false;       // new and closed, and the change removes a file that was open
+    bool notice = false;       // new and closed or past the limit, and the change removes a file that was open
+    int likeness = 0;          // of a notice: how much its path is like the removed one, 0 to 7
 };
 
 struct Report {
@@ -33,7 +34,7 @@ struct Report {
     size_t unseen_files = 0;  // files with at least one item
 
     size_t hidden_here() const;
-    size_t notices() const;
+    std::vector<const Item*> notices() const;  // the most alike first
 };
 
 // Compares two commits. Throws CheckError when a part cannot be checked.
@@ -44,6 +45,7 @@ const char* name(Shown s);
 
 // Limits measured on github.com. See docs/display-rules.md.
 inline constexpr long kMaxLines = 20000;  // never drawn above this
+inline constexpr size_t kGeneratedBytes = 512000;  // the rest of a file is not searched for signs of generated code
 inline constexpr size_t kMaxFiles = 3000;  // the page lists no more than this
 
 // True when the page closes a diff of this size in a pull request with this
