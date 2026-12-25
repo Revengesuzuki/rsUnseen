@@ -1,0 +1,4 @@
+file crlf/c.txt
+first line
+second line
+third line

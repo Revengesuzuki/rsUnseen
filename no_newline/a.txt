@@ -1,0 +1,4 @@
+file no_newline/a.txt
+first line
+second line
+third line

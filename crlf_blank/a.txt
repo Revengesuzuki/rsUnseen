@@ -1,0 +1,4 @@
+file crlf_blank/a.txt
+first line
+second line
+third line
