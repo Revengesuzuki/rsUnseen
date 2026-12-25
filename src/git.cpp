@@ -120,7 +120,9 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
         p = n + 1;
         if (line.substr(0, 11) == "diff --git ") {
             if (cur && cur->status == 'T' && !second) {
+                // The page draws only this half, the new content.
                 second = true;
+                cur->lines = cur->bytes = 0;
             } else {
                 if (next >= list.size()) throw CheckError("the diff does not match the list of changes");
                 cur = &list[next++];

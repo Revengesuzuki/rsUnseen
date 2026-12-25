@@ -7,13 +7,12 @@
 
 namespace rsu {
 
-enum class Kind { Generated, Large, Binary, Deleted, Submodule, Executable, FileType };
+enum class Kind { Generated, Large, Binary, Deleted, Submodule, Executable, FileType, PastLimit };
 
 enum class Shown {
     Closed,    // the page shows a "Load diff" button or no content
-    MayClose,  // depends on what else is in the pull request
+    MayClose,  // closed, unless the page happens to load the file on its own
     Partly,    // the page shows something, but not this
-    Unknown,   // not measured on GitHub
 };
 
 struct Item {
@@ -41,10 +40,12 @@ Report scan(const Git& git, const std::string& base, const std::string& head);
 const char* name(Kind k);
 const char* name(Shown s);
 
-// Limits seen on github.com. See docs/display-rules.md.
-inline constexpr long kOpenLines = 400;
-inline constexpr long kOpenBytes = 15000;
-inline constexpr long kMaxLines = 20000;
-inline constexpr long kMaxBytes = 500000;
+// Limits measured on github.com. See docs/display-rules.md.
+inline constexpr long kMaxLines = 20000;  // never drawn above this
+inline constexpr size_t kMaxFiles = 3000;  // the page lists no more than this
+
+// True when the page closes a diff of this size in a pull request with this
+// many files. It does not when it loads the file on its own.
+bool too_large(long lines, long bytes, size_t files);
 
 }  // namespace rsu

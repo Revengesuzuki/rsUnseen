@@ -17,12 +17,13 @@ struct Group {
 const Group kGroups[] = {
     {Kind::Generated, Shown::Closed, "Closed as generated"},
     {Kind::Large, Shown::Closed, "Too large for the page"},
-    {Kind::Large, Shown::MayClose, "May be closed as large (depends on the rest of the pull request)"},
+    {Kind::Large, Shown::MayClose, "Closed as large, unless the page loads the file on its own"},
     {Kind::Binary, Shown::Closed, "Binary, no content shown"},
     {Kind::Submodule, Shown::Partly, "Submodules, only commit names shown"},
     {Kind::Executable, Shown::Partly, "New executable files, mode not shown"},
-    {Kind::FileType, Shown::Unknown, "File type changed (not measured on GitHub)"},
+    {Kind::FileType, Shown::Partly, "Symbolic links, old content not shown"},
     {Kind::Deleted, Shown::Closed, "Deleted, old content closed"},
+    {Kind::PastLimit, Shown::Closed, "Past the 3,000 files the page lists"},
 };
 
 std::vector<const Item*> pick(const Report& r, const Group& g) {
@@ -33,7 +34,7 @@ std::vector<const Item*> pick(const Report& r, const Group& g) {
 }
 
 std::string change(const Item& i) {
-    if (i.kind == Kind::Binary || i.kind == Kind::Submodule || i.kind == Kind::FileType) return "";
+    if (i.kind == Kind::Binary || i.kind == Kind::Submodule || (i.kind != Kind::Deleted && i.added + i.removed == 0)) return "";
     return "+" + std::to_string(i.added) + " -" + std::to_string(i.removed);
 }
 
@@ -46,8 +47,8 @@ std::string summary(const Report& r) {
 }
 
 std::string many(const Report& r) {
-    if (r.files <= 3000) return "";
-    return "GitHub documents a limit of 3,000 files per pull request. This one has " + std::to_string(r.files) + ".";
+    if (r.files <= kMaxFiles) return "";
+    return "The page lists the first 3,000 files. This pull request has " + std::to_string(r.files) + ".";
 }
 
 std::string json_string(const std::string& s) {

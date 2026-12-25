@@ -58,6 +58,7 @@ const char* name(Kind k) {
         case Kind::Submodule: return "submodule";
         case Kind::Executable: return "executable";
         case Kind::FileType: return "file-type";
+        case Kind::PastLimit: return "past-limit";
     }
     return "";
 }
@@ -67,9 +68,15 @@ const char* name(Shown s) {
         case Shown::Closed: return "closed";
         case Shown::MayClose: return "may be closed";
         case Shown::Partly: return "partly shown";
-        case Shown::Unknown: return "not measured";
     }
     return "";
+}
+
+bool too_large(long lines, long bytes, size_t files) {
+    // With one or two files each of them is loaded on its own.
+    if (files < 3) return lines > kMaxLines;
+    const long n = long(std::min(files, kMaxFiles));
+    return lines > std::max(400L, 3000 / n) || bytes > std::max(16000L, 120000 / n);
 }
 
 Report scan(const Git& git, const std::string& base, const std::string& head) {
@@ -105,13 +112,22 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     };
 
     std::set<std::string> unseen;
-    for (const Change& c : changes) {
+    for (size_t at = 0; at < changes.size(); ++at) {
+        const Change& c = changes[at];
         auto add = [&](Kind k, Shown s, std::string proof) -> Item& {
             unseen.insert(c.new_path);
             rep.items.push_back({k, s, c.new_path, c.old_path == c.new_path ? "" : c.old_path, c.added, c.removed,
                                  std::move(proof), false});
             return rep.items.back();
         };
+        // Git and the page use the same order here.
+        const bool listed = at < kMaxFiles;
+        if (!listed) {
+            add(Kind::PastLimit, Shown::Closed,
+                "file " + std::to_string(at + 1) + " of " + std::to_string(changes.size()) + ", the page stops after 3,000");
+            // Only the question whether the change closed the file itself is left.
+            if (c.binary || !is_file(c.old_mode) || !is_file(c.new_mode)) continue;
+        }
         if (c.old_mode == kSubmodule || c.new_mode == kSubmodule) {
             auto id = [](const std::string& s) { return s.substr(0, 10); };
             add(Kind::Submodule, Shown::Partly,
@@ -126,7 +142,10 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             continue;
         }
         if (c.old_mode != kNone && (c.old_mode == kSymlink) != (c.new_mode == kSymlink))
-            add(Kind::FileType, Shown::Unknown, c.new_mode == kSymlink ? "a file became a symbolic link" : "a symbolic link became a file");
+            add(Kind::FileType, Shown::Partly,
+                c.new_mode == kSymlink ? "a file became a symbolic link, the page does not show the content it had"
+                                       : "a symbolic link became a file, the page does not show where the link pointed "
+                                         "and may call the file deleted");
         if (c.old_mode == kNone && c.new_mode == kExecutable)
             add(Kind::Executable, Shown::Partly, "new file with mode 100755, the page does not show the mode");
 
@@ -140,15 +159,15 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         const Side now = side(c.new_path, new_marks.at(c.new_path), data(c.new_id));
         const std::string size = std::to_string(c.lines) + " diff lines, " + std::to_string(c.bytes) + " bytes";
         if (now.generated) {
+            const bool hidden_here = is_file(c.old_mode) && c.status != 'C' &&
+                                     !side(c.old_path, old_marks.at(c.old_path), data(c.old_id)).generated;
+            if (!listed && !hidden_here) continue;
             Item& it = add(Kind::Generated, Shown::Closed, now.proof);
-            if (is_file(c.old_mode) && c.status != 'C') {
-                const Side before = side(c.old_path, old_marks.at(c.old_path), data(c.old_id));
-                it.hidden_here = !before.generated;
-                if (it.hidden_here) it.proof += ", and that was not so before this change";
-            }
-        } else if (c.lines > kMaxLines || c.bytes > kMaxBytes) {
-            add(Kind::Large, Shown::Closed, size + ", over GitHub's documented limit of 20,000 lines or 500 KB");
-        } else if (c.lines > kOpenLines || c.bytes > kOpenBytes) {
+            it.hidden_here = hidden_here;
+            if (hidden_here) it.proof += ", and that was not so before this change";
+        } else if (listed && c.lines > kMaxLines) {
+            add(Kind::Large, Shown::Closed, size + ", over the limit of 20,000 lines");
+        } else if (listed && too_large(c.lines, c.bytes, changes.size())) {
             add(Kind::Large, Shown::MayClose, size);
         }
     }
