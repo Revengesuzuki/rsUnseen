@@ -46,7 +46,7 @@ struct Repo {
     }
 
     std::string git(std::vector<std::string> a, const std::string& in = {}) const {
-        std::vector<std::string> all{"git", "-C", dir.string(), "-c", "user.name=Test", "-c", "user.email=test@example.invalid"};
+        std::vector<std::string> all{"git", "-C", dir.string(), "-c", "core.protectNTFS=false", "-c", "user.name=Test", "-c", "user.email=test@example.invalid"};
         all.insert(all.end(), a.begin(), a.end());
         auto r = rsu::run_process(all, in);
         if (r.status != 0) {
