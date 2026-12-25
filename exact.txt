@@ -1,0 +1,4 @@
+file exact.txt
+first line
+second line
+third line

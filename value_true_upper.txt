@@ -1,0 +1,4 @@
+file value_true_upper.txt
+first line
+second line
+third line

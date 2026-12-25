@@ -1,0 +1,4 @@
+file n2/Node_Modules/a.txt
+first line
+second line
+third line

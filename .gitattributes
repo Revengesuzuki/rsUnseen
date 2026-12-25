@@ -2,3 +2,15 @@ d_nodiff_old.txt -diff
 d_binary_old.txt binary
 d_generated_old.txt linguist-generated
 d_unmarked_by_pr.txt linguist-generated
+PATTERN_UPPER.TXT linguist-generated
+pattern_lower.txt linguist-generated
+exact.txt linguist-generated
+Folder_Upper/* linguist-generated
+attribute_name.txt Linguist-Generated
+value_false_upper.txt linguist-generated=FALSE
+value_false_title.txt linguist-generated=False
+value_true_upper.txt linguist-generated=TRUE
+value_zero.txt linguist-generated=0
+value_no.txt linguist-generated=no
+v1/Cargo.lock linguist-generated=FALSE
+v2/Cargo.lock linguist-generated=false

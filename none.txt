@@ -1,0 +1,4 @@
+file none.txt
+first line
+second line
+third line

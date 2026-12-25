@@ -1,0 +1,4 @@
+file attrfile/a.txt
+first line
+second line
+third line

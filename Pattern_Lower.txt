@@ -1,0 +1,4 @@
+file Pattern_Lower.txt
+first line
+second line
+third line

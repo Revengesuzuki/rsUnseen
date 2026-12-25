@@ -1,0 +1,4 @@
+file pattern_upper.txt
+first line
+second line
+third line
