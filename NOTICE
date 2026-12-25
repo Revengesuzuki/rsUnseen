@@ -12,3 +12,7 @@ Additional terms under section 7 of the GNU GPL version 3:
   legal notices the program shows.
 - Modified versions must be marked as changed and must not be presented
   as the original rsUnseen.
+
+src/generated.cpp is a port of lib/linguist/generated.rb from
+github-linguist, Copyright (c) 2017 GitHub, Inc., MIT License.
+See third_party/linguist/LICENSE.
