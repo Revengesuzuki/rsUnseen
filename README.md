@@ -1,8 +1,9 @@
 # rsUnseen
 
 A pull request page does not show everything it contains. GitHub folds generated
-files, stops drawing long diffs and leaves out file modes. You can approve all of
-that without having seen it.
+files, stops drawing long diffs, leaves out file modes and lists no more than
+3,000 files. When a file is replaced by a symbolic link, the page never shows the
+lines that went away. You can approve all of that without having seen it.
 
 rsUnseen reads the same two commits and lists what stayed out of view:
 
@@ -39,6 +40,10 @@ the check passes.
 
 Everything else is only listed. New files that arrive already marked are listed
 too, without an error.
+
+There is no list of exceptions. A mark that is already in the base branch never
+causes the error, so `.gitattributes` is that list, and a pull request cannot
+extend it for itself.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -90,23 +95,26 @@ GitHub publishes few of these rules. The rest was measured on real pages in
 December 2026, and [docs/display-rules.md](docs/display-rules.md) has the tables.
 Three things to keep in mind:
 
-- Long diffs are reported as "may be closed". The page draws a diff of up to
-  400 lines and 15,000 bytes. Above that it depends on the rest of the pull
-  request, and the exact rule is not known.
+- The page closes a diff over 400 lines or 16,000 bytes. Pull requests with fewer
+  than eight files get more room, and with one or two files nothing is closed
+  below 20,000 lines. A file that the page happens to load on its own stays open
+  too, so these are reported as "may be closed".
 - `-diff` and `binary` in `.gitattributes` hide a file from `git diff`. GitHub
   ignores them, so rsUnseen does too.
 - If GitHub changes its page, this tool is wrong until it is updated.
 
-It was run on 7,833 merged changes from 32 public projects. In 24% of the most
-recent 7,699, something other than a deleted file was folded, partly shown or
-long enough to be folded. The error came up 13 times. One of those 13 closed a
-file written by hand, the others closed files that look generated or copied.
+It was run on 14,254 merged changes from 57 public projects, up to 251 from each.
+In 13% of them something other than a deleted file was folded, partly shown,
+missing from the list or long enough to be folded. The error came up 3 times: for
+a dependency moved into a vendor folder, for generated code and for a test
+baseline. An earlier run over 7,833 changes from 32 projects had 13 errors, and
+one of those closed a file written by hand.
 
 ## Where it runs
 
-The tests pass on Ubuntu 24.04, macOS 15 and Windows Server 2022. The action has
-only been run on Ubuntu 24.04. GitLab, Bitbucket and GitHub Enterprise Server fold files by
-their own rules, and rsUnseen does not know those.
+The tests pass on Ubuntu 24.04, macOS 15 and Windows Server 2022, and the action
+has been run on all three. GitLab, Bitbucket and GitHub Enterprise Server fold
+files by their own rules, and rsUnseen does not know those.
 
 ## License
 

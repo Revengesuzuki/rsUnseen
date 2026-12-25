@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on
 25 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Three pull requests made for the purpose held 86
+(`/pull/<number>/changes`). Eight pull requests made for the purpose held 113
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -34,19 +34,59 @@ seven cases. Git on the command line hides these files, GitHub does not.
 ## Large files
 
 The page counts hunk headers, context lines, changed lines and
-`\ No newline at end of file` lines.
+`\ No newline at end of file` lines. Bytes are bytes of UTF-8, not characters.
 
-| Diff of one file | Page |
+With n files in the pull request, the page closes a diff that is over one of
+these limits:
+
+| | Limit | Seen open | Seen closed |
+| --- | --- | --- | --- |
+| Lines | 3,000 / n, but at least 400 | 749 lines with 4 files, 400 with 15 | 751 lines with 4 files, 401 with 15 |
+| Bytes | 120,000 / n, but at least 16,000 | 30,000 bytes with 4 files, 16,000 with 8 | 30,100 bytes with 4 files, 16,016 with 30 |
+
+`tests/tests.cpp` has 30 of these observations, and `too_large()` in
+`src/scan.cpp` agrees with all of them.
+
+The limits apply only when the page asks for several files in one request. A
+file that is loaded on its own is drawn up to 20,000 lines. 20,000 lines were
+open and 20,001 were closed. GitHub also documents a limit of 500 KB, but a diff
+of 512,100 bytes was still drawn, so rsUnseen has no such limit.
+
+On a first visit the page loaded files like this:
+
+1. A few files come with the page itself, in git's order, until 400 lines or
+   16,000 bytes are used up.
+2. The first file in the file tree is loaded on its own if it was not among them.
+3. The rest is loaded four at a time. A single file left at the end is on its own.
+
+So with one or two files nothing is closed for its size, and rsUnseen lists
+nothing. With three or more, a file over the limit is closed unless it is the one
+from step 2 or the single one from step 3. The browser also keeps files from
+earlier visits, which changes the groups. rsUnseen does not follow the groups and
+lists every file over the limit.
+
+## More than 3,000 files
+
+The page shows "Only the first 3000 files are currently being shown." In three
+public pull requests with 3,460, 4,405 and 6,372 files the list was exactly the
+first 3,000 in git's order, sorted by the bytes of the new path. The rest is not
+on the page at all.
+
+## Symbolic links
+
+When a file turns into a symbolic link, or back, git writes two diffs: the old
+content removed and the new content added. The page has room for one. It counts
+both in the file header and draws the new content twice:
+
+| Change | Page |
 | --- | --- |
-| up to 400 lines and 15,000 bytes | open in every case seen |
-| 401 lines and more, or 16,000 bytes and more | mostly closed in pull requests with many files, open in some with few files |
+| A file with 205 lines became a link | "+1 -205", and the new target two times. The 205 lines are not shown |
+| A link became a file with 205 lines | "+205 -1", and the new lines two times. The old target is not shown |
+| A link became a file with 203 lines, last file of the first group | "+203 -1" and "This file was deleted.", with a "Load Diff" button |
 
-The page loads files in batches, and a batch seems to have a budget. A 424-line
-file and a 23,100-byte diff were open in pull requests with five files or fewer.
-The exact formula is unknown, so rsUnseen says "may be closed".
-
-GitHub documents that a diff over 20,000 lines or 500 KB is never rendered.
-That limit was not measured.
+Four public pull requests with 35 such files were looked at, 13 of them turned
+into links, and all of them followed this. The third row depends on how the page
+groups the files: the same file was drawn when it was loaded in another group.
 
 ## Everything else
 
@@ -58,7 +98,6 @@ That limit was not measured.
 | Submodule | the two commit names, not the changes between them |
 | Mode change on an existing file | shown in the file header |
 | New file with mode 100755 | the mode is not shown |
-| File turned into a symbolic link, or back | not measured |
 
 JPEG, GIF and PSD are treated as pictures because GitHub's documentation lists
 them. Only PNG was looked at.
