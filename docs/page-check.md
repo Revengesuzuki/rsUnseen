@@ -3,7 +3,8 @@
 GitHub does not announce changes to its pull request page. Go through this list
 before a release, or when somebody reports a wrong result.
 
-Last run: 25 December 2026, for 0.5.0.
+Last run: 26 December 2026, for 0.6.0. Part 2 was last done one day earlier, for
+0.5.0.
 
 ## 1. Files that should be closed
 
@@ -17,6 +18,7 @@ the page can look different without an account.
 | #13 | attribute macros | 14 of 26 |
 | #14 | upper and lower case | 16 of 37 |
 | #18 | files around 512,000 bytes | 3 of 4, as generated. The fourth may be open |
+| #20 | line endings, byte order marks, quotes and long lines in `.gitattributes` | 27 of 54, one of them as binary |
 
 Print what rsUnseen expects:
 

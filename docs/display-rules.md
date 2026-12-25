@@ -1,8 +1,8 @@
 # What the pull request page keeps closed
 
-GitHub documents only part of this. The rest was read from real pages on
-25 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Thirteen pull requests made for the purpose held 198
+GitHub documents only part of this. The rest was read from real pages on 25 and
+26 December 2026, signed in, on the current "Files changed" page
+(`/pull/<number>/changes`). Fourteen pull requests made for the purpose held 252
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -89,6 +89,42 @@ Only the lower case word `false` switches the mark off. Every other value sets i
 
 Git sets `core.ignoreCase` when it makes a clone on Windows or macOS, and patterns
 then match names in any case. rsUnseen turns that off.
+
+## Line endings, byte order marks, quotes and long lines
+
+Pull request #20 has 54 files for this, 17 of them `.gitattributes` files. The
+page closed the same 26 files as rsUnseen.
+
+| Case | Page |
+| --- | --- |
+| Lines that end in CRLF, with or without a value | the same as LF |
+| `linguist-generated=false` and CRLF on a `Cargo.lock` | open, the CR is not part of the value |
+| CR alone as the line end | everything is one line, and only its first pattern counts |
+| No line end after the last line | closed |
+| UTF-8 byte order mark, file named in the first line | open |
+| The same, file named in a later line | closed |
+| Byte order mark, and `Cargo.lock linguist-generated=false` in the first line | closed, the line is lost |
+| UTF-16, as PowerShell 5 writes it | open, no line works |
+| `"a b.txt"` or `"plain.txt"` in quotes | closed |
+| `"oct\303\274.txt"` for `octü.txt`, or `ü` as it is | closed |
+| `"star*.txt"` | closed, `*` still matches anything |
+| `"glued.txt"linguist-generated` without a space | closed |
+| Opening quote only, or single quotes | open |
+| `back\ slash.txt` for a name with a space | open |
+| `question?mark.txt` or `class[[:space:]]x.txt` for a name with a space | closed |
+| Spaces before the pattern, a tab after it, spaces at the end | closed |
+| Line with 2,047 bytes | closed |
+| Line with 2,048 bytes | GitHub refuses the commit |
+
+A byte order mark makes git on the command line and the page disagree. Git skips
+the mark when it reads the file from the working tree and keeps it when it reads
+the file from a commit. The page does the second, and so does rsUnseen.
+
+The upload page answered "Commit failed" for a line of 2,048 bytes, for 2,047
+bytes and a CR, and for a comment of 5,002 bytes, one attempt each. 2,046 bytes
+and a CR went through. These are the limits of `gitattributesLineLength` in
+`git fsck`. A push was not tried. Git skips such a line, and so does rsUnseen, for
+a repository that has one from earlier. The page was not seen with one.
 
 ## Git attributes that do nothing here
 
