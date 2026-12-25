@@ -2,7 +2,9 @@
 #include "report.h"
 
 #include <cstdio>
+#include <map>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace rsu {
@@ -258,15 +260,36 @@ std::string markdown_report(const Report& r) {
 }
 
 std::string annotations(const Report& r) {
+    auto command = [](const char* kind, const std::string& path, size_t line, const std::string& title, const std::string& text) {
+        // The page leaves out an error without a line.
+        return "::" + std::string(kind) + " file=" + command_value(path, true) + ",line=" + std::to_string(line) + ",title=" + title +
+               "::" + command_value(visible(text), false) + "\n";
+    };
+    // GitHub keeps the first 10 errors, so the lines that explain most come first.
+    std::map<std::pair<std::string, size_t>, std::vector<const Item*>> marks;
+    std::string files;
+    for (const Item& i : r.items) {
+        if (!i.hidden_here) continue;
+        if (i.mark_line) marks[{i.mark_file, i.mark_line}].push_back(&i);
+        files += command("error", i.path, i.line, "Changed and closed by the same pull request", i.proof);
+    }
     std::string o;
-    for (const Item& i : r.items)
-        if (i.hidden_here)
-            o += "::error file=" + command_value(i.path, true) +
-                 ",title=Changed and closed by the same pull request::" + command_value(visible(i.proof), false) + "\n";
+    for (const auto& [mark, closed] : marks) {
+        if (closed.size() == 1) {
+            o += command("error", mark.first, mark.second, "Closes a changed file",
+                         "This line marks " + closed[0]->path + " as generated, and the same pull request changes it");
+            continue;
+        }
+        std::string text = "This line marks " + std::to_string(closed.size()) + " files as generated that the same pull request changes: ";
+        for (size_t i = 0; i < closed.size() && i < 10; ++i) text += (i ? ", " : "") + closed[i]->path;
+        if (closed.size() > 10) text += " and " + std::to_string(closed.size() - 10) + " more";
+        o += command("error", mark.first, mark.second, "Closes changed files", text);
+    }
+    o += files;
     // One is enough, a large change can have thousands.
     if (const auto v = r.notices(); !v.empty())
-        o += "::warning file=" + command_value(v[0]->path, true) + ",title=New files" + kNotice + "::" +
-             command_value(visible(v[0]->proof) + (v.size() > 1 ? ". The job summary lists " + std::to_string(v.size()) + " such files." : ""), false) + "\n";
+        o += command("warning", v[0]->path, v[0]->line, "New files" + std::string(kNotice),
+                     v[0]->proof + (v.size() > 1 ? ". The job summary lists " + std::to_string(v.size()) + " such files." : ""));
     return o;
 }
 

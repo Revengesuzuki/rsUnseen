@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <sstream>
 #include <string_view>
 
@@ -32,6 +33,38 @@ sv field(sv& s) {
     s.remove_prefix(n + 1);
     return f;
 }
+
+class TempFile {
+public:
+    TempFile() {
+        std::error_code e;
+        const std::filesystem::path folder = std::filesystem::temp_directory_path(e);
+        std::random_device random;
+        std::string name = "rsunseen";
+        for (int i = 0; i < 4; ++i) name += "-" + std::to_string(random());
+        if (!e) path_ = folder / name;
+    }
+    ~TempFile() {
+        std::error_code e;
+        if (!path_.empty()) std::filesystem::remove(path_, e);
+    }
+    TempFile(const TempFile&) = delete;
+    TempFile& operator=(const TempFile&) = delete;
+
+    std::string path() const {
+        const std::u8string s = path_.generic_u8string();
+        return {s.begin(), s.end()};
+    }
+    bool write(const std::string& text) const {
+        if (path_.empty()) return false;
+        std::ofstream f(path_, std::ios::binary | std::ios::trunc);
+        f << text;
+        return bool(f.flush());
+    }
+
+private:
+    std::filesystem::path path_;
+};
 
 }  // namespace
 
@@ -169,22 +202,33 @@ std::multimap<std::string, std::string> Git::files_with(const std::string& commi
 std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vector<std::string>& paths) const {
     std::map<std::string, Mark> out;
     if (paths.empty()) return out;
-    // info/attributes can also use a macro of the repository. Git takes macros from the top folder only.
+    // info/attributes can also use a macro of the repository.
     if (!local_words_.empty()) {
-        std::istringstream macros(call({"cat-file", "--batch"}, commit + ":.gitattributes\n", "read .gitattributes"));
-        for (std::string line; std::getline(macros, line);) {
+        for (const std::string& line : macros(commit)) {
             const size_t at = line.find("[attr]");
-            if (at == std::string::npos) continue;
             const std::string macro = line.substr(at + 6, line.find_first_of(" \t\r", at) - at - 6);
             if (local_words_.count(macro))
                 throw CheckError("info/attributes uses " + macro + " on this machine only, remove it first");
         }
     }
+    return ask({"--attr-source=" + commit}, paths);
+}
 
+// The lines that define macros. Git takes them from the top folder only.
+std::vector<std::string> Git::macros(const std::string& commit) const {
+    std::vector<std::string> out;
+    std::istringstream text(call({"cat-file", "--batch"}, commit + ":.gitattributes\n", "read .gitattributes"));
+    for (std::string line; std::getline(text, line);)
+        if (line.find("[attr]") != std::string::npos) out.push_back(line);
+    return out;
+}
+
+std::map<std::string, Mark> Git::ask(std::vector<std::string> options, const std::vector<std::string>& paths) const {
+    std::map<std::string, Mark> out;
     std::string input;
     for (const auto& p : paths) input += p, input += '\0';
-    const std::string text = call({"--attr-source=" + commit, "check-attr", "-z", "--stdin", "linguist-generated"}, input,
-                                  "read .gitattributes");
+    options.insert(options.end(), {"check-attr", "-z", "--stdin", "linguist-generated"});
+    const std::string text = call(std::move(options), input, "read .gitattributes");
     for (sv s = text; !s.empty();) {
         std::string path(field(s));
         field(s);
@@ -197,6 +241,54 @@ std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vec
     for (const auto& p : paths)
         if (!out.count(p)) throw CheckError("git gave no attributes for " + p);
     return out;
+}
+
+std::map<std::string, size_t> Git::mark_lines(const std::string& commit, const std::string& attributes, const std::string& id,
+                                              std::set<std::string> paths, size_t limit) const {
+    std::map<std::string, size_t> found;
+    const size_t folder = attributes.rfind('/') + 1;
+    std::string top;
+    auto defines_macro = [](const std::string& line) {
+        const size_t first = line.find_first_not_of(" \t\r");
+        return first != std::string::npos && line.compare(first, 6, "[attr]") == 0;
+    };
+    for (const std::string& line : macros(commit))
+        if (defines_macro(line)) top += line + "\n";
+    std::vector<std::string> lines;
+    std::istringstream text(blobs({id}).at(id));
+    for (std::string line; std::getline(text, line);) {
+        // The page loses a first line with a byte order mark, git would skip the mark in a file on disk.
+        const bool lost = lines.empty() && line.rfind("\xEF\xBB\xBF", 0) == 0;
+        lines.push_back(lost || defines_macro(line) ? "" : line);
+    }
+
+    // Git does not say which line decided. It reads from the last line up and the
+    // first answer counts, so the end of the file from that line on is enough for
+    // the mark. Git gets these ends as the user's own attributes file.
+    const TempFile file;
+    auto marked = [&](size_t from) {
+        std::string end = top;
+        for (size_t i = from; i < lines.size(); ++i) end += lines[i] + "\n";
+        std::vector<std::string> names, hits;
+        for (const std::string& p : paths) names.push_back(p.substr(folder));
+        if (!file.write(end)) return hits;
+        for (const auto& [name, mark] : ask({"-c", "core.attributesFile=" + file.path(), "--attr-source=" + empty_tree_}, names))
+            if (mark == Mark::Generated) hits.push_back(attributes.substr(0, folder) + name);
+        return hits;
+    };
+    for (size_t end = lines.size(); limit && !paths.empty() && end; --limit) {
+        std::vector<std::string> hits = marked(0);
+        if (hits.empty()) break;
+        size_t line = 0;
+        while (end - line > 1) {
+            const size_t middle = line + (end - line) / 2;
+            if (auto some = marked(middle); some.empty()) end = middle;
+            else line = middle, hits = std::move(some);
+        }
+        for (const std::string& p : hits) found[p] = line + 1, paths.erase(p);
+        end = line;
+    }
+    return found;
 }
 
 std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& ids) const {

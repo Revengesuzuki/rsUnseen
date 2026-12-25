@@ -3,9 +3,8 @@
 GitHub does not announce changes to its pull request page. Go through this list
 before a release, or when somebody reports a wrong result.
 
-Last run: 26 December 2026, for 0.6.0. Everything was as described. There was no
-example at hand of a submodule with `ignore = all`, so that was last seen on
-25 December 2026.
+Last run: 26 December 2026, for 0.6.0. Everything was as described. A submodule with
+`ignore = all` and the errors of a workflow were looked at later on that day.
 
 ## 1. Files that should be closed
 
@@ -20,6 +19,7 @@ the page can look different without an account.
 | #14 | upper and lower case | 16 of 37 |
 | #18 | files around 512,000 bytes | 3 of 4, as generated. The fourth may be open |
 | #20 | line endings, byte order marks, quotes and long lines in `.gitattributes` | 27 of 54, one of them as binary |
+| #24 | errors of a workflow, on files and lines | 3 of 8 |
 
 They were made against the branch `lab-base`, which stays for the next ones. Their
 own branches are deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
@@ -56,6 +56,10 @@ scrolls through the page and prints every file that has no diff, with the reason
 - [ ] The console says "generated files" for the same files as "Closed as
       generated".
 
+In #24 every changed file but `lab.yml` and `e_plain.go` has a red cross in the file
+tree, and the list of alerts has eight entries. [display-rules.md](display-rules.md)
+says where they are.
+
 Files under "Closed as large" may be open. Which ones depends on the window, so
 the counts for #1 can move by a few.
 
@@ -73,7 +77,8 @@ git log --first-parent --no-renames --raw --shortstat --format='%h %s' -n 2000
       shown.
 - [ ] `:160000 160000`, a submodule moved. The page names the commits, or the
       changed files with their line counts, and none of the lines. The same is true
-      with `ignore = all` in `.gitmodules`.
+      with `ignore = all` in `.gitmodules`. The code search of GitHub finds
+      projects with `path:.gitmodules "ignore = all"`.
 - [ ] `:000000 100755`, a new executable file. The page does not say so.
 - [ ] More than 3,000 files changed. The tab says "3000+" and the counter
       "0 / 3000 viewed".
@@ -96,6 +101,7 @@ git ls-remote --tags --sort=-v:refname https://github.com/github-linguist/lingui
 | Long diffs | `too_large()` in `src/scan.cpp`, `kMaxLines` in `src/scan.h` |
 | Number of files | `kMaxFiles` in `src/scan.h` |
 | Links, submodules, modes | `scan()` in `src/scan.cpp` |
+| Errors on the page | `annotations()` in `src/report.cpp` |
 
 Write the new observation into [display-rules.md](display-rules.md) with its date,
 and add it to `tests/tests.cpp` before changing the code.

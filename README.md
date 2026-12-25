@@ -15,7 +15,7 @@ rsUnseen: 0941b56445..2a8a89c968
 
 ERROR: 1 file is changed and closed by the same pull request
   web/config.js  +1 -1
-      linguist-generated is set for it in .gitattributes, and that was not so before this change
+      linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
 
 Closed as generated: 1
   package-lock.json  +1 -1
@@ -46,9 +46,10 @@ jobs:
       - uses: Revengesuzuki/rsUnseen@main
 ```
 
-The list goes to the job summary, and an error makes the check fail. GitHub does
-not show the error next to the file, so open the failed check. The action compiles
-rsUnseen first and needs no token.
+The list goes to the job summary, and an error makes the check fail. On the pull
+request page the closed file gets a red cross in the file tree, and the error
+stands below the line in `.gitattributes` that closed it. GitHub keeps ten errors,
+the job summary has the rest. The action compiles rsUnseen first and needs no token.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -113,9 +114,9 @@ GitHub changes the page, rsUnseen is wrong until it is updated, and
 Long diffs are reported as "may be closed". Whether the page draws them depends on
 the size of the window and on scrolling.
 
-Version 0.6.0 was run on 15,800 merged changes from 79 public projects. Three got
-an error, all for the expected output of compiler tests, because long lines closed
-the files. 14 got a notice. With 0.5.0, the report was compared with what the page
+Version 0.7.0 was tried on 25,600 merged changes from 128 public projects. Two got
+an error: one marks an API description and changes it, the other replaces a style
+sheet with a minified one. 31 got a notice. With 0.5.0, the report was compared with what the page
 itself says about 797 files. One was different, and that is fixed.
 
 Hiding 210 real changes in up to 16 ways never kept one out of the report.

@@ -22,6 +22,9 @@ struct Item {
     std::string old_path;  // set when the file was renamed
     long added = 0, removed = 0;
     std::string proof;
+    size_t line = 1;          // of the file, for an error on the page
+    std::string mark_file{};  // the changed .gitattributes file that closes it, when hidden_here
+    size_t mark_line = 0;
     bool hidden_here = false;  // existed before, was open before, this change closes it
     bool notice = false;       // new and closed or past the limit, and the change removes or moves a file that was open
     int likeness = 0;          // of a notice: how much its path is like the old one, 0 to 7
