@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Pull requests made for the purpose, 24 in all, held 406
+(`/pull/<number>/changes`). Pull requests made for the purpose, 25 in all, held 422
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -231,7 +231,8 @@ groups the files: the same file was drawn when it was loaded in another group.
 Three more had 70 new links and four with a new target, and ten of them were opened. Each
 looked like a text file with one line, the target, and a sign for the missing line end. The
 header had no mode and did not say that it is a link. Most were called `.svg` and were not
-drawn. The one difference is in the file tree, where a link has another icon.
+drawn. The one difference is in the file tree, where a link has another icon. rsUnseen looks for
+characters that take no room in the target too. Nobody has seen a link with one on the page.
 
 ## Moved files
 
@@ -296,19 +297,26 @@ that is full of such letters or of emoji, one character after each of them.
 
 ## Files that are not in UTF-8
 
-The page guesses the encoding. #49 has 20 short files:
+The page guesses the encoding. #49 has 20 short files and #51 has 16:
 
 | File | Page |
 | --- | --- |
-| GBK or GB18030, Chinese text | read as what it is. A zero width space and variation selectors in GB18030 leave no trace |
+| GBK or GB18030, Chinese text | read as what it is. A zero width space and variation selectors in GB18030 leave no trace, also when one byte is wrong and shown as `�` |
+| Twelve lines of ASCII with one Chinese word or none, and such characters in GB18030 | read as Windows-1252, so there is something to see, as `6¤7` and the like |
+| Twelve lines of ASCII with one or 14 bytes AD | read as Windows-1252, where AD is U+00AD. It leaves no trace |
+| The same byte in a file with one line, or below text in Latin-1, Windows-1251 or UTF-8 | `�` |
 | ASCII with three variation selectors in UTF-8, and one byte or 20 lines that are Latin-1 | read as Windows-1252, so the selectors are there to see, as `ó „˜` and the like |
 | Turkish or Russian text in UTF-8 with a zero width space, and one byte that is not UTF-8 | read as UTF-8. The byte is `�`, the space leaves no trace |
-| Shift JIS, EUC-JP, EUC-KR, Big5, Windows-1251, Windows-1255, IBM866, Latin-1 | read as UTF-8, with `�` for most letters |
+| Shift JIS, EUC-JP, EUC-KR, Big5, Windows-1251, Windows-1255, Windows-1256, IBM866, Latin-1 | read as UTF-8, with `�` for most letters |
 | Two bytes of Shift JIS or EUC-JP that are U+034F or U+00AD in UTF-8 | read as UTF-8, and the character leaves no trace |
 
-A longer text can give another guess. So rsUnseen reads the bytes as UTF-8, and when it finds
-such a character in a file that is not in UTF-8, it only says that the line may have some. It
-does not look for characters in other encodings, like the ones in GB18030 above.
+A longer text can give another guess, and rsUnseen does not guess. It reads each added line as
+UTF-8 and, if that fails, as GB18030, and it looks for a line that has the byte AD and is ASCII
+otherwise. For a file that is not in UTF-8 it only says that the line may have such a character.
+
+Three things are not found: the byte AD in a line with other letters of one byte, a character that
+only another encoding has, such as U+200C in Windows-1256, and characters in a file name in GB18030.
+The upload page cannot make such a name, so nobody has seen what the page does with it.
 
 ## Everything else
 

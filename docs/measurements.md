@@ -2,6 +2,36 @@
 
 25 to 27 December 2026. The tables name the version they were made with.
 
+## Characters in GB18030 and the byte AD, 0.16.0
+
+0.15.0 read every line as UTF-8 and passed over a zero width space in GB18030. #49 and #51 show
+that the page reads such a file as GB18030 and does not show the character. The new rule reads a
+line that is not in UTF-8 a second time. It was tried on three sets of files:
+
+| Files | How many | Listed by 0.15.0 | More with GB18030 | More with the byte AD |
+| --- | --- | --- | --- | --- |
+| Text files of one Linux machine that are not in UTF-8 | 761 | 61 | 0 | 1 |
+| Its text files in UTF-8 with letters outside of ASCII, written again in up to 33 other encodings | 121,532 | 142 | 0 | 169 |
+| The same 12,896 files, written again in GB18030 | 12,896 | | | |
+
+In the second row a file was left out for an encoding that has fewer than 90 in 100 of its letters. 88 of
+the 169 have U+00AD in the text. In the other 81 the byte is a letter or a line of a table, most
+often in IBM866 and IBM852. The one file in the first row is a keymap for Greek.
+
+In the third row each of the 8,498,940 lines gave the same characters as it does in UTF-8. The
+first try did not: seven lines had an arrow such as U+2196 with U+FE0F, an emoji, and GB18030 has
+two bytes for that arrow. rsUnseen has no table of the 24,000 characters with two bytes. It knows only
+whether one is Chinese, a symbol, a letter or something else.
+
+The byte AD was first looked for next to any ASCII character. That would have listed 25 of the 761
+files, most of them in Big5, so now the whole line has to be ASCII otherwise.
+
+The new lines of the program were then broken on purpose in 284 ways that compile. The tests noticed
+283, and the last one changes a number that is never printed. The tests have 3,180 checks.
+
+A new text file of 90 MB takes 0.94 s in place of 0.85 s, and one of 90 MB in GB18030 1.12 s in place of
+0.77 s.
+
 ## Files that are not in UTF-8, 0.15.0
 
 0.14.0 named a character in each of the 125 files that it listed in half B, also in the 39
