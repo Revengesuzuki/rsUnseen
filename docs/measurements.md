@@ -37,6 +37,38 @@ lock files: the rewritten file as it is, its lines as text inside a real lock fi
 and the same with every line encoded. The first two have to give a notice every
 time. The third will not, and the table will show it.
 
+### First set
+
+26,335 changes from 134 projects. The rule failed.
+
+| | 0.7.0 | New rule |
+| --- | --- | --- |
+| Errors | 1 | 1 |
+| Changes with a notice | 38 | 33 |
+
+The new rule dropped eight files: seven `package-lock.json` and one Xcode workspace,
+in seven changes. All were read with the removed files, and none took over anything.
+Of the 33 that stay, 15 are needed and 18 are not. Eight of the 18 are manual pages of
+R packages, made from comments in the code.
+
+The error is right by the rule. The change marks build output and changes it.
+
+| How the rewritten file was hidden, 210 changes each | Error | Notice | Only listed |
+| --- | --- | --- | --- |
+| With the name of a lock file | 202 | 8 | 0 |
+| As text inside a real lock file | 0 | 209 | 1 |
+| Encoded inside a real lock file | 0 | 0 | 210 |
+
+The one in the second row should have been a notice. The change also converted the
+file from GBK to UTF-8, so no old word was in the new file. Since then a removed file
+that is not UTF-8 always keeps the notice.
+
+### Second set
+
+Planned after the first one and before the download, because the rule changed. The
+next four projects of each language come from the same list in the same way, and the
+criteria stay as they are.
+
 ## False alarms, 0.7.0
 
 25,600 merged changes from 128 projects, 200 from each. The projects were picked
