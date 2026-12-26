@@ -1,0 +1,4 @@
+Die Größe der Datei ist für jede Änderung verschieden.
+Über die Schaltfläche öffnet man das Menü und wählt die Prüfung.
+Das Gerät läuft täglich außer sonntags.
+const a = "x�y";

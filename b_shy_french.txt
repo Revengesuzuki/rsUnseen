@@ -1,0 +1,3 @@
+Le fichier de configuration a été modifié après la première exécution.
+Il est nécessaire de vérifier les paramètres avant de démarrer.
+const a = "x­y";

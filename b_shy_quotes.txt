@@ -1,0 +1,2 @@
+He said “yes” and it’s fine – really.
+const a = "x­y";
