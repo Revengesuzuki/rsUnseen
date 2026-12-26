@@ -7,7 +7,7 @@ Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
 closed files. A submodule with `ignore = all` was not looked at again, the last
 time was earlier on that day. For 0.10.0, on the same day, the console gave the numbers
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
-0.11.0 came out on that day too, with #38 as the only new one.
+0.11.0 and 0.12.0 came out on that day too, and only #38 and #40 were new.
 
 ## 1. Files that should be closed
 
@@ -29,13 +29,14 @@ the page can look different without an account.
 | #34 | real pictures, and marks on pictures | 12 of 13 |
 | #36 | errors on a drawn and on a binary file, red crosses at both | 2 of 4 |
 | #38 | files with the name of a picture or a PDF file that hold something else | 13 of 13, two of them as real pictures |
+| #40 | the workflow of the README, one error and two notices | 4 of 5 |
 
-The last five count a file as closed when the page draws it or says "Binary file not
+The last six count a file as closed when the page draws it or says "Binary file not
 shown."
 
 They were made against the branch `lab-base`, which stays for the next ones. #33 was
 made against the branch of #32, #34 against that of #33 and #38 against that of #32, so
-these branches stay as well. Those of #36 and #38 are still there too, the others are
+these branches stay as well. Those of #36, #38 and #40 are still there too, the others are
 deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
 
 Print what rsUnseen expects:
