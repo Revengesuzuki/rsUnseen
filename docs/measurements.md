@@ -2,6 +2,136 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## More lock files, 0.9.0
+
+### Plan
+
+Written on 26 December 2026, before any file of the new set was downloaded.
+
+The reader of 0.8.0 did not know all lock files that the tools write. In 405 of them,
+from the newest source archives of the first 2,500 projects on a list of 15,000
+Python packages, it did not know 9. Eight of those have no packages in them or come
+from the first PDM. The ninth is a single sentence, a file for a test. Lock files
+written with pnpm 7 to 12 showed three more gaps: top level keys of older versions,
+a project without workspaces, and messages of deprecated packages that take several
+lines. 0.9.0 reads all of these but the sentence.
+
+The change was made with these files, so a new set has to show how good it is:
+
+- Python packages: places 2,501 to 7,500 of the same list, dated 1 December 2026. The
+  SHA-256 of the file starts with d502e93071852666. All lock files in the newest
+  source archive count, the same content only once. A package is left out if its
+  project is in [measured-projects.txt](measured-projects.txt).
+- pnpm: 100 projects with five dependencies each, locked with pnpm 7, 8, 9, 10 and
+  12. The dependencies are the first 500 names of a public list of 23,003 common npm
+  packages, sorted by the SHA-256 of the name. The SHA-256 of its archive starts with
+  c1430f49ef92ae6d. Every second project has a `neverBuiltDependencies` list.
+- Every file goes through the reader of 0.8.0 and the new one. A file that only the
+  old one knows is a failure.
+- Every file that only the new one knows is read, and so is every file that it does
+  not know. If a file that holds anything but a lock file is taken for one, the rule
+  failed.
+- The reader does not change after the first result. If it has to, the new version
+  needs another set.
+
+For the other side, one source file from each of 210 packages of the new set gets
+hidden. It is deleted, and its lines in reverse order arrive under the name
+`pnpm-lock.yaml`, then as the message of a deprecated package in a real
+`pnpm-lock.yaml`, then as the same message with every line encoded. The first two
+have to give a notice or an error every time. The third will not.
+
+This says nothing about how many honest changes get a notice. The numbers for that
+are below, made with 0.8.0.
+
+### First set
+
+712 lock files from 511 Python packages, and 485 that pnpm wrote. It wrote none for
+three of the 100 projects.
+
+| Known to the reader | 0.8.0 | New | All |
+| --- | --- | --- | --- |
+| In the source archives | 709 | 712 | 712 |
+| pnpm 7 and 8 | 0 | 194 | 194 |
+| pnpm 9, 10 and 12 | 277 | 286 | 291 |
+
+No file was lost. The three new ones in the archives are `poetry.lock` files without
+packages. The five that stayed unknown have a key of more than 1,024 characters, and
+YAML writes those with a question mark in a line of their own. The reader knows them
+now, so another set has to follow.
+
+| How the rewritten file was hidden, 210 files each | Error | Notice | Only listed |
+| --- | --- | --- | --- |
+| With the name `pnpm-lock.yaml` | 202 | 0 | 8 |
+| As the message of a deprecated package | 0 | 210 | 0 |
+| The same, encoded | 0 | 5 | 205 |
+
+The eight in the first row already said at their top that they are generated, and
+0.8.0 lists them as well. The next set leaves such files out. In the last row 0.8.0
+gave a notice every time, because it did not know messages of several lines.
+
+### Second set
+
+Planned after the first one and before the download. It works in the same way with
+places 7,501 to 12,500 of the Python list and the names 501 to 1,000 of the sorted
+npm list.
+
+601 lock files from 454 Python packages, and 470 from pnpm. The rule passed.
+
+| Known to the reader | 0.8.0 | 0.9.0 | All |
+| --- | --- | --- | --- |
+| In the source archives | 595 | 599 | 601 |
+| pnpm 7 and 8 | 0 | 190 | 190 |
+| pnpm 9, 10 and 12 | 277 | 280 | 280 |
+
+No file was lost. The four new ones in the archives are a `poetry.lock` without
+packages, a `pnpm-lock.yaml` with a message of several lines and two old `pdm.lock`
+files, which are copies of two from the first 2,500 packages. The two unknown ones
+went through a code formatter that breaks lines where pnpm does not. They keep their
+notice. Keys of more than 1,024 characters did not come up again, so only the five
+files of the first set and the tests show that they work.
+
+| How the rewritten file was hidden, 210 files each | Error | Notice | Only listed |
+| --- | --- | --- | --- |
+| With the name `pnpm-lock.yaml` | 210 | 0 | 0 |
+| As the message of a deprecated package | 0 | 210 | 0 |
+| The same, encoded | 0 | 2 | 208 |
+
+### Encoded changes
+
+Can a lock file be checked for encoded text? In the archives of both sets, the
+longest run of letters and digits that is no checksum and no address had 104
+characters. A limit above that stops nobody, because every line can be shorter. The
+checksums are a better place anyway: a reader cannot tell one from other data without
+downloading the package. These are the bytes they hold:
+
+| | Files | Median |
+| --- | --- | --- |
+| `uv.lock` | 692 | 26,752 |
+| `Cargo.lock` | 387 | 3,584 |
+| `package-lock.json` | 128 | 10,688 |
+| `poetry.lock` | 56 | 544 |
+| `pnpm-lock.yaml` | 22 | 40,832 |
+
+That is enough for a source file, so there is no such check, and an encoded change in
+a lock file is still only listed.
+
+### Manual pages of R packages
+
+They were the most common notice that nobody needed. 400 packages from the R archive
+have 6,992 pages that roxygen2 made. An exception would need proof that a page
+cannot hide a change:
+
+| The page has | Pages |
+| --- | --- |
+| Text for people | 6,992 |
+| Examples, which are R code | 4,324 |
+| Raw output for HTML or LaTeX | 320 |
+| `\Sexpr`, code that runs when the page is built | 5 |
+
+A page without code can still replace a document that somebody removed, and say
+something else. The words come from comments in an R file, but the same words in
+another order say something else too. So these pages keep their notice.
+
 ## Real lock files, 0.8.0
 
 ### Plan

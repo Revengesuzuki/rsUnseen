@@ -1,5 +1,14 @@
 # Changes
 
+## 0.9.0
+
+- More real lock files are known, and a new one gives no notice under the same
+  conditions as in 0.8.0: `pnpm-lock.yaml` from pnpm 7 and 8, with messages of
+  several lines or with very long keys, `poetry.lock`, `pdm.lock` and `uv.lock`
+  without packages, and `pdm.lock` from the first versions of PDM.
+- A `pnpm-lock.yaml` with an empty list entry does not count as a real one. When such
+  an entry was the end of the file, 0.8.0 read one byte too far.
+
 ## 0.8.0
 
 - No notice for a new lock file or Xcode workspace that holds what its name says,

@@ -33,7 +33,8 @@ public:
         return found && p_ == s_.size();
     }
 
-    bool toml(Names keys, Names tables) {
+    // These keys at the top and these tables only, and one of them has to be in "proof".
+    bool toml(Names keys, Names tables, Names proof) {
         bool top = true, found = false;
         for (space(); p_ < s_.size(); space()) {
             if (s_[p_] == '[') {
@@ -41,12 +42,15 @@ public:
                 if (end == sv::npos || s_.substr(end, two) != sv("]]").substr(0, two)) return false;
                 const sv name = s_.substr(p_ + two, end - p_ - two);
                 if (!in(name.substr(0, name.find('.')), tables)) return false;
-                found = found || name == "package";
+                found = found || in(name, proof);
                 top = false;
                 p_ = end + two;
             } else {
                 sv key;
-                if (!name(key) || (top && !in(key, keys)) || !take('=') || !value(0)) return false;
+                if (!name(key) || (top && !in(key, keys)) || !take('=')) return false;
+                const bool none = top && key == "package";  // Poetry writes "package = []"
+                if (none ? !take('[') || !take(']') : !value(0)) return false;
+                found = found || (top && !none && in(key, proof));
             }
             p_ = std::min(s_.find_first_not_of(" \t\r", p_), s_.size());
             if (p_ < s_.size() && s_[p_] != '\n' && s_[p_] != '#') return false;
@@ -122,19 +126,37 @@ private:
 };
 
 // Every line is "key:", "key: value" or "- value", and pnpm knows the keys that are not indented.
+// Only the message of a deprecated package can take several lines.
 bool pnpm(sv text) {
     bool found = false;
+    size_t message = 0;          // how far that key is indented
+    size_t long_key = sv::npos;  // the same for a key after "? ", its value comes in the next line
     while (!text.empty()) {
         const size_t end = std::min(text.find('\n'), text.size());
         sv line = text.substr(0, end);
         text.remove_prefix(std::min(end + 1, text.size()));
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-        const size_t indent = line.find_first_not_of(' ');
+        size_t indent = line.find_first_not_of(' ');
         if (indent == sv::npos) continue;
+        if (message && indent > message) continue;
+        message = 0;
         if (line == "---") continue;  // pnpm writes a second document for itself
         line.remove_prefix(indent);
+        if (long_key != sv::npos) {
+            if (indent != long_key || line.substr(0, 2) != ": ") return false;
+            line.remove_prefix(2);
+            indent += 2;
+            long_key = sv::npos;
+        } else if (line.substr(0, 2) == "? ") {
+            line.remove_prefix(2);
+            const bool quoted = line.size() > 1 && line[0] == '\'' && line.find('\'', 1) == line.size() - 1;
+            if (indent == 0 || (!quoted && line.find_first_of("\t;{}\"'") != sv::npos)) return false;
+            long_key = indent;
+            continue;
+        }
         const bool item = line.substr(0, 2) == "- ";
         if (item) line.remove_prefix(2);
+        if (line.empty()) return false;
         size_t colon;
         if (line[0] == '\'' || line[0] == '"') {
             colon = line.find(line[0], 1);
@@ -146,13 +168,19 @@ bool pnpm(sv text) {
             if (!item && line.substr(0, colon).find_first_of("\t;{}\"'") != sv::npos) return false;
         }
         if (indent == 0 && !in(line.substr(0, colon), {"lockfileVersion", "settings", "catalogs", "overrides", "packageExtensionsChecksum", "pnpmfileChecksum",
-                                                       "patchedDependencies", "ignoredOptionalDependencies", "importers", "packages", "snapshots", "time"}))
+                                                       "patchedDependencies", "ignoredOptionalDependencies", "importers", "packages", "snapshots", "time",
+                                                       "neverBuiltDependencies", "onlyBuiltDependencies", "specifiers", "dependencies", "optionalDependencies",
+                                                       "devDependencies", "dependenciesMeta", "publishDirectory"}))
             return false;
         found = found || line.substr(0, colon) == "lockfileVersion";
-        if (!item && (colon >= line.size() || line[colon] != ':' || (colon + 1 < line.size() && line[colon + 1] != ' '))) return false;
+        if (!item && (colon == 0 || colon >= line.size() || line[colon] != ':' || (colon + 1 < line.size() && line[colon + 1] != ' '))) return false;
         if (item && indent == 0) return false;
+        if (!item && in(line.substr(std::min(colon + 2, line.size())), {"|", "|-", "|+", ">", ">-", ">+"})) {
+            if (indent == 0 || line.substr(0, colon) != "deprecated") return false;
+            message = indent;
+        }
     }
-    return found;
+    return found && long_key == sv::npos;
 }
 
 // Only the tags and attributes that Xcode writes, and no text between them.
@@ -221,11 +249,12 @@ bool plain_lock_file(sv path, sv data) {
         return Reader(data, false, true).json({"lockfileVersion", "configVersion", "workspaces", "trustedDependencies", "patchedDependencies", "overrides",
                                                "catalog", "catalogs", "packages"});
     if (name == "Package.resolved") return Reader(data, false, false).json({"version", "originHash", "pins", "object"});
-    if (name == "Cargo.lock") return Reader(data, true, true).toml({"version"}, {"package", "metadata", "root", "patch"});
-    if (name == "poetry.lock" || name == "pdm.lock") return Reader(data, true, true).toml({}, {"package", "metadata", "extras"});
+    if (name == "Cargo.lock") return Reader(data, true, true).toml({"version"}, {"package", "metadata", "root", "patch"}, {"package"});
+    if (name == "poetry.lock") return Reader(data, true, true).toml({"package"}, {"package", "metadata", "extras"}, {"package", "metadata"});
+    if (name == "pdm.lock") return Reader(data, true, true).toml({}, {"package", "metadata", "extras", "root"}, {"package", "metadata"});
     if (name == "uv.lock")
         return Reader(data, true, true).toml({"version", "revision", "requires-python", "resolution-markers", "supported-markers", "required-markers", "conflicts"},
-                                             {"package", "manifest", "options"});
+                                             {"package", "manifest", "options"}, {"package", "requires-python"});
     if (name == "pnpm-lock.yaml") return pnpm(data);
     if (name == "contents.xcworkspacedata") return workspace(data);
     return false;
