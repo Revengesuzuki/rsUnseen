@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "generated.h"
+#include "lockfile.h"
 
 namespace rsu {
 namespace {
@@ -388,6 +389,22 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             return std::any_of(first, last, [&](const auto& twin) {
                 return file_name(twin.second) == file_name(a.file->new_path) && side(twin.second, marks.at(twin.second), data(twin.first)).generated;
             });
+        });
+    }
+
+    // A real lock file holds no program, so it can only take the place of another
+    // lock file or of data that is still in it.
+    std::set<std::string> lock_ids, old_ids;
+    const auto maybe_lock = [&](const Arrival& a) { return rep.items[a.item].kind == Kind::Generated && lock_file_name(a.file->new_path); };
+    for (const Arrival& a : arrived)
+        if (maybe_lock(a)) lock_ids.insert(a.file->new_id);
+    if (!lock_ids.empty()) {
+        for (const Change* c : gone) old_ids.insert(c->old_id);
+        const auto locks = git.blobs({lock_ids.begin(), lock_ids.end()}), old = git.blobs({old_ids.begin(), old_ids.end()});
+        std::vector<std::pair<std::string_view, std::string_view>> before;
+        for (const Change* c : gone) before.emplace_back(c->old_path, old.at(c->old_id));
+        std::erase_if(arrived, [&](const Arrival& a) {
+            return maybe_lock(a) && plain_lock_file(a.file->new_path, locks.at(a.file->new_id)) && !replaces_any(before, locks.at(a.file->new_id));
         });
     }
     const auto moved = std::count_if(gone.begin(), gone.end(), [](const Change* c) { return c->status == 'R'; });

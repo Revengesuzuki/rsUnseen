@@ -2,6 +2,104 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Real lock files, 0.8.0
+
+### Plan
+
+Written on 26 December 2026, before any project of the new set was downloaded.
+
+The 31 notices of 0.7.0 were read with the files they are about. In 18 the closed or
+left out file took over something from a removed file that was open, or came after
+the first 3,000. 13 had nothing to do with the removed files: five lock files, two
+Xcode workspaces, two minified libraries and four files with a generated header.
+
+0.8.0 gives no notice for a lock file or an Xcode workspace that holds what its name
+says, unless a removed file was a lock file too or has half of its words in the new
+one. That leaves 25 of the 31. The minified libraries and the headers stay, because
+nothing in such a file shows that it is harmless.
+
+The rule was made with these 31, so they do not show how good it is. A new set does:
+
+- Source: a public list of 25 December 2026 with the 100 projects that have most
+  stars in each of 34 languages. The SHA-256 of the file starts with 673997ea93a15fd9.
+- For each language go from place 100 upwards and take the first four projects that
+  had a commit in December 2026, have at least 50 changes in the main line, can be
+  downloaded in 400 seconds, and are not in
+  [measured-projects.txt](measured-projects.txt) or taken for another language.
+- Up to 200 of the latest changes from each, with 0.7.0 and with the new rule.
+- Every notice that the new rule drops is read. If one of them is about a closed file
+  that took over something from a removed open file, the rule failed, and it goes
+  or gets narrower.
+- Every notice that stays is read too and counted as needed or not needed.
+- The rule does not change after the first result. If it has to, the new version
+  needs another set.
+
+For the other side, 210 changes from the new set get hidden behind the names of
+lock files: the rewritten file as it is, its lines as text inside a real lock file,
+and the same with every line encoded. The first two have to give a notice every
+time. The third will not, and the table will show it.
+
+### First set
+
+26,335 changes from 134 projects. The rule failed.
+
+| | 0.7.0 | New rule |
+| --- | --- | --- |
+| Errors | 1 | 1 |
+| Changes with a notice | 38 | 33 |
+
+The new rule dropped eight files: seven `package-lock.json` and one Xcode workspace,
+in seven changes. All were read with the removed files, and none took over anything.
+Of the 33 that stay, 15 are needed and 18 are not. Eight of the 18 are manual pages of
+R packages, made from comments in the code.
+
+The error is right by the rule. The change marks build output and changes it.
+
+| How the rewritten file was hidden, 210 changes each | Error | Notice | Only listed |
+| --- | --- | --- | --- |
+| With the name of a lock file | 202 | 8 | 0 |
+| As text inside a real lock file | 0 | 209 | 1 |
+| Encoded inside a real lock file | 0 | 0 | 210 |
+
+The one in the second row should have been a notice. The change also converted the
+file from GBK to UTF-8, so no old word was in the new file. Since then a removed file
+that is not UTF-8 always keeps the notice.
+
+### Second set
+
+Planned after the first one and before the download, because the rule changed. The
+next four projects of each language come from the same list in the same way, and the
+criteria stay as they are.
+
+25,542 changes from 130 projects, because two languages had no four projects left.
+The rule passed.
+
+| | 0.7.0 | 0.8.0 |
+| --- | --- | --- |
+| Errors | 4 | 4 |
+| Changes with a notice | 33 | 28 |
+
+It dropped eight files in five changes: four `Package.resolved`, two Xcode
+workspaces, a `Cargo.lock` and a `pnpm-lock.yaml`. None took over anything. Of the 28
+that stay, 4 are needed and 24 are not. Ten of the 24 are screen dumps of one
+project's tests, six are manual pages of an R package, five are generated Dart files.
+
+One error is about marked test output. The other three are JavaScript files that
+people write by hand. Long lines pushed the average over 110 characters, and GitHub
+closes them since then.
+
+| How the rewritten file was hidden, 203 changes each | Error | Notice | Only listed |
+| --- | --- | --- | --- |
+| With the name of a lock file | 197 | 6 | 0 |
+| As text inside a real lock file | 0 | 203 | 0 |
+| Encoded inside a real lock file | 0 | 0 | 203 |
+
+Seven more of the 210 changes hid nothing. That project keeps `Cargo.lock` open with
+`linguist-generated=false`.
+
+In both sets every change went through 0.7.0. The new rule can only take a notice
+away, so it was run on the changes that had one.
+
 ## False alarms, 0.7.0
 
 25,600 merged changes from 128 projects, 200 from each. The projects were picked
