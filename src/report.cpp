@@ -101,7 +101,9 @@ std::string json_string(const std::string& s) {
 // Text inside a Markdown table cell.
 std::string cell(const std::string& s) {
     std::string o;
-    for (char c : visible(s)) {
+    const std::string text = visible(s);
+    for (size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
         switch (c) {
             case '&': o += "&amp;"; break;
             case '<': o += "&lt;"; break;
@@ -109,6 +111,7 @@ std::string cell(const std::string& s) {
             case '|': o += "&#124;"; break;
             case '`': o += "&#96;"; break;
             case '@': o += "&#64;"; break;
+            case ':': o += i + 1 < text.size() && text[i + 1] != ' ' ? "<span>:</span>" : ":"; break;  // :bug: is a picture
             case '$': o += "<span>$</span>"; break;  // $`x`$ is a formula, also with &#96;
             case '\\': case '*': case '_': case '[': case ']': case '~': case '#': o += '\\'; o += c; break;
             default: o += c;
@@ -237,9 +240,11 @@ std::string markdown_report(const Report& r) {
     auto table = [&](const std::vector<const Item*>& v) {
         size_t i = 0;
         if (o.size() < enough) o += "\n| File | Change | Why |\n| --- | --- | --- |\n";
-        for (; i < v.size() && i < limit && o.size() < enough; ++i) {
-            o += "| " + code(v[i]->path) + (v[i]->old_path.empty() ? "" : "<br>from " + code(v[i]->old_path)) + " | " +
-                 change(*v[i]) + " | " + cell(v[i]->proof) + " |\n";
+        for (; i < v.size() && i < limit; ++i) {
+            const std::string row = "| " + code(v[i]->path) + (v[i]->old_path.empty() ? "" : "<br>from " + code(v[i]->old_path)) + " | " +
+                                    change(*v[i]) + " | " + cell(v[i]->proof) + " |\n";
+            if (o.size() + row.size() > enough) break;
+            o += row;
         }
         if (v.size() > i) o += "\n" + (i ? "and "s : ""s) + std::to_string(v.size() - i) + " more in the job log\n";
     };
