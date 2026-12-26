@@ -1,4 +1,4 @@
-# rsUnseen
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsUnseen. A closed curtain with two shoes showing under the hem."></picture>
 
 A pull request page on GitHub does not show everything that changes. For some
 files it prints a "Load Diff" button instead of the change, for example when it
@@ -8,6 +8,8 @@ new file is executable. For a file that moved and became executable it says "Fil
 renamed without changes." Some characters leave no trace on it, and a string that looks
 empty can hold a program. And it stops after 3,000 files. You can approve all of that
 without having seen it.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/how-light.webp"><img width="100%" src="docs/images/art/how-dark.webp" alt="Three steps. A pull request page does not show everything. rsUnseen compares the same commits with git. It lists what the page left out."></picture>
 
 rsUnseen compares the same two commits with git and lists what the page left out:
 
@@ -32,6 +34,8 @@ File modes not shown: 1
 "Closed" means that the page shows the button and not the change.
 
 ## Check every pull request
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
 
 ```yaml
 name: Unseen changes
@@ -64,6 +68,8 @@ A pull request can edit the workflow that runs this check. Look at changes under
 
 ## Run it yourself
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/use-light.webp"><img align="right" width="110" src="docs/images/art/use-dark.webp" alt=""></picture>
+
 You need git 2.41, CMake 3.20 and a C++20 compiler, or newer ones. The oldest git it
 was tested with is 2.43.
 
@@ -88,6 +94,8 @@ path/to/rsUnseen/build/rsunseen origin/main FETCH_HEAD
 `--help` lists the options. `--format json` is for scripts, see
 [docs/json-report.md](docs/json-report.md), and `--all` prints every file where the
 report stops after 20.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
 ## What is an error
 
@@ -148,7 +156,11 @@ but without a notice.
 Exit code 2 means that something could not be checked, for example because a shallow
 clone has too little history. The reason is on stderr.
 
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
+
 ## How far to trust it
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/measured-light.webp"><img align="right" width="110" src="docs/images/art/measured-dark.webp" alt=""></picture>
 
 GitHub publishes few of these rules, so most were measured on real pages in
 December 2026. [docs/display-rules.md](docs/display-rules.md) has the results. If
@@ -188,6 +200,8 @@ Server 2022. GitLab, Bitbucket and GitHub Enterprise Server have rules of their
 own, and rsUnseen does not know them.
 
 ## License
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/license-light.webp"><img align="right" width="110" src="docs/images/art/license-dark.webp" alt=""></picture>
 
 GPL-3.0-or-later, with the notice in [NOTICE](NOTICE). The generated-file rules
 are ported from [Linguist](https://github.com/github-linguist/linguist), MIT,
