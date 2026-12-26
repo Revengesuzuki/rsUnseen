@@ -77,12 +77,16 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
     empty_tree_ = first_line(call({"hash-object", "-t", "tree", "--stdin"}, "", "read the repository"));
 
     // Names for check-attr count from the folder git runs in, so it has to be the top one.
-    if (const std::string up = first_line(call({"rev-parse", "--show-cdup"}, "", "read the repository")); !up.empty()) dir_ += "/" + up;
+    // Windows takes the .. in "link/.." for the folder that holds the link, so the names have to be full.
+    if (!first_line(call({"rev-parse", "--show-cdup"}, "", "read the repository")).empty()) {
+        dir_ = call({"rev-parse", "--show-toplevel"}, "", "read the repository");
+        dir_.pop_back();
+    }
 
     // Local attribute files would answer for this machine only.
-    std::string local = first_line(call({"rev-parse", "--git-path", "info/attributes"}, "", "read the repository"));
-    std::filesystem::path file(local);
-    if (file.is_relative()) file = std::filesystem::path(dir_) / file;
+    std::string local = call({"rev-parse", "--path-format=absolute", "--git-path", "info/attributes"}, "", "read the repository");
+    local.pop_back();
+    const std::filesystem::path file(local);
     std::ifstream in(file, std::ios::binary);
     for (std::string word; in >> word;) {
         word.erase(0, word.find_first_not_of("-!"));
@@ -114,8 +118,13 @@ std::string Git::commit(const std::string& name) const {
 }
 
 std::string Git::merge_base(const std::string& a, const std::string& b) const {
-    return first_line(call({"merge-base", a, b}, "",
-                           "find the merge base (a shallow clone needs more history, for example fetch-depth: 0)"));
+    const char* what = "find the merge base (a shallow clone needs more history, for example fetch-depth: 0)";
+    const std::string base = first_line(call({"merge-base", a, b}, "", what));
+    // A commit whose parents are missing can hide a newer merge base than the one that git found.
+    if (first_line(call({"rev-parse", "--is-shallow-repository"}, "", "read the repository")) == "true" &&
+        !call({"rev-list", "--max-parents=0", a, b, "^" + base}, "", what).empty())
+        throw CheckError(std::string("could not ") + what);
+    return base;
 }
 
 std::vector<Change> Git::changes(const std::string& base, const std::string& head) const {

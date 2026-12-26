@@ -94,10 +94,18 @@ bool esy_lock(sv path) {
     return n > 0 && (head.empty() || head.back() == '/');
 }
 
-bool mise_lock(sv base) {
-    if (!starts(base, "mise") || !ends(base, ".lock") || base.size() < 9) return false;
-    sv mid = base.substr(4, base.size() - 9);
-    return mid.empty() || (mid[0] == '.' && mid.size() > 1);
+// This is the one rule for names that can match across a line break.
+bool mise_lock(sv path) {
+    for (size_t p = path.find("mise"); p != sv::npos; p = path.find("mise", p + 1)) {
+        if (p && path[p - 1] != '/' && path[p - 1] != '\n') continue;
+        const size_t start = p + 4;
+        const sv rest = path.substr(start, path.find('/', start) - start);
+        for (size_t q = rest.find(".lock"); q != sv::npos; q = rest.find(".lock", q + 1)) {
+            const size_t end = start + q + 5;
+            if ((end == path.size() || path[end] == '\n') && (q == 0 || (rest[0] == '.' && q > 1))) return true;
+        }
+    }
+    return false;
 }
 
 bool julia_manifest(sv base) {
@@ -400,19 +408,23 @@ bool html_generator(const Lines& l) {
 }
 
 GeneratedHit hit(const char* rule, const Lines& l, size_t index) {
-    GeneratedHit h{rule, int(index + 1), index < l.size() ? std::string(l[index].substr(0, 200)) : std::string()};
+    GeneratedHit h{rule, int(index + 1), {}};
+    if (index < l.size()) {
+        const sv line = l[index];
+        size_t end = std::min<size_t>(line.size(), 200);
+        while (end && end < line.size() && (static_cast<unsigned char>(line[end]) & 0xC0) == 0x80) --end;  // not inside a letter
+        h.text = line.substr(0, end);
+    }
     while (!h.text.empty() && is_space(h.text.back())) h.text.pop_back();
     return h;
 }
 
-}  // namespace
-
-GeneratedHit generated_by_path(sv path) {
-    const sv ext = extname(path), base = basename(path);
+// The rules where ^ and $ stand for a line of the name. Almost every name has one line.
+const char* line_rule(sv path, bool map) {
+    const sv base = basename(path);
     const std::string lpath = lower(path), lbase = lower(base);
-    auto yes = [&](const char* rule) { return GeneratedHit{rule, 0, std::string(path)}; };
+    const auto yes = [](const char* rule) { return rule; };
 
-    if (in(ext, {".nib", ".xcworkspacedata", ".xcuserstate"})) return yes("Xcode file");
     if (has_dir(path, ".idea/")) return yes("IntelliJ file");
     if (starts(path, "Pods/") || has(path, "/Pods/")) return yes("CocoaPods");
     if (has_dir(path, "Carthage/Build/")) return yes("Carthage build");
@@ -425,7 +437,7 @@ GeneratedHit generated_by_path(sv path) {
         if (has(path, n)) return yes("lock file");
     for (const char* n : {"flake.lock", "MODULE.bazel.lock", "bun.lock", "bun.lockb", "apm.lock.yaml", ".terraform.lock.hcl"})
         if (base == n) return yes("lock file");
-    if (esy_lock(path) || mise_lock(base)) return yes("lock file");
+    if (esy_lock(path)) return yes("lock file");
     if (has(path, "node_modules/")) return yes("node_modules");
     if (go_vendor(path)) return yes("Go vendor directory");
     if (has_dir(path, ".pnp.")) return yes("Yarn Plug'n'Play");
@@ -433,20 +445,34 @@ GeneratedHit generated_by_path(sv path) {
     for (sv t : {sv(".zep.c"), sv(".zep.h"), sv(".zep.php")})
         if (ends(path, t) && path.size() > t.size()) return yes("Zephir output");
     if (has_dir(path, "htmlcov/")) return yes("coverage report");
-    if (ends(lpath, ".js.map") || ends(lpath, ".css.map")) return yes("source map");
+    if (map && (ends(lpath, ".js.map") || ends(lpath, ".css.map"))) return yes("source map");
     if (lbase == "gradlew" || lbase == "gradlew.bat") return yes("Gradle wrapper");
     if (lbase == "mvnw" || lbase == "mvnw.cmd") return yes("Maven wrapper");
     if (base == ".secrets.baseline") return yes("secrets baseline");
     if (julia_manifest(base)) return yes("Julia manifest");
-    if (in(lower(ext), {".cs", ".vb"})) {
+    if (ends(lpath, "_tlb.pas")) return yes("Pascal type library");
+    if (sqlx_query(path)) return yes("sqlx query");
+    return nullptr;
+}
+
+}  // namespace
+
+GeneratedHit generated_by_path(sv path) {
+    const sv ext = extname(path), base = basename(path);
+    const std::string lbase = lower(base), lext = lower(ext);
+    auto yes = [&](const char* rule) { return GeneratedHit{rule, 0, std::string(path)}; };
+
+    if (in(ext, {".nib", ".xcworkspacedata", ".xcuserstate"})) return yes("Xcode file");
+    for (sv line : split(path))
+        if (const char* rule = line_rule(line, lext == ".map")) return yes(rule);
+    if (mise_lock(path)) return yes("lock file");
+    if (in(lext, {".cs", ".vb"})) {
         sv stem = sv(lbase).substr(0, lbase.size() - 3);
         if (starts(lbase, "temporarygeneratedfile_") || ends(stem, ".designer") || ends(stem, ".generated") ||
             ends(stem, ".g") || ends(stem, ".g.i"))
             return yes("generated .NET file name");
     }
     if (base == "pkg.generated.mbti") return yes("MoonBit interface");
-    if (ends(lpath, "_tlb.pas")) return yes("Pascal type library");
-    if (sqlx_query(path)) return yes("sqlx query");
     return {};
 }
 
@@ -454,7 +480,8 @@ bool has_content_rule(sv path) {
     const std::string e = lower(extname(path));
     return in(e, {".js", ".css", ".map", ".xml", ".cs", ".vb", ".ps", ".eps", ".pfa", ".go", ".proto", ".py", ".java",
                   ".h", ".cc", ".cpp", ".m", ".rb", ".php", ".ts", ".yml", ".g", ".c", ".mod", ".meta", ".rd", ".hpp",
-                  ".dart", ".yy", ".yyp", ".dsp", ".lua", ".html", ".htm", ".xhtml", ".rbi", ".frm"});
+                  ".dart", ".yy", ".yyp", ".dsp", ".lua", ".html", ".htm", ".xhtml", ".rbi", ".frm"}) ||
+           has(path, "ppport.h\n");
 }
 
 GeneratedHit generated_by_content(sv path, sv data) {
@@ -559,7 +586,7 @@ GeneratedHit generated_by_content(sv path, sv data) {
         return hit("gRPC code", l, 0);
     if (ext == ".py" && n > 1 && starts(l[0], "# Generated by the gRPC Python")) return hit("gRPC code", l, 0);
     if (ext == ".dart" && n > 1 && (i = first(3, dart_line)) != no) return hit("Dart generated header", l, i);
-    if (ends(path, "ppport.h") && n > 10 && has(l[8], "Automatically created by Devel::PPPort"))
+    if ((ends(path, "ppport.h") || has(path, "ppport.h\n")) && n > 10 && has(l[8], "Automatically created by Devel::PPPort"))
         return hit("ppport.h", l, 8);
     if (in(ext, {".yy", ".yyp"}) && n > 3) {
         std::string s;

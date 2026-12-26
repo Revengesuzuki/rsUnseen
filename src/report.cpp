@@ -10,6 +10,8 @@
 namespace rsu {
 namespace {
 
+using namespace std::string_literals;
+
 struct Group {
     Kind kind;
     Shown shown;
@@ -56,32 +58,41 @@ std::string many(const Report& r) {
     return "The page lists the first 3,000 files. This pull request has " + std::to_string(r.files) + ".";
 }
 
+// Bytes of the UTF-8 character at i, or 0 when there is none and value is the byte.
+size_t character(const std::string& s, size_t i, unsigned& value) {
+    const auto byte = [&](size_t k) { return static_cast<unsigned char>(s[k]); };
+    const unsigned c = value = byte(i);
+    if (c < 0x80) return 1;
+    const size_t n = c >= 0xC2 && c <= 0xDF ? 2 : (c & 0xF0) == 0xE0 ? 3 : c >= 0xF0 && c <= 0xF4 ? 4 : 0;
+    if (n == 0 || i + n > s.size()) return 0;
+    unsigned u = c & (0x7Fu >> n);
+    for (size_t k = 1; k < n; ++k) {
+        if ((byte(i + k) & 0xC0) != 0x80) return 0;
+        u = u << 6 | (byte(i + k) & 0x3Fu);
+    }
+    if ((n == 3 && u < 0x800) || (u >= 0xD800 && u <= 0xDFFF) || (n == 4 && u < 0x10000) || u > 0x10FFFF) return 0;
+    value = u;
+    return n;
+}
+
+// Control characters, direction marks and others that take no room on the screen.
+bool unseen(unsigned u) {
+    return u < 0x20 || (u >= 0x7F && u <= 0x9F) || u == 0xAD || u == 0x61C || u == 0x180E || (u >= 0x200B && u <= 0x200F) ||
+           (u >= 0x2028 && u <= 0x202E) || (u >= 0x2060 && u <= 0x206F) || u == 0xFEFF || (u >= 0xFFF9 && u <= 0xFFFB) ||
+           (u >= 0xE0000 && u <= 0xE007F);
+}
+
 std::string json_string(const std::string& s) {
     std::string o = "\"";
     for (size_t i = 0; i < s.size();) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        if (c < 0x80) {
-            char b[8];
-            if (c == '"' || c == '\\') o += '\\', o += char(c);
-            else if (c < 0x20 || c == 0x7f) std::snprintf(b, sizeof b, "\\u%04x", c), o += b;
-            else o += char(c);
-            ++i;
-            continue;
-        }
-        // Git paths are bytes. Whatever is not UTF-8 becomes U+FFFD.
-        int n = c >= 0xC2 && c <= 0xDF ? 1 : (c & 0xF0) == 0xE0 ? 2 : c >= 0xF0 && c <= 0xF4 ? 3 : 0;
-        bool ok = n > 0 && i + size_t(n) < s.size();
-        for (int k = 1; ok && k <= n; ++k) ok = (static_cast<unsigned char>(s[i + size_t(k)]) & 0xC0) == 0x80;
-        if (ok && n == 2) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            ok = !(c == 0xE0 && d < 0xA0) && !(c == 0xED && d >= 0xA0);
-        }
-        if (ok && n == 3) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]);
-            ok = !(c == 0xF0 && d < 0x90) && !(c == 0xF4 && d >= 0x90);
-        }
-        if (ok) o.append(s, i, size_t(n) + 1), i += size_t(n) + 1;
-        else o += "\\ufffd", ++i;
+        unsigned u = 0;
+        const size_t n = character(s, i, u);
+        char b[8];
+        if (n == 0) o += "\\ufffd";
+        else if (u == '"' || u == '\\') o += '\\', o += char(u);
+        else if (u < 0x20 || u == 0x7f) std::snprintf(b, sizeof b, "\\u%04x", u), o += b;
+        else o.append(s, i, n);
+        i += n ? n : 1;
     }
     return o + "\"";
 }
@@ -97,6 +108,7 @@ std::string cell(const std::string& s) {
             case '|': o += "&#124;"; break;
             case '`': o += "&#96;"; break;
             case '@': o += "&#64;"; break;
+            case '$': o += "<span>$</span>"; break;  // $`x`$ is a formula, also with &#96;
             case '\\': case '*': case '_': case '[': case ']': case '~': case '#': o += '\\'; o += c; break;
             default: o += c;
         }
@@ -155,25 +167,16 @@ std::string without_commands(const std::string& text) {
 std::string visible(const std::string& s) {
     std::string o;
     char b[16];
-    for (size_t i = 0; i < s.size(); ++i) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        if (c < 0x20 || c == 0x7f) {
-            std::snprintf(b, sizeof b, "\\x%02x", c);
+    for (size_t i = 0; i < s.size();) {
+        unsigned u = 0;
+        const size_t n = character(s, i, u);
+        if (n && !unseen(u)) {
+            o.append(s, i, n);
+        } else {
+            std::snprintf(b, sizeof b, n < 2 ? "\\x%02x" : n < 4 ? "\\u%04x" : "\\u{%x}", u);
             o += b;
-            continue;
         }
-        if (i + 2 < s.size() && c == 0xE2) {
-            unsigned char d = static_cast<unsigned char>(s[i + 1]), e = static_cast<unsigned char>(s[i + 2]);
-            unsigned u = 0x2000u | (d & 0x3Fu) << 6 | (e & 0x3Fu);
-            // Zero width, direction marks, line separators and overrides.
-            if (((u >= 0x200B && u <= 0x200F) || (u >= 0x2028 && u <= 0x202E) || (u >= 0x2060 && u <= 0x206F))) {
-                std::snprintf(b, sizeof b, "\\u%04x", u);
-                o += b;
-                i += 2;
-                continue;
-            }
-        }
-        o += char(c);
+        i += n ? n : 1;
     }
     return o;
 }
@@ -227,16 +230,17 @@ std::string json_report(const Report& r) {
 }
 
 std::string markdown_report(const Report& r) {
-    const size_t limit = 100;
+    const size_t limit = 100, enough = 700000;  // GitHub drops a summary of more than 1 MiB
     std::string o = "### rsUnseen\n\n" + summary(r) + "\n";
     if (std::string m = many(r); !m.empty()) o += "\n" + m + "\n";
     auto table = [&](const std::vector<const Item*>& v) {
-        o += "\n| File | Change | Why |\n| --- | --- | --- |\n";
-        for (size_t i = 0; i < v.size() && i < limit; ++i) {
+        size_t i = 0;
+        if (o.size() < enough) o += "\n| File | Change | Why |\n| --- | --- | --- |\n";
+        for (; i < v.size() && i < limit && o.size() < enough; ++i) {
             o += "| " + code(v[i]->path) + (v[i]->old_path.empty() ? "" : "<br>from " + code(v[i]->old_path)) + " | " +
                  change(*v[i]) + " | " + cell(v[i]->proof) + " |\n";
         }
-        if (v.size() > limit) o += "\nand " + std::to_string(v.size() - limit) + " more in the job log\n";
+        if (v.size() > i) o += "\n" + (i ? "and "s : ""s) + std::to_string(v.size() - i) + " more in the job log\n";
     };
     std::vector<const Item*> bad;
     for (const Item& i : r.items)
