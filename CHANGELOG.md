@@ -1,5 +1,13 @@
 # Changes
 
+## 0.15.0
+
+- In a file that is not in UTF-8 the report no longer names characters that the page does not
+  show. Two bytes of Shift JIS can look like one of them. The report says that the line may have
+  some. A name that is not in UTF-8 is treated the same way, and its bytes are printed.
+- U+FE0F in front of U+20E3 is only left out after a digit, `#` or `*`, where it makes a keycap.
+- The README has pictures.
+
 ## 0.14.0
 
 - The report lists added lines, and the names of new and moved files, with characters that

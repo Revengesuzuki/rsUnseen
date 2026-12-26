@@ -61,7 +61,7 @@ shows up to 100 and the job log all of them. The action compiles rsUnseen first 
 no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.14.0`.
+`Revengesuzuki/rsUnseen@v0.15.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -180,8 +180,9 @@ How often an honest change gets an error or a notice:
   or a move to another kind of name, there is no number at all, and neither is there for
   how long the lists of 0.13.0 and 0.14.0 get.
 - Characters that the page does not show were in 125 of 76,206 text files that were
-  installed on a Linux machine and had no part in making the rule. 39 of these are not in
-  UTF-8, and the rest have them, most often in tables of characters and in translations.
+  installed on a Linux machine and had no part in making the rule. 86 really have them, most
+  often in tables of characters and in translations. The other 39 are not in UTF-8. The page
+  guesses the encoding of such a file, and the report only says that a line may have some.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
   were installed on a Linux machine and had no part in making the rule. 11 of them got
   a notice without a reason, all of them translated texts of a browser.
