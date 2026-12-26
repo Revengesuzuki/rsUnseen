@@ -738,8 +738,12 @@ static void removed_files() {
         return files.replaced_by_lock_file("");
     };
     for (const char* p : {"lock", "a/lock", "a/YARN.LOCK", "x-lock.yaml", "go.sum", "a/Package.resolved"}) check(lock(p, "abc"), std::string(p) + " can be a lock file");
-    for (const char* p : {"lock/a.js", "summary", "a.sum/b", "resolved"}) check(!lock(p, "abc"), std::string(p) + " is no lock file");
+    for (const char* p : {"lock/a.js", "summary", "local", "a.sum/b", "resolved"}) check(!lock(p, "abc"), std::string(p) + " is no lock file");
     check(lock("a.txt", "caf\xE9") && !lock("a.txt", "caf\xC3\xA9"), "a removed file that is not UTF-8");
+    for (const std::string s : {"\x7F", "\xC2\x80", "\xDF\xBF", "\xE0\xA0\x80", "\xEF\xBF\xBF", "\xF0\x90\x80\x80", "\xF4\x8F\xBF\xBF"}) check(!lock("a.txt", s) && !lock("a.txt", s + "a"), rsu::visible(s) + " is UTF-8");
+    for (const std::string s : {"\x80", "\xC1\x80", "\xC2", "\xE1\x80", "\xE1" "a\x80", "\xF1\x80\x80", "\xF5\x80\x80\x80", "\xFF", "\xFF\x80\x80\x80\x80", "\xFF\x80\x80\x80\x80\x80"}) check(lock("a.txt", s) && lock("a.txt", s + "a"), "a removed file with the bytes " + rsu::visible(s));
+    for (const char c : "azAZ09"s) check(taken("ab"s + c, "ab"s + c, 1), "a word can end with "s + c);
+    for (const char c : "@[`{/:\x7F"s) check(!taken("ab"s + c, "ab"s + c, 1), "a word cannot end with "s + c);
 }
 
 // Git says nothing when a .gitattributes file is missing in a damaged repository. The
@@ -852,6 +856,15 @@ static void own_settings() {
     user_sets("core.bigFileThreshold", "100");
     expect(repo.scan({{"a.gen", {rows(30, 20)}}}, {{"a.gen", {rows(30, 20, 6)}}, {".gitattributes", mark.at(".gitattributes")}}), {{"a.gen", "generated closed*"}},
            "core.bigFileThreshold");
+    // An attributes file of the user, one in the folder, and empty lines without the space in front.
+    std::ofstream(repo.dir / "mine", std::ios::binary) << "*.txt -diff\n*.js linguist-generated\n";
+    user_sets("core.attributesFile", (repo.dir / "mine").generic_string());
+    expect(repo.scan({{"a.txt", {"1\n"}}, {"a.js", {"1\n"}}}, {{"a.txt", {"2\n"}}, {"a.js", {"2\n"}}}), {}, "core.attributesFile");
+    user_sets("diff.suppressBlankEmpty", "true");
+    std::ofstream(repo.dir / ".gitattributes", std::ios::binary) << "*.txt -diff\n";
+    const std::string old = repo.commit({{"a.txt", {"\n1\n"}}});
+    const auto own = rsu::Git(repo.dir.string()).changes(old, repo.commit({{"a.txt", {"\n2\n"}}}));
+    check(own.size() == 1 && own[0].lines == 4 && own[0].bytes == 24 && !own[0].binary, "diff.suppressBlankEmpty, and -diff in a file of the folder");
     set_env("GIT_CONFIG_COUNT", "0");
 }
 
@@ -886,6 +899,27 @@ static void links() {
     auto r = repo.scan(a, b);
     expect(r, {{"to_link", kind}, {"short", kind}, {"long", kind + ", large may be closed"}}, "links in a longer list");
     check(rsu::text_report(r, true).find("to_link  +1 -500") != std::string::npos, "the lines a link replaced are counted");
+}
+
+// What the limits of the page are compared with. Every line counts with its line end and the sign in
+// front of it, also the ones that start with @@ and "\ No newline at end of file" with 28 bytes.
+static void sizes() {
+    Repo repo("sizes");
+    const auto size = [&](const Tree& a, const Tree& b, const std::string& want) {
+        const std::string old = repo.commit(a);
+        std::string got;
+        for (const rsu::Change& c : rsu::Git(repo.dir.string()).changes(old, repo.commit(b)))
+            got += c.status + " "s + c.old_path + " " + c.new_path + " " + std::to_string(c.lines) + " " + std::to_string(c.bytes) + " +" + std::to_string(c.added) + " -" + std::to_string(c.removed) + (c.binary ? " binary\n" : "\n");
+        check(got == want, "the sizes of the changes should be\n" + want + "got\n" + got);
+    };
+    const std::string ten = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+    size({{"a", {"1\n2\n"}}}, {{"a", {"1\n3\n"}}}, "M a a 4 25 +1 -1\n");
+    size({{"a", {"1\n2\n"}}}, {{"a", {"1\n3"}}}, "M a a 5 53 +1 -1\n");
+    size({{"a", {ten}}}, {{"a", {"x\n" + ten.substr(2, 16) + "y\n"}}}, "M a a 12 62 +2 -2\n");
+    size({{"a", {"\n\n"}}}, {{"a", {"\n--- a\n+++ b\ndiff --git a\nBinary files x\n"}}}, "M a a 7 64 +4 -1\n");
+    size({{"a", {"1\n"}}}, {{"b", {"1\n"}}}, "R a b 0 0 +0 -0\n");
+    size({{"a", {"1\n"}}, {"c", {"x\0"s}}}, {{"b", {"7\n8\n"}}, {"c", {"y\0"s}}, {"d", {""}}}, "D a a 2 17 +0 -1\nA b b 3 22 +2 -0\nM c c 0 0 +0 -0 binary\nA d d 0 0 +0 -0\n");
+    size({{"a", {"1\n"}}}, {{"a", {"b", "120000"}}}, "T a a 3 45 +1 -1\n");
 }
 
 static void past_the_limit() {
@@ -977,7 +1011,7 @@ static void names_and_reports() {
     const std::string page = rsu::markdown_report(big);
     check(page.find("<span>$</span>&#96;x&#96;<span>$</span>") != std::string::npos, "markdown has no formulas");
     check(page.size() < (1 << 20), "the job summary has " + std::to_string(page.size()) + " bytes");
-    check(page.find("more in the job log") != std::string::npos && page.rfind("</details>\n") == page.size() - 11, "the job summary is complete");
+    check(page.find("\n\n150 more in the job log\n") != std::string::npos && page.rfind("</details>\n") == page.size() - 11, "the job summary is complete");
 }
 
 // The page shows an error only when it names a line. Pull request #24 of this repository tested that.
@@ -1007,6 +1041,12 @@ static void lines_of_errors() {
     has(notes(open, with(changed, "\xEF\xBB\xBFy.js linguist-generated\n*.js linguist-generated\n")), on(".gitattributes", 2), "after a byte order mark");
     has(notes(with(open, "*.js linguist-generated\ny.js -linguist-generated\n"), with(changed, "*.js linguist-generated\n")), on(".gitattributes", 1) + "Closes a changed file::This line marks y.js", "an older line that counts again");
 
+    has(notes(open, with(changed, "\t [attr]gen linguist-generated\n[attr]no -linguist-generated\n#\ny.js gen\n")), on(".gitattributes", 4) + "Closes a changed file::This line marks y.js", "two macros, one of them with spaces in front");
+    Tree folder = changed;
+    folder["lib/y.js"] = {"2\n"}, folder["lib/.gitattributes"] = {"#\n/y.js linguist-generated\n"};
+    has(notes(with({{"lib/y.js", {"1\n"}}}, ""), folder), on("lib/.gitattributes", 2) + "Closes a changed file::This line marks lib/y.js", "a name that starts at the folder of the file");
+    folder["lib/.gitattributes"] = {"\xEF\xBB\xBFy.js linguist-generated\n"};
+    has(notes(with({{"lib/y.js", {"1\n"}}}, ""), with(folder, "lib/* linguist-generated\n")), on(".gitattributes", 1) + "Closes a changed file::This line marks lib/y.js", "the page loses a line after a byte order mark, so another file decides");
     has(notes(open, with(changed, "*[attr].js linguist-generated\n*y.js linguist-generated\n#\n")), on(".gitattributes", 2) + "Closes a changed file::This line marks y.js", "a pattern that looks like a macro");
 
     // The page shows nothing on a file that the pull request does not change.
@@ -1232,6 +1272,474 @@ static void rules() {
     check(!content("a.js", letters("\xE6\x89\x8B", 50)) && !content("a.js", letters("a", 80)) && content("a.js", letters("a", 160)), "line lengths of #30");
 }
 
+// One name for every rule, and the names next to it that no rule takes.
+static void generated_names() {
+    const auto name = [](const std::string& path, const std::string& want) {
+        const auto hit = rsu::generated_by_path(path);
+        const std::string got = hit.rule;
+        check(got == want && hit.line == 0, "the rule for the name " + rsu::visible(path) + " should be \"" + want + "\", got \"" + got + "\"");
+    };
+    const std::string hex = "0123456789abcdef", hash = hex + hex + hex + hex;
+    const std::vector<std::pair<std::string, std::vector<std::string>>> rules{
+        {"Xcode file", {"a.nib", "a.b.nib", ".a.nib", "..a.nib", "a/x.xcworkspacedata", "x.xcuserstate"}},
+        {"IntelliJ file", {".idea/x", "x.idea/.idea/y"}},
+        {"CocoaPods", {"Pods/a.c", "a/Pods/a.c"}},
+        {"Carthage build", {"Carthage/Build/a", "a/Carthage/Build/a"}},
+        {"__generated__ directory", {"a__generated__/b"}},
+        {"SpecFlow file", {"a.Feature.cs"}},
+        {"node_modules", {"xnode_modules/a"}},
+        {"Go vendor directory", {"vendor/a.b.org/x", "vendor/a-b.com", "vendor/a--b.com", "vendor/a-b-c.com", "xvendor/a.com", "vendor/a/vendor/b.com", "vendor/0azAZ9.io", "vendor/a.edu", "vendor/a.gov",
+                                 "vendor/a.in", "vendor/a.me", "vendor/a.net", "vendor/a.fm"}},
+        {"Yarn Plug'n'Play", {"a/.pnp.cjs"}},
+        {"Godeps", {"xGodeps/a"}},
+        {"Zephir output", {"a.zep.c", "a.zep.h", "a.zep.php"}},
+        {"coverage report", {"htmlcov/a", "a/htmlcov/a"}},
+        {"source map", {"a.JS.map", "a.css.MAP"}},
+        {"Gradle wrapper", {"a/Gradlew", "GRADLEW.bat"}},
+        {"Maven wrapper", {"mvnw", "a/MVNW.cmd"}},
+        {"secrets baseline", {"a/.secrets.baseline"}},
+        {"Julia manifest", {"Manifest.toml", "a/JuliaManifest.toml", "Manifest-v10.9.toml"}},
+        {"Pascal type library", {"a_TLB.pas"}},
+        {"sqlx query", {".sqlx/query-" + hash + ".json", "a/.sqlx/query-" + hash + ".json"}},
+        {"generated .NET file name", {"a.DESIGNER.vb", "a.generated.cs", "a.g.cs", "a.g.i.cs", "TemporaryGeneratedFile_x.cs"}},
+        {"MoonBit interface", {"a/pkg.generated.mbti"}},
+        {"lock file", {"esy.lock", "a/esy.lock", "a_1.esy.lock", "a/b.esy.lock", "esyxlock", "a/mise.lock", "mise.lock.lock", "a\nmise.lock", "mise.a.lock", "misex/mise.lock"}},
+        {"", {".nib", "..nib", "nib", "a.nib/b", "a.NIB", "xPods/a.c", "xCarthage/Build/a", "__generated__", "node_modules", "Godeps", "feature.cs", "vendor/a.co", "vendor/a.ed", "vendor/a.go", "vendor/a.i",
+              "vendor/a.m", "vendor/a.ne", "vendor/a.or", "vendor/a.f", "vendor/-a.com", "vendor/a-.com", "vendor/.com", "vendor/a_b.com", "vendor/a/b.com", "vendor/a", "vendor/a-", "vendor/", "vendor/a@com", "x.pnp.cjs",
+              ".zep.c", "a.zep.d", "a.zep.ph", "xhtmlcov/a", "a.map", "a.ts.map", "a.js.ma", "gradlew.sh", "mvnw.bat", "x.secrets.baseline", "Manifest-v1.10.1.toml", "Manifest-v.1.toml", "Manifest-v1..toml",
+              "Manifest-1.10.toml", "Manifest-va.1.toml", "Manifest-v1.a.toml", "xManifest.toml", "ManifestA.toml", "Manifest.tom", "Manifest1toml", "Manifes.toml", "Manifest.xtoml", "atlb.pas", "x.sqlx/query-" + hash + ".json", ".sqlx/query-" + hash + "0.json",
+              ".sqlx/query-" + hash.substr(1) + ".json", ".sqlx/query-" + hash.substr(1) + "g.json", ".sqlx/query-" + hash.substr(1) + "A.json", ".sqlx/query_" + hash + ".json", ".sqlx/query-" + hash + "_json", "a.g.i", "a.i.cs", "ag.cs", "designer.vb",
+              "a.designer.c", "generated.cs", "temporary.cs", "xpkg.generated.mbti", ".esy.lock", "a-b.esy.lock", "a.b.esy.lock", "xesy.lock", "sy.lock", "esy.loc", "esy.locks", "a/.esy.lock",
+              "mise..lock", "mise.lockx", "xmise.lock", "mise/.lock", "mise.a", "mise.loc", "misx.lock", "misex/misx.lock", "mise.locx", "mise.lock.locx", "ab-esy.lock", "JulixManifest.toml", "Manifesx.toml", "Manifest-x1.10.toml", "Manifest991.10.toml", ".sqlx/query-" + hash.substr(1) + "Z.json",
+              ".ideas/x", "Podsx/a", "a/Podsx/a", "Carthage/Buildx/a", ".pnpx/a", "htmlcovx/a", "TemporaryGeneratedFile.cs"}}};
+    for (const auto& [rule, names] : rules)
+        for (const std::string& p : names) name(p, rule);
+    // Linguist looks for the first group anywhere in a path, and takes the others only as a whole name.
+    for (const std::string n : {"composer.lock", "Cargo.lock", "Cargo.toml.orig", "deno.lock", "Gopkg.lock", "glide.lock", "Package.resolved", "poetry.lock", "pdm.lock", "uv.lock", "pixi.lock",
+                                "npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "Pipfile.lock"})
+        name("x" + n + "x/y", "lock file"), name(n.substr(0, n.size() - 1), ""), name(n.substr(1), "");
+    for (const std::string n : {"flake.lock", "MODULE.bazel.lock", "bun.lock", "bun.lockb", "apm.lock.yaml", ".terraform.lock.hcl"})
+        name("a/" + n, "lock file"), name("x" + n, ""), name(n + "x", "");
+}
+
+// The same for what a file says. The number is the line that the report names.
+static void generated_text() {
+    const auto lines = [](int count, const std::string& text) { return std::string(size_t(count) - 1, '\n') + text; };
+    const auto line = [](int count, const std::string& text) { return std::string(size_t(count) - 1, '\n') + text + "\n"; };
+    const auto coffee = [](const std::string& text) { return "(function() {\n" + text + "\n}).call(this);\n"; };
+    const auto gone = [](const std::string& s) { return s.substr(0, s.size() - 1); };
+    const auto text = [](const std::string& path, const std::string& data, const std::string& want) {
+        const auto hit = rsu::generated_by_content(path, data);
+        const std::string got = hit ? hit.rule + ":"s + std::to_string(hit.line) : "";
+        check(got == want, "the rule for the text of " + path + " should be \"" + want + "\", got \"" + got + "\" for\n" + data);
+    };
+    // Every ending, the first line that is too far down, and a text without its last letter.
+    const auto near_top = [&](const std::vector<std::string>& paths, int last, const std::string& say, const std::string& rule) {
+        for (const std::string& p : paths) text(p, line(last, say), rule + ":" + std::to_string(last));
+        text(paths[0], line(last + 1, say), ""), text(paths[0], line(1, gone(say)), ""), text("a.txt", line(1, say), "");
+    };
+    near_top({"a.go"}, 40, "// Code generated ", "Go generated header");
+    near_top({"a.proto"}, 20, "This file was autogenerated by go-to-protobuf", "go-to-protobuf header");
+    near_top({"a.py", "a.java", "a.h", "a.cc", "a.cpp", "a.m", "a.rb", "a.php"}, 3, "Generated by the protocol buffer compiler.  DO NOT EDIT!", "protocol buffer code");
+    near_top({"a.rb"}, 3, "Code generated by protoc-gen-twirp_ruby, DO NOT EDIT.", "Twirp code");
+    near_top({"a.rb", "a.py", "a.go", "a.js", "a.m", "a.java", "a.h", "a.cc", "a.cpp", "a.php"}, 6, "Autogenerated by Thrift Compiler", "Thrift code");
+    near_top({"a.html", "a.HTM", "a.xhtml"}, 2, "<!-- Generated by pkgdown: do not edit by hand -->", "pkgdown page");
+    near_top({"a.html", "a.HTM", "a.xhtml"}, 31, "<!-- Generated by Doxygen 1.9.1 -->", "Doxygen page");
+    near_top({"a.dart"}, 3, "// Generated code. Do not modify", "Dart generated header");
+    near_top({"a.dsp", "a.DSP"}, 3, "# Microsoft Developer Studio Generated Build File", "Visual Studio 6 project");
+    near_top({"a.js", "a.py", "a.lua", "a.cpp", "a.h", "a.java", "a.cs", "a.php"}, 3, "Generated by Haxe", "Haxe output");
+    near_top({"a.java", "a.JAVA"}, 2, "This file is generated by jOOQ.", "jOOQ code");
+    // Some rules want a second line, even an empty one.
+    for (const auto& [p, say, rule] : std::vector<std::array<std::string, 3>>{{"a.go", "// Code generated ", "Go generated header"}, {"a.proto", "This file was autogenerated by go-to-protobuf", "go-to-protobuf header"},
+             {"a.py", "Generated by the protocol buffer compiler.  DO NOT EDIT!", "protocol buffer code"}, {"a.rb", "Code generated by protoc-gen-twirp_ruby DO NOT EDIT.", "Twirp code"}, {"a.dart", "Generated code; do not modify", "Dart generated header"}})
+        text(p, say, ""), text(p, say + "\n", rule + ":1");
+    text("a.rb", "Code generated by protoc-gen-twirp_rub, DO NOT EDIT.\n", "");
+    text("a.js", std::string(222, 'x') + "\n", "minified file:0");
+    text("a.go", "\t// Code generated by x\n", "");
+
+    // One line only, and it has to be there.
+    const auto only = [&](const std::vector<std::string>& paths, int at, const std::string& say, const std::string& rest, const std::string& rule) {
+        for (const std::string& p : paths) text(p, lines(at, say + rest), rule + ":" + std::to_string(at));
+        text(paths[0], lines(at + 1, say + rest), ""), text(paths[0], lines(at, gone(say) + rest), ""), text("a.txt", lines(at, say + rest), "");
+        if (at > 1) text(paths[0], lines(at - 1, say + "\n" + rest), "");
+        if (!rest.empty()) text(paths[0], lines(at, say + gone(rest)), "");
+    };
+    only({"a.js"}, 6, "GENERATED CODE -- DO NOT EDIT!", "\n", "protocol buffer code");
+    only({"a.js"}, 1, "/* parser generated by jison ", "\n", "Jison parser");
+    only({"a.js"}, 1, "/* generated by jison-lex ", "\n", "Jison parser");
+    only({"a.js"}, 1, "// Generated by ", "", "CoffeeScript output");
+    only({"a.c", "a.cpp"}, 1, "/* Generated by Cython", "\n", "Cython output");
+    only({"a.ts"}, 1, "// Code generated by protoc-gen-ts_proto. DO NOT EDIT.", "\n\n\n\n", "protocol buffer code");
+    only({"a.mod"}, 1, "PCBNEW-LibModule-V", "\n", "module file");
+    only({"a.mod"}, 1, "GFORTRAN module version '", "\n", "module file");
+    only({"a.meta"}, 1, "fileFormatVersion: ", "\n", "Unity meta file");
+    only({"a.rb"}, 3, "# This file is automatically generated by Racc", "", "Racc parser");
+    only({"a.java"}, 1, "/* The following code was generated by JFlex ", "\n", "JFlex lexer");
+    only({"a.java"}, 1, "// This is a generated file. Not intended for manual editing.", "\n", "Grammar-Kit parser");
+    only({"a.Rd"}, 1, "% Generated by roxygen2: do not edit by hand", "\n", "roxygen2 page");
+    only({"a.html", "a.HTM", "a.xhtml"}, 3, "<!-- This is an automatically generated file.", "", "generated page");
+    only({"a.cpp", "a.hpp", "a.h", "a.cc"}, 1, "// Generated by the gRPC", "\n", "gRPC code");
+    only({"a.py"}, 1, "# Generated by the gRPC Python", "\n", "gRPC code");
+    only({"ppport.h", "a/xppport.h"}, 9, "Automatically created by Devel::PPPort", "\n\n", "ppport.h");
+    only({"a.frm", "a.FRM"}, 1, "TYPE=VIEW", "", "MySQL view");
+    only({"a.g"}, 2, "generated by Xtest", "\n", "ANTLR output");
+    only({"a.h"}, 1, "/* DO NOT EDIT THIS FILE - it is machine generated */", "\n#include <jni.h>\n", "JNI header");
+    only({"a.map", "a.MAP"}, 1, "/** Begin line maps. **/{", "", "source map");
+    only({"a.map"}, 1, "{\"version\":3,", "", "source map");
+    only({"a.map"}, 1, "{\"version\":09,", "", "source map");
+    text("a.map", "{\"version\":,", ""), text("a.map", "{\"version\":a,", "");
+    text("a.h", "/* DO NOT EDIT THIS FILE - it is machine generated */\n#include <jni.>\n", ""), text("a.h", "/* DO NOT EDIT THIS FILE - it is machine generated */\n#include <jni.h\"\n", "");
+    text("a.yml", "\n\nrecorded_with: VCR\n", "VCR cassette:3"), text("a.yml", "\nrecorded_with: VCR 1\n", "VCR cassette:2");
+    for (const char* t : {"\nrecorded_with: VCR\n\n", "\n\nrecorded_with: VCR", "recorded_with: VCR\n", "\nrecorded_with: VC\n"}) text("a.yml", t, "");
+    text("a.rb", "\n\n # This file is automatically generated by Racc", "");
+    text("a.rbi", "# typed:\n\n# DO NOT EDIT MANUALLY\n\n# Please run `bin/tapioca", "Tapioca file:3");
+    text("a.RBI", "# typed:\n\n# DO NOT EDIT MANUALLY\n\n# Please instead update this file by running `bin/tapioca\n", "Tapioca file:3");
+    for (const char* t : {"# typed\n\n# DO NOT EDIT MANUALLY\n\n# Please run `bin/tapioca", "# typed:\n\n# DO NOT EDIT MANUALL\n\n# Please run `bin/tapioca", "# typed:\n\n# DO NOT EDIT MANUALLY\n\n# Please run `bin/tapioc",
+                          "# typed:\n\n# DO NOT EDIT MANUALLY\n\n# Please instead update this file by running `bin/tapioc", "# typed:\n# DO NOT EDIT MANUALLY\n\n\n# Please run `bin/tapioca",
+                          "# typed:\n\n# DO NOT EDIT MANUALLY\n# Please run `bin/tapioca\n", "# typed:\n\n# DO NOT EDIT MANUALLY\n"})
+        text("a.rbi", t, "");
+
+    // The end of a JavaScript or CSS file.
+    for (const std::string t : {"//# sourceMappingURL=a", "//@ sourceMappingURL=a", "/*# sourceMappingURL=a */", "//# sourceURL", "x sourceURL="}) {
+        for (const char* p : {"a.js", "a.css", "a.JS"}) text(p, t, "source map comment:1"), text(p, "x\n\n" + t + "\n", "source map comment:3");
+        text("a.js", t + "\n\n", ""), text("a.ts", t, "");
+    }
+    for (const char* t : {"//! sourceMappingURL=a", "/x# sourceMappingURL=a", "x/# sourceMappingURL=a", " //# sourceMappingURL=a", "//#  sourceMappingURL=a", "//# sourceMappingUR", "//# sourceUR", "x sourceURL", "//#", "/", ""})
+        text("a.js", t, "");
+
+    // CoffeeScript, with three points for its helper names.
+    const std::string rule = "CoffeeScript output:1";
+    for (const std::string w : {"_fn", "_i", "_len", "_ref", "_results"}) {
+        text("a.js", coffee("var " + w + w + "\nvar " + w), rule), text("a.js", coffee("var " + w + " " + w), "");
+        text("a.js", coffee("var " + gone(w) + " " + gone(w) + " " + gone(w)), "");
+    }
+    for (const std::string w : {"__bind", "__extends", "__hasProp", "__indexOf", "__slice"}) text("a.js", coffee("var " + w), rule), text("a.js", coffee("var " + gone(w)), "");
+    const std::string three = "var _i, _len, _ref;";
+    text("a.js", coffee("var x_i, y_i, z_i"), rule), text("a.js", coffee("var\t_i, _len, _ref;"), "");
+    text("a.js", coffee(three), rule), text("a.JS", coffee(three), ""), text("a.js", coffee("let _i, _len, _ref;"), "");
+    text("a.js", " " + coffee(three), ""), text("a.js", coffee(three) + "\n", ""), text("a.js", coffee(three) + "x", ""), text("a.js", "(function() {" + three, "");
+    text("a.js", "(function() {\n" + three + "\n}).call(that);\n", "");
+
+    // PEG.js, in the first comment with stars.
+    for (const std::string t : {"/* Generated by PEG.js", "/** Generated by PEG.js */", "// x\n/* a * b\n * xGenerated by PEG.js */", "\n\n\n\n/*Generated by PEG.js", "/x/* Generated by PEG.js", "a/* Generated by PEGxjs", "/* a **/ Generated by PEG.js", "aaa*/ /* Generated by PEG.js"})
+        text("a.js", t, "PEG.js parser:1"), text("a.ts", t, "");
+    for (const char* t : {"\n\n\n\n\n/*Generated by PEG.js", "/* a */ Generated by PEG.js", "Generated by PEG.js", "/* Generated by PEG.j", "/* Generated by PEG.jx", "/* Generated by PEx.js", "//* Generated by PEG.js", "/", "/*", "/**"}) text("a.js", t, "");
+
+    const std::string xml = "<?xml?>\n<doc>\n<assembly>\n";
+    text("a.xml", xml + "</doc>\n", ".NET documentation:2"), text("a.XML", "\n<doc>\n<assembly></doc>\n", ".NET documentation:2");
+    for (const std::string& t : {xml, xml + "</doc>", xml + "</doc>\n\n", "<doc>\n<assembly>\n</doc>\n"s, "\n<doc>\nassembly\n</doc>\n"s, "\n\n<assembly>\n</doc>\n"s, "\n<doc></doc>\n<assembly>"s, "\n<doc \n<assembly>\n</doc>\n"s, "\n<doc>\n<assembly \n</doc>\n"s, "\n<doc>\n<assembly>\n</doc \n"s}) text("a.xml", t, "");
+
+    for (const char* p : {"a.ps", "a.eps", "a.pfa"}) text(p, "currentfile eexec\n", "PostScript font data:0"), text(p, "%%Creator: draw", "PostScript creator:1");
+    for (const char* t : {" \n x\n \tcurrentfile eexec ", "x currentfile eexec \ncurrentfile eexec \n", "  currentfile eexec\t", "/sfnts [\n<", "x\n/sfnts \t[ <", "/sfnts x\n/sfnts [ <"}) text("a.ps", t, "PostScript font data:0");
+    for (const char* t : {"currentfile eexec", "currentfile eexecx", "x currentfile eexec ", "/sfnts[ <", "/sfnts [<", "/sfnts [x<", "/sfnts ( <", "/sfnts [ x", "/sfnts [ ", "/sfnts ", "/sfnts", "x /sfnts [ <"}) text("a.ps", t, "");
+    for (const std::string w : {"draw", "mpage", "ImageMagick", "inkscape", "MATLAB", "PCBNEW", "pnmtops", "(Unknown)", "Serif Affinity", "Filterimage -tops"})
+        text("a.ps", "%%Creator: " + w, "PostScript creator:1"), text("a.ps", "%%Creator: " + gone(w), "");
+    text("a.ps", lines(10, "%%Creator: 0"), "PostScript creator:10"), text("a.ps", lines(11, "%%Creator: 0"), ""), text("a.ps", "%%Creator: x9", "PostScript creator:1");
+    text("a.ps", "%%Creator: x\n%%Creator: 1", ""), text("a.ps", " %%Creator: 1", ""), text("a.ps", "%%Creator:1", ""), text("a.txt", "%%Creator: 1", "");
+    text("a.ps", "%%Creator: EAGLE\n\n\n\n%%Title: EAGLE Drawing x", "PostScript creator:5"), text("a.ps", "%%Title: EAGLE Drawing x\n%%Creator: EAGLE", "PostScript creator:1"), text("a.ps", "%%Creator: EAGLE\n\n\n\n\n%%Title: EAGLE Drawing x", "");
+    text("a.ps", "%%Creator: EAGLE", ""), text("a.ps", "%%Creator: EAGL\n%%Title: EAGLE Drawing x", ""), text("a.ps", "%%Creator: EAGLE\n%%Title: EAGLE Drawing", "");
+
+    // C# and Visual Basic, above the first code.
+    const std::string net = "auto-generated comment:", mark = "// <auto-generated>", quote = "' <autogenerated>";
+    for (const auto& [t, at] : std::vector<std::pair<std::string, int>>{{mark, 1}, {"// <autogenerated", 1}, {"/* x\n<auto-generated */", 2}, {"/* <auto-generated", 1}, {"\xEF\xBB\xBF" + mark, 1}, {"/* x */" + mark, 1}, {" \n// x\n" + mark, 3},
+             {"//x\r" + mark, 1}, {"#ifx\n" + mark, 2}, {"#\n" + mark, 2}, {"# end\n" + mark, 2}, {"#endx if\n" + mark, 2}, {"#end \n" + mark, 2}, {"#end x\n" + mark, 2}, {"#end ifx\n" + mark, 2}, {"/*/ x */" + mark, 1}, {"# \tregion\r\n" + mark, 2},
+             {"// x\n\xEF\xBB\xBF" + mark, 2}, {"#abc if\n" + mark, 2}, {"#enx if\n" + mark, 2}, {"/* x * <auto-generated */", 1}, {"/* x */ " + mark, 1}, {"// <autogenerate\n// <autogenerated>", 2}, {"// <auto-generate\n" + mark, 2}})
+        text("a.cs", t, net + std::to_string(at)), text("a.txt", t, "");
+    for (const std::string t : {"#if\n", "# IF x\n", "#elif x\n", "#else\n", "#endif\n", "#end if\n", "#End \t If\n", "#end\tif x\n", "#if-x\n", "x", "/ ", "' x\n", "rem x\n", "/* x */ x\n", "//x\rx ", "/**/x */ "}) text("a.cs", t + mark, "");
+    text("a.cs", std::string(40, '\n') + "// x\nx <auto-generated>", "");
+    text("a.cs", "// <auto-generate", ""), text("a.cs", "// <autogenerate", ""), text("a.cs", "", ""), text("a.CS", mark, net + "1"), text("a.cs", "#", "");
+    for (const auto& [t, at] : std::vector<std::pair<std::string, int>>{{quote, 1}, {"' x\n" + quote, 2}, {"REM <autogenerated", 1}, {"rem\t<autogenerated", 1}, {"Rem\n" + quote, 2}, {"Rem\r\n" + quote, 2}, {"#Region\n" + quote, 2}}) text("a.VB", t, net + std::to_string(at));
+    for (const std::string& t : {mark, "remx <autogenerated"s, "rem"s, "re <autogenerated"s, "x\n" + quote, "\"" + quote}) text("a.vb", t, "");
+
+    // HTML, with what Linguist takes for the attributes of a tag.
+    const auto meta = [&](const std::string& attributes, bool want) { text("a.html", "<meta " + attributes + ">\n", want ? "HTML generator tag:0" : ""); };
+    for (const char* a : {"name=generator content=groff", "content='groff' name='generator'", "NAME = \"Generator\" Value = \"GROFF 1.2\"", "name=generator content=groff/", "name=generator content=groff /", "\tname=generator\ncontent=groff",
+                          "x name=generator y=z content=groff", "name=x name=generator content=groff", "name='' name=generator content=groff", "name=generator value=x content=groff", "name=generator content=x value=groff", "name= generator content= 'groff'",
+                          "name=generator content='org \t mode'", "name=generator content='org mode 9'", "name='generator'content=x content=groff",
+                          "content=groff name=generator/", "content='' name='generator' content=groff", "name=generator content=groff content=''", "name=generator\"x content=groff", "name=generator'x content=groff", "name=generator content='groff name=x'"})
+        meta(a, true);
+    for (const char* a : {"name=generator", "content=groff", "name=generators content=groff", "name=generator content=x", "name=generator content='groff", "name=generator content=", "name=generator content", "name=generator xcontent=groff",
+                          "xname=generator content=groff", "name=generator content=''", "name=generator content='orgmode'", "name=generator content='org-mode'", "name=generator content='org modes'", "name=generator content='org'", "name=generator contentx=groff",
+                          "name=generator content=groff content='x'", "abcd=generator content=groff", "name:generator content=groff", "name=generator content='orx mode'", "name=generator content='org modx'"})
+        meta(a, false);
+    for (const std::string w : {"jlatex2html", "latex2html", "groff", "makeinfo", "texi2html", "ronn"})
+        meta("name=generator content=" + w, true), meta("name=generator content=" + w + ":", true), meta("name=generator content=" + w + "_", false), meta("name=generator content=" + gone(w), false);
+    const std::string tag = "<meta name=generator content=groff>";
+    text("a.html", lines(31, tag), "HTML generator tag:0"), text("a.html", lines(32, tag), ""), text("a.html", tag, ""), text("a.html", "<metax>\n<meta name=x>" + tag, "HTML generator tag:0");
+    text("a.html", "<meta name=generator content=groff\n", ""), text("a.html", "<metaname=generator content=groff>\n", ""), text("a.html", "<meta\n", "");
+    text("a.html", "<metx name=generator content=groff>\n", ""), text("a.html", "<meta x><metx name=generator content=groff>\n", ""), text("a.html", lines(30, "<meta name=generator> content=groff>"), "");
+    for (const char* t : {"<!--\t Generated  by Doxygen 1 -->\n", "<!--Generated by Doxygen 1 -->\n", "<!-- Generated by Doxygen -->\n", "<!-- Generated by Doxygen1 -->\n", "<!-- Generated by Doxygen 1 x -->\n", "<!-- Generated by Doxyge 1 -->\n", "<!-- Generated by Doxygen x-->\n", "<!-x Generated by Doxygen 1 -->\n", "<!-- <!-x Generated by Doxygen 1 -->\n", "<!--xGenerated by Doxygen 1 -->\n"}) text("a.html", t, "");
+    text("a.html", "<!-- x <!-- \tgenerated by doxygen  9-->\n", "Doxygen page:1"), text("a.html", "<!-- Generated by pkgdown: do not edit by hand -->", "");
+    for (const std::string page : {"400", "404", "406-unsupported-browser", "422", "500"}) {
+        const std::string says = "x\n<!-- This file lives in public/" + page + ".html -->";
+        for (const std::string folder : {"", "a/"}) text(folder + "public/" + page + ".html", says, "Rails error page:2");
+        text("apublic/" + page + ".html", says, ""), text("public/" + page + ".htm", says, ""), text("public/401.html", says, ""), text("public/" + page + ".html", "x", ""), text("public/" + page + ".html", gone(says), "");
+    }
+
+    // Between the two halves stand two or three characters that are no letters.
+    for (const char* t : {"generated code. do not modify", "generated code--do not modify", "generated code.. do not modify", "GENERATED CODE\xC2\xB7\xC2\xB7\xC2\xB7" "DO NOT MODIFY", "generated code generated code; do not modify"}) text("a.dart", t + "\n"s, "Dart generated header:1");
+    for (const char* t : {"generated code do not modify", "generated code... do not modify", "generated code_ do not modify", "generated code\xC2\xB7\xC2\xB7\xC2\xB7\xC2\xB7" "do not modify", "generated code a do not modify", "generated code", "generated code. do not"}) text("a.dart", t + "\n"s, "");
+
+    for (const char* p : {"a.yy", "a.yyp"}) for (const char* t : {"{\n\n\n", " \n\t\n[\n", "1.0.9x|{\n\n\n", "9.9.0 x |{\n\n\n"}) text(p, t, "GameMaker file:1");
+    for (const char* t : {"{\n\n", "\n\n\n{", "x{\n\n\n", "1.0.0|{\n\n\n", "x.0.0x|{\n\n\n", "1x0.0x|{\n\n\n", "1.x.0x|{\n\n\n", "1.0x0x|{\n\n\n", "1.0.xx|{\n\n\n", "1.0.0x|\n\n\n", "1.0.0\n\n\n", "\n\n\n"}) text("a.yy", t, "");
+
+    for (const char* p : {"a.c", "a.h"}) for (const char* t : {"/* GIMP RGB C-Source image dump (a.c) */", "/* GIMP R-9 C-Source image dump ( C-Source image dump (a.c) */", "/*  GIMP header image file format (RGB): a.h  */", "/*  GIMP header image file format (R-9 a): .h.h  */", "/* GIMP R C-Source image dump (a.c) */", "/* GIMP abcdefghijklmnopqrstuvwxyz0123456789 C-Source image dump (a.c) */"}) text(p, t, "GIMP image:1");
+    for (const char* t : {"/* GIMP  C-Source image dump (a.c) */", "/* GIMP R_ C-Source image dump (a.c) */", "/* GIMP RGB C-Source image dump (.c) */", "/* GIMP RGB C-Source image dump (a.c) *", "/*  GIMP header image file format (): a.h  */", "/*  GIMP header image file format (R_): a.h  */",
+                          "/*  GIMP header image file format (RGB):ab.h  */", "/*  GIMP header image file format (RGB): .h  */", "/*  GIMP header image file format (RGB): a.h  *", "/*  GIMP header image file format (RGB"}) text("a.c", t, "");
+    text("a.cpp", "/* GIMP RGB C-Source image dump (a.c) */", ""), text("a.c", "\n/* GIMP RGB C-Source image dump (a.c) */", "");
+
+    for (const std::string e : {".js", ".css", ".map", ".xml", ".cs", ".vb", ".ps", ".eps", ".pfa", ".go", ".proto", ".py", ".java", ".h", ".cc", ".cpp", ".m", ".rb", ".php", ".ts", ".yml", ".g", ".c", ".mod", ".meta", ".Rd", ".hpp", ".dart",
+                                ".yy", ".yyp", ".dsp", ".lua", ".html", ".HTM", ".xhtml", ".rbi", ".frm"})
+        check(rsu::has_content_rule("a" + e), "the text of " + e + " files is looked at");
+    check(!rsu::has_content_rule("a.txt") && !rsu::has_content_rule("a.js/b") && !rsu::has_content_rule("xpport.h\nx"), "other files are not read");
+    check(rsu::generated_by_content("a.go", "\n// Code generated by x \t\r\n").text == "// Code generated by x", "the report shows the line without spaces at its end");
+    check(rsu::generated_by_content("a.go", "// Code generated " + std::string(300, 'x') + "\n").text.size() == 200, "and no more than 200 letters of it");
+    check(rsu::generated_by_content("a.js", std::string(222, 'x') + "\n").text == "average line is 111 characters", "the report says how long the lines are");
+}
+
+// Whole reports, without a repository.
+static void reports() {
+    using rsu::Kind, rsu::Shown;
+    const auto same = [](const std::string& got, const std::string& want, const std::string& title) { check(got == want, title + ", got\n" + got); };
+    const auto item = [](Kind kind, Shown shown, const std::string& path, long added, long removed, const std::string& proof) {
+        rsu::Item i{kind, shown, path, "", added, removed, proof};
+        return i;
+    };
+    const auto report = [](const std::vector<rsu::Item>& items, size_t files) {
+        rsu::Report r;
+        r.base = "0123456789abcdef", r.head = "fedcba9876543210", r.files = files, r.unseen_files = items.size(), r.items = items;
+        return r;
+    };
+    const std::string top = "rsUnseen: 0123456789..fedcba9876\n", open = " open on the page, going by the rules this tool knows.\n", unseen = " something the page does not show, or may not show.\n";
+    same(rsu::text_report(report({}, 0), false), top + "No files changed.\n", "a report about nothing");
+    same(rsu::text_report(report({}, 1), false), top + "The only changed file is" + open, "one open file");
+    same(rsu::text_report(report({}, 2), false), top + "All 2 changed files are" + open, "two open files");
+    same(rsu::text_report(report({}, 3000), false), top + "All 3000 changed files are" + open, "as many files as the page lists");
+    const std::string many = "The page lists the first 3,000 files. This pull request has 3001.\n";
+    same(rsu::text_report(report({}, 3001), false), top + "All 3001 changed files are" + open + many, "one file more than the page lists");
+    same(rsu::markdown_report(report({}, 3001)), "### rsUnseen\n\nAll 3001 changed files are" + open + "\n" + many, "the same in the job summary");
+    same(rsu::json_report(report({}, 0)), "{\n  \"base\": \"0123456789abcdef\",\n  \"head\": \"fedcba9876543210\",\n  \"files\": 0,\n  \"unseen_files\": 0,\n  \"errors\": 0,\n  \"items\": []\n}\n", "json about nothing");
+    same(rsu::annotations(report({}, 1)), "", "no errors");
+
+    // Every group, with the counts where there are lines to count.
+    std::vector<rsu::Item> all{item(Kind::PastLimit, Shown::Closed, "a", 1, 2, "p1"), item(Kind::Deleted, Shown::Closed, "b", 0, 0, "p2"), item(Kind::FileType, Shown::Partly, "c", 1, 0, "p3"),
+                               item(Kind::Executable, Shown::Partly, "d", 0, 0, "p4"), item(Kind::Submodule, Shown::Partly, "e", 1, 1, "p5"), item(Kind::Picture, Shown::Partly, "f", 0, 3, "p6"),
+                               item(Kind::Binary, Shown::Closed, "g", 1, 1, "p7"), item(Kind::Large, Shown::MayClose, "h", 1, 1, "p8"), item(Kind::Large, Shown::Closed, "i", 1, 1, "p9"),
+                               item(Kind::Generated, Shown::Closed, "j", 1, 1, "p10")};
+    all[9].old_path = "old\n";
+    same(rsu::text_report(report(all, 11), false),
+         top + "10 of 11 changed files have" + unseen +
+             "\nClosed as generated: 1\n  j  +1 -1\n      renamed from old\\x0a\n      p10\n"
+             "\nToo large for the page: 1\n  i  +1 -1\n      p9\n"
+             "\nClosed as large, unless the page loads the file on its own: 1\n  h  +1 -1\n      p8\n"
+             "\nBinary, no content shown: 1\n  g\n      p7\n"
+             "\nDrawn as a picture, changed lines not shown: 1\n  f  +0 -3\n      p6\n"
+             "\nSubmodules, changed lines not shown: 1\n  e\n      p5\n"
+             "\nNew executable files, mode not shown: 1\n  d\n      p4\n"
+             "\nSymbolic links, old content not shown: 1\n  c  +1 -0\n      p3\n"
+             "\nDeleted, old content closed: 1\n  b  +0 -0\n      p2\n"
+             "\nPast the 3,000 files the page lists: 1\n  a  +1 -2\n      p1\n",
+         "every group");
+    const std::string json = rsu::json_report(report(all, 11));
+    for (const char* kind : {"past-limit\", \"shown\": \"closed", "deleted\", \"shown\": \"closed", "file-type\", \"shown\": \"partly shown", "submodule\", \"shown\": \"partly shown", "picture\", \"shown\": \"partly shown",
+                             "binary\", \"shown\": \"closed", "large\", \"shown\": \"may be closed", "large\", \"shown\": \"closed"})
+        check(json.find("\"kind\": \""s + kind + "\"") != std::string::npos, "json has the kind "s + kind);
+    const std::string table = "\n| File | Change | Why |\n| --- | --- | --- |\n";
+    same(rsu::markdown_report(report({all[9], all[6]}, 2)),
+         "### rsUnseen\n\n2 of 2 changed files have" + unseen + "\n<details><summary>Closed as generated: 1</summary>\n" + table + "| <code>j</code><br>from <code>old&#92;x0a</code> | +1 -1 | p10 |\n\n</details>\n" +
+             "\n<details><summary>Binary, no content shown: 1</summary>\n" + table + "| <code>g</code> |  | p7 |\n\n</details>\n",
+         "two groups in the job summary");
+
+    // GitHub drops a summary of more than 1 MiB, and one name can be that long.
+    const std::string size = rsu::markdown_report(report({all[6], item(Kind::Generated, Shown::Closed, std::string(300000, '_'), 1, 1, ""), all[9]}, 3));
+    check(size.size() < (1 << 20) && size.find("\n\n2 more in the job log\n") != std::string::npos && size.find("| p7 |") != std::string::npos, "a very long name, the job summary has " + std::to_string(size.size()) + " bytes");
+
+    // Errors and notices come first, and no group lists them again.
+    rsu::Item error = item(Kind::Generated, Shown::Closed, "x%,:\r\n", 1, 1, "why %,:\r\n"), notice = item(Kind::Generated, Shown::Closed, "n1", 1, 0, "p"), better = item(Kind::Binary, Shown::Closed, "n2", 0, 0, "q");
+    error.hidden_here = true, error.line = 7, notice.notice = better.notice = true, better.likeness = 1, better.line = 3;
+    same(rsu::text_report(report({error}, 1), false), top + "1 of 1 changed file has" + unseen + "\nERROR: 1 file is changed and closed by the same pull request\n  x%,:\\x0d\\x0a  +1 -1\n      why %,:\\x0d\\x0a\n", "one error");
+    same(rsu::text_report(report({error, notice, error, better}, 4), false),
+         top + "4 of 4 changed files have" + unseen + "\nERROR: 2 files are changed and closed by the same pull request\n  x%,:\\x0d\\x0a  +1 -1\n      why %,:\\x0d\\x0a\n  x%,:\\x0d\\x0a  +1 -1\n      why %,:\\x0d\\x0a\n" +
+             "\nNOTICE: 2 new files are closed or left out while open files are removed or moved\n  n2\n      q\n  n1  +1 -0\n      p\n",
+         "two errors and two notices");
+    same(rsu::text_report(report({notice}, 2), false), top + "1 of 2 changed files have" + unseen + "\nNOTICE: 1 new file is closed or left out while open files are removed or moved\n  n1  +1 -0\n      p\n", "one notice");
+    same(rsu::markdown_report(report({error, notice}, 2)),
+         "### rsUnseen\n\n2 of 2 changed files have" + unseen + "\n#### Changed and closed by the same pull request: 1\n" + table + "| <code>x%,:&#92;x0d&#92;x0a</code> | +1 -1 | why %,<span>:</span>\\\\x0d\\\\x0a |\n" +
+             "\n#### New files closed or left out while open files are removed or moved: 1\n" + table + "| <code>n1</code> | +1 -0 | p |\n",
+         "an error and a notice in the job summary");
+    const std::string red = "::error file=x%25%2C%3A%0D%0A,line=7,title=Changed and closed by the same pull request::why %25,:\\x0d\\x0a\n", yellow = ",title=New files closed or left out while open files are removed or moved::";
+    same(rsu::annotations(report({notice, error}, 2)), red + "::warning file=n1,line=1" + yellow + "p\n", "an error and a warning");
+    same(rsu::annotations(report({notice, better}, 2)), "::warning file=n2,line=3" + yellow + "q. The job summary lists 2 such files.\n", "one warning for two notices");
+    const std::string flags = rsu::json_report(report({error, notice}, 2));
+    check(flags.find("\"error\": true, \"notice\": false, \"proof\": \"why %,:\\u000d\\u000a\"},\n") != std::string::npos && flags.ends_with("\"error\": false, \"notice\": true, \"proof\": \"p\"}\n  ]\n}\n"), "json of an error and a notice, got\n" + flags);
+
+    // How many rows there are, and what stands below them.
+    const auto rows_of = [](const std::string& s, const std::string& what) {
+        size_t n = 0;
+        for (size_t p = s.find(what); p != std::string::npos; p = s.find(what, p + 1)) ++n;
+        return n;
+    };
+    for (const size_t n : {20, 21, 100, 101}) {
+        std::vector<rsu::Item> closed(n, all[9]), news(n, notice), errors(n, error);
+        const std::string more = n > 20 ? "  and " + std::to_string(n - 20) + " more, use --all to list them\n" : "";
+        for (const auto& v : {closed, news}) {
+            const std::string text = rsu::text_report(report(v, n), false), page = rsu::markdown_report(report(v, n));
+            check(rows_of(text, "\n      p") == 20 && (more.empty() ? text.find("--all") == std::string::npos : text.ends_with(more)), "20 of " + std::to_string(n) + " rows, got\n" + text);
+            check(rows_of(rsu::text_report(report(v, n), true), "\n      p") == n && rsu::text_report(report(v, n), true).find("more") == std::string::npos, "--all lists " + std::to_string(n) + " rows");
+            check(rows_of(page, "\n| <code>") == std::min<size_t>(n, 100) && rows_of(page, "\nand 1 more in the job log\n") == (n > 100 ? 1 : 0), "100 of " + std::to_string(n) + " rows in the job summary, got\n" + page);
+        }
+        check(rows_of(rsu::text_report(report(errors, n), false), "\n      why") == n, "every error is listed");
+    }
+
+    // A line of .gitattributes names ten files.
+    error.mark_file = "m,", error.mark_line = 4;
+    for (const size_t n : {1, 2, 10, 11}) {
+        std::string want = "::error file=m%2C,line=4,title=", names;
+        for (size_t i = 0; i < n && i < 10; ++i) names += (i ? ", " : "") + "x%25,:\\x0d\\x0a"s;
+        want += n == 1 ? "Closes a changed file::This line marks " + names + " as generated, and the same pull request changes it\n"
+                       : "Closes changed files::This line marks " + std::to_string(n) + " files as generated that the same pull request changes: " + names + (n > 10 ? " and 1 more" : "") + "\n";
+        for (size_t i = 0; i < n; ++i) want += red;
+        same(rsu::annotations(report(std::vector<rsu::Item>(n, error), n)), want, "a mark that closes " + std::to_string(n) + " files");
+    }
+
+    // Every character that means something in Markdown, in HTML or to GitHub.
+    const std::string signs = "a&<>|`@$\\*_[]~#'\"()!";
+    const std::string page = rsu::markdown_report(report({item(Kind::Generated, Shown::Closed, signs, 1, 1, signs)}, 1));
+    const std::string row = "| <code>a&amp;&lt;&gt;&#124;&#96;&#64;$&#92;&#42;&#95;&#91;]&#126;#'\"()!</code> | +1 -1 | a&amp;&lt;&gt;&#124;&#96;&#64;<span>$</span>\\\\\\*\\_\\[\\]\\~\\#'\"()! |\n";
+    check(page.find(row) != std::string::npos, "signs in the job summary, got\n" + page);
+    // GitHub makes a picture of :bug: when no letter stands in front of it (#42), but not inside of <code>.
+    const std::string bug = rsu::markdown_report(report({item(Kind::Generated, Shown::Closed, ":bug:", 1, 1, "x: :bug: :+1: a:b :")}, 1));
+    check(bug.find("| <code>:bug:</code> | +1 -1 | x: <span>:</span>bug: <span>:</span>+1: a<span>:</span>b : |\n") != std::string::npos, "the name of an emoji in the job summary, got\n" + bug);
+    const std::string quoted = rsu::json_report(report({item(Kind::Generated, Shown::Closed, "\"\\/\x1F \x7F\xC3\xBC\xE2\x80", 1, 1, "")}, 1));
+    check(quoted.find("{\"path\": \"\\\"\\\\/\\u001f \\u007f\xC3\xBC\\ufffd\\ufffd\", \"kind\"") != std::string::npos, "signs in json, got\n" + quoted);
+
+    // The first and the last of the characters that take no room, and the ones next to them.
+    const auto utf8 = [](unsigned u) {
+        std::string s;
+        if (u < 0x80) return s += char(u);
+        const int more = u < 0x800 ? 1 : u < 0x10000 ? 2 : 3;
+        s += char((more == 1 ? 0xC0 : more == 2 ? 0xE0 : 0xF0) | u >> 6 * more);
+        for (int k = more - 1; k >= 0; --k) s += char(0x80 | (u >> 6 * k & 0x3F));
+        return s;
+    };
+    for (const auto& [from, to] : std::vector<std::pair<unsigned, unsigned>>{{0, 0x1F}, {0x7F, 0x9F}, {0xAD, 0xAD}, {0x61C, 0x61C}, {0x180E, 0x180E}, {0x200B, 0x200F}, {0x2028, 0x202E}, {0x2060, 0x206F}, {0xFEFF, 0xFEFF},
+                                                                             {0xFFF9, 0xFFFB}, {0xE0000, 0xE007F}}) {
+        const auto code = [](unsigned u) {
+            char b[16];
+            std::snprintf(b, sizeof b, u < 0x80 ? "\\x%02x" : u < 0x10000 ? "\\u%04x" : "\\u{%x}", u);
+            return std::string(b);
+        };
+        for (const unsigned u : {from, to}) check(rsu::visible(utf8(u)) == code(u), "a character without room is printed as " + code(u));
+        if (from) check(rsu::visible(utf8(from - 1)) == utf8(from - 1), "the character before " + code(from) + " stays");
+        check(rsu::visible(utf8(to + 1)) == utf8(to + 1), "the character after " + code(to) + " stays");
+    }
+    // Bytes that are not UTF-8: too long, too short, half of a pair, and past the last character.
+    for (const std::string s : {"\x80", "\xBF", "\x84\x80\x80\x80", "\xC1\xBF", "\xC2", "\xC2" "a", "\xE0\x9F\xBF", "\xE1\x80", "\xE1\x80" "a", "\xED\xA0\x80", "\xED\xBF\xBF", "\xF0\x8F\xBF\xBF", "\xF1\x80\x80", "\xF4\x90\x80\x80", "\xF5\x80\x80\x80", "\xFF", "\xFF\x80\x80\x80\x80", "\xFF\x80\x80\x80\x80\x80"}) {
+        std::string want;
+        for (const char c : s) {
+            char b[8];
+            std::snprintf(b, sizeof b, "\\x%02x", static_cast<unsigned char>(c));
+            want += static_cast<unsigned char>(c) < 0x80 ? std::string(1, c) : b;
+        }
+        check(rsu::visible(s) == want, "bytes that are not UTF-8 are printed as " + want);
+    }
+    for (const unsigned u : {0x80u + 0x20, 0x7FFu, 0x800u, 0xFFFFu, 0xD7FFu, 0xE000u, 0x10000u, 0x10FFFFu}) check(rsu::visible(utf8(u)) == utf8(u), "the character " + std::to_string(u) + " stays");
+
+    // The marker that turns commands on again is a new one every time.
+    const std::string once = rsu::without_commands("a\n"), again = rsu::without_commands("a\n");
+    const std::string token = once.substr(17, 41);
+    same(once, "::stop-commands::" + token + "\na\n::" + token + "::\n", "commands are off");
+    check(token.rfind("rsunseen-", 0) == 0 && token.find_first_not_of("0123456789abcdef", 9) == std::string::npos && once != again, "a new marker every time, got " + token);
+}
+
+// What the readers of lock files take and what they do not, without a repository.
+static void lock_readers() {
+    const auto gone = [](const std::string& s) { return s.substr(0, s.size() - 1); };
+    const auto reads = [](const std::string& path, const std::string& data, bool want) {
+        check(rsu::plain_lock_file(path, data) == want, path + (want ? " should be read: " : " should not be read: ") + rsu::visible(data.substr(0, 300)));
+    };
+    const auto all = [&](const std::string& path, const std::vector<std::string>& texts, bool want) {
+        for (const std::string& t : texts) reads(path, t, want);
+    };
+    const auto nested = [](const std::string& a, const std::string& b, int n) {
+        std::string s = "1";
+        for (int i = 0; i < n; ++i) s = a + s + b;
+        return "{\"lockfileVersion\":" + s + "}";
+    };
+    for (const std::string n : {"package-lock.json", "bun.lock", "Package.resolved", "Cargo.lock", "poetry.lock", "pdm.lock", "uv.lock", "pnpm-lock.yaml", "contents.xcworkspacedata"})
+        check(rsu::lock_file_name(n) && rsu::lock_file_name("a/" + n) && !rsu::lock_file_name("a" + n) && !rsu::lock_file_name(gone(n)) && !rsu::lock_file_name(n + "/a"), "the name " + n);
+
+    // JSON
+    const std::string npm = "package-lock.json", v = "{\"lockfileVersion\":", rest = v + "1,\"packages\":";
+    all(npm, {v + "1}", " \t\r\n{ \"lockfileVersion\" \t:\r\n 1 \n} \t\r\n", v + "-1.5e+3}", v + "true}", v + "false}", v + "null}", v + "\"\"}", v + "\" \"}", v + "\"a\\\"}\"}", v + "\"\\\\\"}", v + "[]}", v + "[1 , [2],\"\"]}", v + "{}}",
+              v + "{\"x\":{\"y\":[]},\"z\":0}}", rest + "9}", v + "1, \"name\":1}", "{\"name\":0,\"lockfileVersion\":1}", nested("[", "]", 49), nested("{\"a\":", "}", 49)}, true);
+    all(npm, {"", " ", "{}", "[]", "1", "{\"name\":1}", v + "1", v + "1}}", v + "1}x", v + "1,}", v + "1 \"name\":1}", "{,\"lockfileVersion\":1}", "{\"lockfileVersion\"=1}", "{\"lockfileVersion\" 1}", v + "}", v + "a}", v + "\"a}", v + "\"a", v + "\"a\\",
+              v + "\"\\\"}", v + "\"\x1F\"}", v + "'a'}", "{lockfileVersion:1}", "{'lockfileVersion':1}", "{1", "{\"lockfileVersion", v, v + "[1,]}", v + "[1 2]}", v + "[,1]}", v + "[1", v + "[1}}", v + "[1}", v + "[a}", v + "[}", v + "tru}", v + "True}", v + "+1}", v + ".5}",
+              v + "1/2}", v + "1}#", "#\n" + v + "1}", v + "{\"x\":1,}}", v + "{\"x\"}}", nested("[", "]", 50), nested("{\"a\":", "}", 50)}, false);
+    const auto keys = [&](const std::string& path, const std::vector<std::string>& names) {
+        const std::string first = "{\"" + names[0] + "\":1";
+        for (const std::string& k : names) reads(path, first + ",\"" + k + "\":1}", true), reads(path, first + ",\"" + gone(k) + "\":1}", k == "catalogs"), reads(path, "{\"" + k + "\":1}", k == names[0]);
+    };
+    keys(npm, {"lockfileVersion", "name", "version", "requires", "packages", "dependencies"});
+    keys("bun.lock", {"lockfileVersion", "configVersion", "workspaces", "trustedDependencies", "patchedDependencies", "overrides", "catalog", "catalogs", "packages"});
+    keys("Package.resolved", {"version", "originHash", "pins", "object"});
+    all("bun.lock", {v + "1,}", v + "1 , }", v + "[1,]}", v + "[1 , ],}", v + "{\"x\":1,}}"}, true);
+    all("bun.lock", {v + "1,,}", "{,}", v + "[,]}", v + "[1,,]}", v + "1}#", v + "'a'}", "{lockfileVersion:1}"}, false);
+    all("Package.resolved", {"{\"version\":1,}", "{\"version\":[1,]}", "{version:1}", "{\"version\":1}#"}, false);
+
+    // TOML
+    const std::string p = "[[package]]\n";
+    const auto deep = [&](size_t n) { return p + "a = " + std::string(n, '[') + "1" + std::string(n, ']'); };
+    all("Cargo.lock", {p, "[[package]]", "[package]", "# x\nversion = 3 # y\n\n[[package]] \t# z\r\n\"name\" \t= \"a\"\r\n", p + "a = 'b\\'\n", p + "a-b.c_d+e:f = 1", p + "x = 1\n[[package]]\nx = 1", p + "a = { b = 1, \"c\" = 'd', }", p + "a = [ # x\n 1, # y\n]\n",
+                       p + "package = [1]\n", p + "[package.x]\n", p + "#", p + "a = 0\t\n", deep(50)}, true);
+    all("Cargo.lock", {"", "version = 3\n", "#\n", "[package.x]\n", "[[package]\n", "[package]]\n", "[[package\n]]", "[[package", "[", "[[]]", "[[package]] x", "[[package]] [[package]]", "[[package]][[package]]", "x = 1\n" + p, "version 3\n" + p, "version = \n", "version =\nx\n" + p,
+                       "version = 3 4\n" + p, p + "a = \"b\" c = 1", p + "a : 1", p + "a = { b : 1 }", p + "a", p + "a = \"\n\"", p + "a = 'b\n'", p + "= 1", p + "a = {b = 1", p + "a = b", p + "'a' = 1", p + "a(b);", "package = []\n" + p, p + "a = \"b", p + "a = 'b", p + "a = ", deep(51)}, false);
+    const auto tables = [&](const std::string& path, const std::vector<std::string>& names, const std::string& proof) {
+        for (const std::string& t : names)
+            reads(path, proof + "\n[" + t + "]\n", true), reads(path, proof + "\n[[" + t + ".x.y]]\n", true), reads(path, proof + "\n[" + gone(t) + "]\n", false), reads(path, "[" + t + "]\n", t == "package" || (t == "metadata" && path[0] == 'p'));
+    };
+    tables("Cargo.lock", {"package", "metadata", "root", "patch"}, "[[package]]");
+    tables("poetry.lock", {"package", "metadata", "extras"}, "[[package]]");
+    tables("pdm.lock", {"package", "metadata", "extras", "root"}, "[metadata]");
+    tables("uv.lock", {"package", "manifest", "options"}, "requires-python = \"\"");
+    for (const std::string k : {"version", "revision", "requires-python", "resolution-markers", "supported-markers", "required-markers", "conflicts"})
+        reads("uv.lock", k + " = [{ a = 1 }, ]\n" + p, true), reads("uv.lock", gone(k) + " = 1\n" + p, false), reads("uv.lock", k + " = 1\n", k == "requires-python");
+    all("poetry.lock", {"package = [ ]\n[metadata]\n", "package = [] # x\n[metadata]\n", p, p + "a = ['b', ]\n"}, true);
+    all("pdm.lock", {p + "a = ['b', ]\n"}, true);
+    all("poetry.lock", {"package = []\n", "package = [1]\n[metadata]\n", "package = 1\n[metadata]\n", "package = [\n[metadata]\n", "package = ]\n[metadata]\n", "version = 1\n" + p, "[metadata.x]\n"}, false);
+    all("pdm.lock", {"package = []\n[metadata]\n", "version = 1\n" + p, "[metadata.x]\n"}, false);
+
+    // pnpm
+    const std::string yaml = "pnpm-lock.yaml", l = "lockfileVersion: 1\n", d = l + "packages:\n  a:\n    deprecated: ";
+    all(yaml, {l, gone(l), "\n  \n---\n" + l, "lockfileVersion: 1\r\n\r\npackages:\r\n  a:\r\n    b: c\r\n", l + "packages:\n  a:\n    b: c;{}\"'\n    - d;\n  - e: f\n  - 'g'\n  - \"h\": i\n", l + "packages: \n  'a b;': c\n  \"a'\":\n  -a: b\n  a: \n  a:b: c\n  a b: c\n  '': b", l + "packages:\n - a\n deprecated: |\n  a(b);\n", l + "---\n" + l},
+        true);
+    all(yaml, {"", "\n", "packages:\n", "'lockfileVersion': 1\n", "  a(b);\n" + l, l + "--- x\n", l + "----\n", l + "- a\n", l + "-\n", l + "  a\n", l + "  a:b\n", l + "  :\n", l + "  : b\n", l + "  'a: b\n", l + "  'a' b\n", l + "  'a':b\n", l + "  'a'\n", l + "  \"a: b'\n", l + "  - 'a\n",
+               l + "  - \n", l + "  -", l + "  a\t: b\n", l + "  a;: b\n", l + "  a{: b\n", l + "  a}: b\n", l + "  a\": b\n", l + "  a': b\n", l + "\ta: b\n", l + "  ;: b\n", l + "- settings: 1\n"},
+        false);
+    for (const std::string k : {"lockfileVersion", "settings", "catalogs", "overrides", "packageExtensionsChecksum", "pnpmfileChecksum", "patchedDependencies", "ignoredOptionalDependencies", "importers", "packages", "snapshots", "time", "neverBuiltDependencies",
+                                "onlyBuiltDependencies", "specifiers", "dependencies", "optionalDependencies", "devDependencies", "dependenciesMeta", "publishDirectory"})
+        reads(yaml, l + k + ":\n", true), reads(yaml, l + gone(k) + ":\n", false);
+    for (const std::string m : {"|", "|-", "|+", ">", ">-", ">+"}) {
+        all(yaml, {d + m + "\n      a(b);\n\n        c\n      d\n    e: f\n", d + m, d + m + "\r\n      a(b);\r\n"}, true);
+        all(yaml, {d + m + "\n    a(b);\n", d + m + "\n  a(b);\n", d + m + "\n      a\n    e: f\n      a(b);\n", d + m + "x\n      a(b);\n", l + "packages:\n  a: " + m + "\n    a(b);\n", l + "time: " + m + "\n  a(b);\n", l + "deprecated: " + m + "\n"}, false);
+    }
+    const std::string k = l + "packages:\n  ? ";
+    all(yaml, {k + "a\n  : b: 1\n", k + "'a;'\n\n  : b: 1\n", k + "''\n  : b: 1\n", k + "a\n  : - b\n", k + "a\n  : b: 1\n    c: 2\n", k + "a\n  : deprecated: |\n      a(b);\n    c: 1\n", k + "\n  : b: 1\n", k + "a\n  : deprecated: |\n     a(b);\n"}, true);
+    all(yaml, {k + "a\n", k + "a\n  : b: 1\n  : c: 1\n", k + "'a\n  : b: 1\n", k + "'a'b'\n  : b: 1\n", k + "a'\n  : b: 1\n", k + "'\n  : b: 1\n", k + "a;\n  : b: 1\n", k + "a\t\n  : b: 1\n", k + "a{\n  : b: 1\n", k + "a}\n  : b: 1\n", k + "a\"\n  : b: 1\n",
+               l + "? a\n: b: 1\n", k + "a\n    : b: 1\n", k + "a\n  :b: 1\n", k + "a\n  b: 1\n", k + "a\n  : a(b);\n", k + "a\n  : deprecated: |\n    a(b);\n", k + "a\n  : \n"},
+        false);
+
+    // An Xcode workspace
+    const std::string xcode = "contents.xcworkspacedata", w = "<Workspace>", e = "</Workspace>", xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
+    all(xcode, {w + e, xml + w + e, "<Workspace >" + e, " \t\r\n" + w + " \t\r\n" + e + " \t\r\n", "<Workspace \t\r\nversion \t\r\n= \t\r\n\"1\" \t\r\nname = \"a\">" + e, "<Workspace version=\"1\"name=\"\">" + e, w + "<Group location = \"a b\"><FileRef></FileRef></Group>" + e}, true);
+    all(xcode, {"", xml, "x", w + "x" + e, "x" + w + e, w + e + "x", w + e + "<", xml + xml + w + e, "\n" + xml + w + e, "<?xml version=\"1.0\"?>" + w + e, "<Group></Group>", "< Workspace>" + e, "<>" + w + e, "<Workspace", "<Workspace/>", w + "</Workspace x=\"\">", w + "</Workspace >",
+                w + "</ Workspace>", "<Workspace version \"1\">" + e, "<Workspace x=\"1\">" + e, "<Workspace version=\"1>" + e, "<Workspace version=\"a>b\">" + e, "<Workspace version=1>" + e, "<Workspace x>" + e, "<Workspace version=\"1\" x>" + e, w + "<Grou></Grou>" + e,
+                w + "<FileRe></FileRe>" + e, "<Workspac></Workspac>"},
+        false);
+    for (const std::string a : {"version", "location", "name"}) reads(xcode, "<Workspace " + a + "=\"\">" + e, true), reads(xcode, "<Workspace " + gone(a) + "=\"\">" + e, false);
+    reads("a/Cargo.lock", p, true), reads("aCargo.lock", p, false), reads("yarn.lock", p, false);
+}
+
 int main(int argc, char** argv) {
     const std::string exe = argc > 1 ? argv[1] : "";
     const std::string part = argc > 2 ? argv[2] : "";
@@ -1241,7 +1749,7 @@ int main(int argc, char** argv) {
     const std::vector<std::vector<std::function<void()>>> parts{
         {lock_files},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }},
-        {rules, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, past_the_limit,
+        {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, sizes, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }}};
     for (size_t i = 0; i < parts.size(); ++i)
         if (part.empty() || part == std::to_string(i + 1))
