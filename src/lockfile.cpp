@@ -211,15 +211,14 @@ bool workspace(sv text) {
     return found;
 }
 
-std::set<sv> words(sv text) {
-    std::set<sv> out;
+template <class F>
+void each_word(sv text, F&& f) {
     for (size_t p = 0; p < text.size();) {
         const size_t start = p;
         while (p < text.size() && (letter(text[p]) || digit(text[p]) || text[p] == '_' || static_cast<unsigned char>(text[p]) >= 0x80)) ++p;
-        if (p - start >= 3 && !digit(text[start])) out.insert(text.substr(start, p - start));
+        if (p - start >= 3 && !digit(text[start])) f(text.substr(start, p - start));
         if (p == start) ++p;
     }
-    return out;
 }
 
 bool utf8(sv s) {
@@ -260,16 +259,24 @@ bool plain_lock_file(sv path, sv data) {
     return false;
 }
 
-bool replaces_any(const std::vector<std::pair<sv, sv>>& removed, sv data) {
-    const std::set<sv> now = words(data);
-    return std::any_of(removed.begin(), removed.end(), [&](const auto& file) {
+RemovedFiles::RemovedFiles(const std::vector<std::pair<sv, sv>>& files) {
+    for (const auto& [path, data] : files) {
         std::string name;
-        for (char c : file.first.substr(file.first.rfind('/') + 1)) name += c >= 'A' && c <= 'Z' ? char(c + 32) : c;
-        if (name.find("lock") != std::string::npos || name.ends_with(".sum") || name.ends_with(".resolved")) return true;
-        if (!utf8(file.second)) return true;  // the new file may have the same words in other bytes
-        const std::set<sv> before = words(file.second);
+        for (char c : path.substr(path.rfind('/') + 1)) name += c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+        lock_ = lock_ || name.find("lock") != std::string::npos || name.ends_with(".sum") || name.ends_with(".resolved");
+        other_bytes_ = other_bytes_ || !utf8(data);
+        std::set<sv>& own = words_.emplace_back();
+        each_word(data, [&](sv w) { own.insert(w); });
+        all_.insert(own.begin(), own.end());
+    }
+}
+
+bool RemovedFiles::words_in(sv data, size_t least) const {
+    std::set<sv> now;
+    each_word(data, [&](sv w) { if (all_.count(w)) now.insert(w); });
+    return std::any_of(words_.begin(), words_.end(), [&](const std::set<sv>& before) {
         const auto kept = std::count_if(before.begin(), before.end(), [&](sv w) { return now.count(w) > 0; });
-        return kept > 0 && size_t(kept) * 2 >= before.size();
+        return before.size() >= least && size_t(kept) * 2 >= before.size();
     });
 }
 

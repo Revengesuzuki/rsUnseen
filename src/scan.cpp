@@ -6,6 +6,7 @@
 #include <set>
 #include <string_view>
 
+#include "drawn.h"
 #include "generated.h"
 #include "lockfile.h"
 
@@ -16,22 +17,6 @@ const std::string kSubmodule = "160000", kSymlink = "120000", kExecutable = "100
 
 bool is_file(const std::string& mode) { return mode == "100644" || mode == "100755" || mode == "100664"; }
 
-// What the page does with a file goes by the ending of its name.
-enum class Form { Lines, Picture, Tiff, Never };
-
-Form form(const std::string& path) {
-    std::string e;
-    for (size_t i = path.rfind('.'); i != std::string::npos && i < path.size(); ++i)
-        e += path[i] >= 'A' && path[i] <= 'Z' ? char(path[i] + 32) : path[i];
-    for (const char* p : {".svg", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp"})
-        if (e == p) return Form::Picture;
-    if (e == ".tif" || e == ".tiff") return Form::Tiff;  // a picture to the page, but Chrome cannot draw it
-    return e == ".pdf" ? Form::Never : Form::Lines;
-}
-
-// Git LFS keeps such a text in place of a file, and the page prints it.
-bool is_pointer(const std::string& data) { return data.rfind("version https://git-lfs.github.com/spec/", 0) == 0; }
-
 struct Side {
     bool generated = false;
     std::string proof;
@@ -39,6 +24,7 @@ struct Side {
 };
 
 const std::string kMarked = "linguist-generated is set for it in ";
+constexpr size_t kFewWords = 10;  // many files have half of so few words by chance
 constexpr size_t kMarkLines = 5;  // GitHub keeps 10 errors, and the files need some of them
 
 std::string describe(const GeneratedHit& h) {
@@ -256,10 +242,18 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     };
 
     // Git says that a change is binary, but not whether the old file was.
-    std::set<std::string> maybe_text;
-    for (const Change& c : changes)
-        if (c.binary && is_file(c.old_mode) && is_file(c.new_mode) && form(c.old_path) == Form::Lines) maybe_text.insert(c.old_id);
-    const std::set<std::string> old_texts = git.texts({maybe_text.begin(), maybe_text.end()});
+    std::set<std::string> maybe_text, maybe_picture, old_texts, pictures;
+    for (const Change& c : changes) {
+        if (!c.binary || !is_file(c.new_mode)) continue;
+        if (is_file(c.old_mode) && form(c.old_path) == Form::Lines) maybe_text.insert(c.old_id);
+        if (form(c.new_path) == Form::Picture) maybe_picture.insert(c.new_id);
+    }
+    git.each(maybe_text, [&](const std::string& id, const std::string& text) {
+        if (!text.empty() && !is_binary(text)) old_texts.insert(id);
+    });
+    git.each(maybe_picture, [&](const std::string& id, const std::string& picture) {
+        if (is_picture(picture)) pictures.insert(id);
+    });
 
     const NewGoModules modules(git, changes, new_marks);
 
@@ -281,8 +275,9 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     struct Arrival {
         size_t item;
         const Change* file;
+        bool maybe_plain = false;  // no notice when the content is what the name says
     };
-    std::vector<Arrival> arrived;  // new text files the page keeps closed or leaves out
+    std::vector<Arrival> arrived;  // new files the page keeps closed or leaves out
     for (size_t at = 0; at < changes.size(); ++at) {
         const Change& c = changes[at];
         auto add = [&](Kind k, Shown s, std::string proof) -> Item& {
@@ -296,7 +291,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (!listed) {
             add(Kind::PastLimit, Shown::Closed,
                 "file " + std::to_string(at + 1) + " of " + std::to_string(changes.size()) + ", the page stops after 3,000");
-            if (c.old_mode == kNone && is_file(c.new_mode) && !c.binary && c.lines) arrived.push_back({rep.items.size() - 1, &c});
+            if (c.old_mode == kNone && is_file(c.new_mode) && (c.binary || c.lines)) arrived.push_back({rep.items.size() - 1, &c, c.binary});
             // Only the question whether the change closed the file itself is left.
             if (!is_file(c.old_mode) || !is_file(c.new_mode)) continue;
         }
@@ -328,14 +323,18 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             bool hidden_here = c.binary ? old_texts.count(c.old_id) > 0 : is_file(c.old_mode) && form(c.old_path) == Form::Lines;
             if (hidden_here) {
                 const std::string old = git.blobs({c.old_id}).at(c.old_id);
-                hidden_here = !is_pointer(old) && !says_generated(old) && !side(c.old_path, old_marks.at(c.old_path), &old).generated;
+                // A picture that gets its real name is shown like any other changed picture.
+                hidden_here = !is_pointer(old) && !says_generated(old) && (c.binary || !fits_name(c.new_path, old)) &&
+                              !side(c.old_path, old_marks.at(c.old_path), &old).generated;
             }
-            if (!hidden_here && (!listed || (c.binary && look == Form::Picture))) continue;
+            const bool drawn = look == Form::Picture && pictures.count(c.new_id) > 0;
+            if (!hidden_here && (!listed || drawn)) continue;
             Item& it = !c.binary && look != Form::Never ? add(Kind::Picture, Shown::Partly, "the page draws it as a picture, its lines come after a click")
                        : c.binary                       ? add(Kind::Binary, Shown::Closed, "binary file, the page shows no content")
                                                         : add(Kind::Binary, Shown::Closed, "text with the name of a PDF file, the page shows no content");
             it.hidden_here = hidden_here;
             if (hidden_here) it.proof += ", and that was not so before this change";
+            if (listed && c.old_mode == kNone) arrived.push_back({rep.items.size() - 1, &c, true});
             continue;
         }
 
@@ -414,19 +413,36 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     }
 
     // A real lock file holds no program, so it can only take the place of another
-    // lock file or of data that is still in it.
-    std::set<std::string> lock_ids, old_ids;
+    // lock file or of data that is still in it. The same goes for a file that starts
+    // like its name says, and for a binary file with an ending that no removed file had.
+    std::set<std::string_view> endings;
+    for (const Change* c : gone) endings.insert(parts(c->old_path)[2]);
+    endings.erase("");
     const auto maybe_lock = [&](const Arrival& a) { return rep.items[a.item].kind == Kind::Generated && lock_file_name(a.file->new_path); };
+    std::multimap<std::string, const Change*> ask;
     for (const Arrival& a : arrived)
-        if (maybe_lock(a)) lock_ids.insert(a.file->new_id);
-    if (!lock_ids.empty()) {
+        if (a.maybe_plain || maybe_lock(a)) ask.emplace(a.file->new_id, a.file);
+    if (!ask.empty()) {
+        std::set<std::string> new_ids, old_ids;
+        for (const auto& [id, file] : ask) new_ids.insert(id);
         for (const Change* c : gone) old_ids.insert(c->old_id);
-        const auto locks = git.blobs({lock_ids.begin(), lock_ids.end()}), old = git.blobs({old_ids.begin(), old_ids.end()});
+        const auto old = git.blobs({old_ids.begin(), old_ids.end()});
         std::vector<std::pair<std::string_view, std::string_view>> before;
         for (const Change* c : gone) before.emplace_back(c->old_path, old.at(c->old_id));
-        std::erase_if(arrived, [&](const Arrival& a) {
-            return maybe_lock(a) && plain_lock_file(a.file->new_path, locks.at(a.file->new_id)) && !replaces_any(before, locks.at(a.file->new_id));
+        const RemovedFiles removed(before);
+        std::set<const Change*> plain;
+        git.each(new_ids, [&](const std::string& id, const std::string& now) {
+            const auto [first, last] = ask.equal_range(id);
+            for (auto it = first; it != last; ++it) {
+                const std::string& path = it->second->new_path;
+                const bool lock = lock_file_name(path) && !it->second->binary;
+                if (lock ? plain_lock_file(path, now) && !removed.replaced_by_lock_file(now)
+                         : fits_name(path, now) && (form(path) != Form::Lines || !endings.count(parts(path)[2])) &&
+                               !(is_mostly_text(now) && removed.words_in(now, kFewWords)))
+                    plain.insert(it->second);
+            }
         });
+        std::erase_if(arrived, [&](const Arrival& a) { return plain.count(a.file) > 0; });
     }
     const auto moved = std::count_if(gone.begin(), gone.end(), [](const Change* c) { return c->status == 'R'; });
     const std::string verb = moved == 0 ? "removes " : moved == long(gone.size()) ? "moves " : "removes or moves ";
