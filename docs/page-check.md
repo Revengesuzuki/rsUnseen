@@ -7,7 +7,7 @@ Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
 closed files. A submodule with `ignore = all` was not looked at again, the last
 time was earlier on that day. For 0.10.0, on the same day, the console gave the numbers
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
-0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new.
+0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new. So did 0.13.0, with #44.
 
 ## 1. Files that should be closed
 
@@ -31,13 +31,14 @@ the page can look different without an account.
 | #38 | files with the name of a picture or a PDF file that hold something else | 13 of 13, two of them as real pictures |
 | #40 | the workflow of the README, one error and two notices | 4 of 5 |
 | #42 | errors on 18 files with odd names, a job summary with odd names | 0 of 24 |
+| #44 | moved files, Git LFS pointers, characters that take no room | 4 of 12, one of them only moved |
 
 #32 to #40 count a file as closed when the page draws it or says "Binary file not
 shown."
 
 They were made against the branch `lab-base`, which stays for the next ones. #33 was
-made against the branch of #32, #34 against that of #33 and #38 against that of #32, so
-these branches stay as well. Those of #36, #38, #40 and #42 are still there too, the others are
+made against the branch of #32, #34 against that of #33, #38 and #44 against that of #32, so
+these branches stay as well. Those of #36, #38, #40, #42 and #44 are still there too, the others are
 deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
 
 Print what rsUnseen expects:
@@ -82,16 +83,19 @@ have one as well, a sentence in the README is out of date.
 Files under "Closed as large" may be open. Which ones depends on the window, so
 the counts for #1 can move by a few.
 
+In #44 `u_bidi.js` has a warning above its lines and the other four `u_` files have none. When
+they get one, [display-rules.md](display-rules.md) is out of date.
+
 ## 2. Things to look at
 
-The files above cannot show these four. Take any public repository that merges
+The files above cannot show these six. Take any public repository that merges
 through pull requests and look for examples in its history:
 
 ```
 git log --first-parent --no-renames --raw --shortstat --format='%h %s' -n 2000
 ```
 
-The pull request search of GitHub finds the first three without a clone, for
+The pull request search of GitHub finds most of them without a clone, for
 example with `is:pr is:merged symlink in:title`.
 
 - [ ] `:100644 120000`, a file became a symbolic link. The header counts the
@@ -103,6 +107,10 @@ example with `is:pr is:merged symlink in:title`.
       with `ignore = all` in `.gitmodules`. The code search of GitHub finds
       projects with `path:.gitmodules "ignore = all"`.
 - [ ] `:000000 100755`, a new executable file. The page does not say so.
+- [ ] `:100644 100755` and `R`, a moved file that became executable. The page shows both names
+      and no mode.
+- [ ] `:000000 120000` or `:120000 120000`, a link. The page prints the target like a line of
+      text, and only the icon in the file tree is another one.
 - [ ] More than 3,000 files changed. The tab says "3000+" and the counter
       "0 / 3000 viewed".
 

@@ -2,6 +2,34 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## The rest of the program broken on purpose, 0.13.0
+
+The same program changed the four parts that were left. Changes that the compiler refused
+are not counted, and neither is the code that only runs on Windows.
+
+| | Tried | Unnoticed at first | Unnoticed now |
+| --- | --- | --- | --- |
+| `src/scan.cpp` | 831 | 208 | 44 |
+| `src/main.cpp` | 138 | 62 | 6 |
+| `src/command.cpp`, which starts git | 119 | 73 | 47 |
+| `src/git.cpp`, without the parts from 0.12.1 | 348 | 103 | 69 |
+
+Most of the first ones were words of the report, and comments and phrases that say that a file
+is generated. The tests have 2,886 checks now, 432 more than before, and take 62 s in place
+of 45 s. No mistake turned up in what the program reports.
+
+The 166 that are left were read. Some change a value that nobody asks for afterwards or skip a
+line that only saves time. The others need something that the tests cannot make: a call that a
+signal interrupts, a system without room for another pipe, an answer that git never gives, or
+files of more than 64 MB. For the last change to the tests only the changes that had stayed
+unnoticed were tried again.
+
+On the way three conditions went away that could never matter, for example one for the mode
+100664, which git prints as 100644.
+
+Looking for Git LFS pointers takes time as well. A change with 20,000 files takes 0.75 s in place
+of 0.57 s.
+
 ## Older rules broken on purpose, 0.12.1
 
 The same program changed the older parts: the rules for generated files, the readers of lock
@@ -15,7 +43,9 @@ tests take as long as before. In the last run 3,788 changes were tried and 164 s
 unnoticed. They were read. Most look at one byte behind the end of a text, change a value that
 is set again before anybody uses it, or drop a question that another line asks too. Some
 switch off a check for something that git never prints, or change the words of an error. Eight
-are about zero bytes and spaces at both ends of an HTML tag, and these have no test.
+are about zero bytes and spaces at both ends of an HTML tag, and these had no test before
+0.13.0. A zero byte there decides whether a name such as `generator` is found, so they do
+matter.
 
 One mistake turned up on the way: a very long file name made the job summary too large for
 GitHub. Pull request #42 showed the other one, `:bug:` in a name became an emoji.
