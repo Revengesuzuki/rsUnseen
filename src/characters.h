@@ -17,6 +17,9 @@ size_t character(std::string_view s, size_t i, unsigned& value);
 // to the first line of a file.
 std::vector<std::pair<size_t, unsigned>> not_shown(std::string_view line, bool first = false);
 
+// False when a byte belongs to no UTF-8 character.
+bool is_utf8(std::string_view text);
+
 // U+200B
 std::string code_point(unsigned u);
 

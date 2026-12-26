@@ -8,7 +8,7 @@ closed files. A submodule with `ignore = all` was not looked at again, the last
 time was earlier on that day. For 0.10.0, on the same day, the console gave the numbers
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
 0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new. So did 0.13.0, with #44, and
-0.14.0, with #46.
+0.14.0, with #46. For 0.15.0, on 27 December, only #49 was new.
 
 ## 1. Files that should be closed
 
@@ -34,13 +34,14 @@ the page can look different without an account.
 | #42 | errors on 18 files with odd names, a job summary with odd names | 0 of 24 |
 | #44 | moved files, Git LFS pointers, characters that take no room | 4 of 12, one of them only moved |
 | #46 | characters that take no room, one in each line or name | 0 of 18 |
+| #49 | text in eleven encodings, some of it with characters that take no room | 0 of 20 |
 
 #32 to #40 count a file as closed when the page draws it or says "Binary file not
 shown."
 
 They were made against the branch `lab-base`, which stays for the next ones. #33 was
 made against the branch of #32, #34 against that of #33, #38 and #44 against that of #32, so
-these branches stay as well. Those of #36, #38, #40, #42, #44 and #46 are still there too, the others are
+these branches stay as well. Those of #36, #38, #40, #42, #44, #46 and #49 are still there too, the others are
 deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
 
 Print what rsUnseen expects:

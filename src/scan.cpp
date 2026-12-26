@@ -36,6 +36,10 @@ std::string describe(const GeneratedHit& h) {
     return "GitHub detects it as generated (" + h.rule + ")" + (h.text.empty() ? "" : ": " + h.text);
 }
 
+// The page guesses the encoding of a file that is not in UTF-8. What looks like such a
+// character may be half of a letter there, so the report does not name it.
+const std::string kMayHide = " may have characters that the page does not show";
+
 // "has U+200B, the page does not show it"
 std::string has_hidden(size_t count, unsigned first) {
     if (count == 1) return "has " + code_point(first) + ", the page does not show it";
@@ -287,6 +291,13 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (is_pointer(text)) pointers.insert(id);
     }, kPointerBytes);
 
+    std::set<std::string> maybe_other, other_encoding;
+    for (const Change& c : changes)
+        if (c.hidden) maybe_other.insert(c.new_id);
+    git.each(maybe_other, [&](const std::string& id, const std::string& text) {
+        if (!is_utf8(text)) other_encoding.insert(id);
+    });
+
     // One call of git reads them all. With one for each file 2,900 files took more than a minute.
     std::multimap<std::string, const Change*> ask_before;
     std::set<std::string> before_ids;
@@ -351,7 +362,8 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         }
         if (c.old_mode == kNone || c.status == 'R')
             if (const auto found = not_shown(c.new_path); listed && !found.empty())
-                add(Kind::Characters, Shown::Partly, "its name " + has_hidden(found.size(), found[0].second));
+                add(Kind::Characters, Shown::Partly,
+                    "its name " + (is_utf8(c.new_path) ? has_hidden(found.size(), found[0].second) : "is not in UTF-8 and" + kMayHide));
         if (c.old_mode == kSubmodule || c.new_mode == kSubmodule) {
             auto id = [](const std::string& s) { return s.substr(0, 10); };
             add(Kind::Submodule, Shown::Partly,
@@ -405,10 +417,12 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (listed && pointers.count(c.new_id))
             add(Kind::Lfs, Shown::Partly, "Git LFS pointer, the page shows it and not the content of the file");
         if (listed && c.hidden) {
-            const std::string line = "line " + std::to_string(c.hidden_line);
+            const std::string line = "line " + std::to_string(c.hidden_line), lines = std::to_string(c.hidden_lines) + " lines";
+            const bool one = c.hidden_lines == 1;
             add(Kind::Characters, Shown::Partly,
-                c.hidden_lines == 1 ? line + " " + has_hidden(c.hidden, c.hidden_first)
-                                    : std::to_string(c.hidden_lines) + " lines have" + has_hidden(c.hidden, c.hidden_first).substr(3) + " in " + line)
+                other_encoding.count(c.new_id) ? "the file is not in UTF-8, " + (one ? line + kMayHide : lines + kMayHide + ", the first is " + line)
+                : one                          ? line + " " + has_hidden(c.hidden, c.hidden_first)
+                                               : lines + " have" + has_hidden(c.hidden, c.hidden_first).substr(3) + " in " + line)
                 .line = c.hidden_line;
         }
         const Side now = side(c.new_path, new_marks.at(c.new_path), data(c.new_id));

@@ -1,6 +1,33 @@
 # Measurements
 
-25 and 26 December 2026. The tables name the version they were made with.
+25 to 27 December 2026. The tables name the version they were made with.
+
+## Files that are not in UTF-8, 0.15.0
+
+0.14.0 named a character in each of the 125 files that it listed in half B, also in the 39
+that are not in UTF-8. The same 76,206 files again, and half A:
+
+| | Half A | Half B |
+| --- | --- | --- |
+| Listed by 0.14.0 | 119 | 125 |
+| Listed by 0.15.0 | 119 | 125 |
+| UTF-8, with the name of the character | 96 | 86 |
+| Not UTF-8, without a name | 23 | 39 |
+| Not UTF-8, with a name | 0 | 0 |
+| UTF-8, without a name | 0 | 0 |
+
+The files are the same in both versions. They stay in the list without a name, because the
+page can read such a file as UTF-8 and then does not show the character, see #49 and
+[display-rules.md](display-rules.md).
+
+Of the 54 changes to the code that no test had noticed in 0.14.0, a test was possible for
+seven, and they have one now. Three of the seven stood in the rule for keycaps, which is stricter
+now. The other 47 give the same answer in every case. 657 changes to the present rule and to the lines that changed
+were tried, and 45 of them stay unnoticed for the same reason. The tests have 3,060 checks.
+
+200 random changes gave the same other entries as with 0.13.0. Every command of the README
+was run in an empty home folder, with a copy of this repository behind its address, and so were
+the two steps of the action. The output in the README is what the program prints.
 
 ## Characters that the page does not show, 0.14.0
 

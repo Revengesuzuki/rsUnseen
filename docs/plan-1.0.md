@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 26 December 2026 for 0.14.0. New features end on 20 January 2027. After
+Written on 27 December 2026 for 0.15.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -26,6 +26,8 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] List added lines with characters that take no room and that the page does not warn
       about, see #46. Emoji and the letters of some languages need some of them, so try the
       rule on files that had no part in making it.
+- [x] Name no character in a file that is not in UTF-8, see #49.
+- [x] Follow the README on an empty folder with 0.15.0, and try the two steps of the action.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 

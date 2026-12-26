@@ -15,6 +15,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -1034,7 +1035,7 @@ static void characters() {
 
     for (const Text& t : std::vector<Text>{
              {}, {'a'}, {'#', ' ', 0xC, 0xC},
-             {0x2764, 0xFE0F}, {0x2764, 0xFE0E, 'a'}, {0xA9, 0xFE0F}, {0xAE, 0xFE0F}, {'1', 0xFE0F, 0x20E3}, {'#', 0xFE0F, 0x20E3},
+             {0x2764, 0xFE0F}, {0x2764, 0xFE0E, 'a'}, {0xA9, 0xFE0F}, {0xAE, 0xFE0F}, {'1', 0xFE0F, 0x20E3}, {'#', 0xFE0F, 0x20E3}, {'*', 0xFE0F, 0x20E3}, {'0', 0xFE0F, 0x20E3}, {'9', 0xFE0F, 0x20E3},
              {0x2229, 0xFE00}, {0x1000, 0xFE00}, {0x845B, 0xFE00}, {0x845B, 0xE0100}, {0x3400, 0xE01EF}, {0x9FFF, 0xE0100}, {0xF900, 0xE0100}, {0xFAFF, 0xE0100}, {0x20000, 0xE0100}, {0x3FFFF, 0xE0100},
              {0x1F468, 0x200D, 0x1F469}, {0x1F3F3, 0xFE0F, 0x200D, 0x1F308}, {0x2764, 0xFE0F, 0x200D, 0x1F525}, {0x1F469, 0x1F3FD, 0x200D, 0x2695, 0xFE0F}, {0x1F000, 0x200D, 0x2190}, {0x2BFF, 0x200D, 0x1FAFF},
              {0x1F3F4, 0xE0067, 0xE0062, 0xE0065, 0xE006E, 0xE0067, 0xE007F}, {0x1F3F4, 0xE0075, 0xE0073, 0xE0063, 0xE0061, 0xE007F, 'a'}, {0x1F3F4, 0xE0030, 0xE0039, 0xE0061, 0xE007A, 0xE0061, 0xE0061, 0xE007F}, {0x1F3F4, 0xE0061, 0xE007F},
@@ -1048,7 +1049,7 @@ static void characters() {
     // The same characters one step away from what they are for.
     for (const auto& [t, want] : std::vector<std::pair<Text, std::string>>{
              {{'/', '/', ' ', 'a', '\r', 'b', '\r'}, "4:U+000D"}, {{'\r', 'a'}, "0:U+000D"},
-             {{0xFE0F}, "0:U+FE0F"}, {{'"', 0xFE0F, 0xFE00, '"'}, "1:U+FE0F 4:U+FE00"}, {{0x2764, 0xFE0F, 0xFE0F}, "6:U+FE0F"}, {{'1', 0xFE0F}, "1:U+FE0F"}, {{'1', 0xFE0E, 0x20E3}, "1:U+FE0E"}, {{0xAA, 0xFE0F}, "2:U+FE0F"},
+             {{0xFE0F}, "0:U+FE0F"}, {{'"', 0xFE0F, 0xFE00, '"'}, "1:U+FE0F 4:U+FE00"}, {{0x2764, 0xFE0F, 0xFE0F}, "6:U+FE0F"}, {{'1', 0xFE0F}, "1:U+FE0F"}, {{'x', 0xFE0F, 0x20E3}, "1:U+FE0F"}, {{0xFE0F, 0x20E3}, "0:U+FE0F"}, {{0x80, 0xFE0F, 0x20E3}, "2:U+FE0F"}, {{0x123, 0xFE0F, 0x20E3}, "2:U+FE0F"}, {{0x202E, 0xFE0F}, "3:U+FE0F"}, {{'a', 0x200C, 0xFE00}, "1:U+200C 4:U+FE00"}, {{'1', 0xFE0E, 0x20E3}, "1:U+FE0E"}, {{0xAA, 0xFE0F}, "2:U+FE0F"},
              {{0xE9, 0xFE00}, "2:U+FE00"}, {{0xFFF, 0xFE00}, "3:U+FE00"}, {{0x200B, 0xFE0F}, "0:U+200B 3:U+FE0F"}, {{0x2764, 0xE0100}, "3:U+E0100"}, {{0x845B, 0xE0100, 0xE0101}, "7:U+E0101"}, {{0x845B, 0xE01F0}, "3:U+E01F0"}, {{0x845B, 0xE00FF}, "3:U+E00FF"},
              {{0x33FF, 0xE0100}, "3:U+E0100"}, {{0xA000, 0xE0100}, "3:U+E0100"}, {{0xF8FF, 0xE0100}, "3:U+E0100"}, {{0xFB00, 0xE0100}, "3:U+E0100"}, {{0x1FFFF, 0xE0100}, "4:U+E0100"}, {{0x40000, 0xE0100}, "4:U+E0100"},
              {{0x1F468, 0x200D}, "4:U+200D"}, {{0x200D, 0x1F468}, "0:U+200D"}, {{0x1F468, 0x200D, 'a'}, "4:U+200D"}, {{0x1F468, 0x200C, 0x1F469}, "4:U+200C"}, {{0x1F468, 0x200D, 0x200D, 0x1F468}, "4:U+200D 7:U+200D"}, {{0x4E00, 0x200D, 0x4E01}, "3:U+200D"},
@@ -1101,6 +1102,21 @@ static void characters() {
     same({}, {{"Cargo.lock", {zero + "\n"}}, {"a.svg", {zero + "\n"}}, {"b.bin", {zero + "\n\0"s}}},
          one("Cargo.lock", "1", "line 1 has U+200B, the page does not show it") + "Cargo.lock generated closed 1: GitHub detects it as generated (lock file): Cargo.lock\n"
              "a.svg picture partly shown 1: the page draws it as a picture, its lines come after a click\nb.bin binary closed 1: binary file, the page shows no content\n", "files that are closed, drawn or binary");
+    // The page guesses the encoding of a file that is not in UTF-8 (#49), so nobody knows which characters it finds there.
+    const std::string sjis = "\x82\xCD\x8F\x82\xA4\n", korean = "\xBC\xB3\xC1\xA4\n";
+    same({}, {{"a.txt", {"1\n" + sjis}}}, one("a.txt", "2", "the file is not in UTF-8, line 2 may have characters that the page does not show"), "two bytes of Shift JIS look like U+034F");
+    same({}, {{"a.txt", {"1\n" + sjis + "2\n" + sjis + sjis}}}, one("a.txt", "2", "the file is not in UTF-8, 3 lines may have characters that the page does not show, the first is line 2"), "three lines of Shift JIS");
+    same({}, {{"a.js", {"x" + hidden + "\n// \xFF\n"}}}, one("a.js", "1", "the file is not in UTF-8, line 1 may have characters that the page does not show"), "one wrong byte does not keep a line out of the report");
+    same({{"a.js", {"\xFF\n" + script + "1\n"}}}, {{"a.js", {"\xFF\n" + script + "1" + zero + "\n"}}}, one("a.js", "32", "the file is not in UTF-8, line 32 may have characters that the page does not show"), "the wrong byte is not in the diff");
+    same({{"a.js", {"\xFF\n1\n"}}}, {{"a.js", {"1" + zero + "\n"}}}, one("a.js", "1", "line 1 has U+200B, the page does not show it"), "the change removes the wrong byte");
+    same({}, {{"a.txt", {korean}}}, "", "nothing in the file looks like such a character");
+    same({}, {{"a\x82\xCD\x8F.js", {"1\n"}}}, one("a\\x82\\xcd\\x8f.js", "1", "its name is not in UTF-8 and may have characters that the page does not show"), "a name that is not in UTF-8");
+    check(rsu::is_utf8("") && rsu::is_utf8("a\n" + zero + hidden) && !rsu::is_utf8("a\xFF") && !rsu::is_utf8("\xC3") && !rsu::is_utf8("\xE2\x80") && !rsu::is_utf8(zero + "\x80" + zero), "what is UTF-8");
+    // A part of a longer text ends where it ends, whatever comes after it.
+    const std::string_view longer = "\x7F\xE2\x80\x8B";
+    unsigned value = 0;
+    check(rsu::is_utf8(longer.substr(0, 1)) && !rsu::is_utf8(longer.substr(0, 3)) && rsu::is_utf8(longer), "a part of a text");
+    check(rsu::character(longer.substr(0, 3), 1, value) == 0 && value == 0xE2 && rsu::character(longer, 2, value) == 0 && value == 0x80 && rsu::character(longer, 1, value) == 3 && value == 0x200B, "a byte that starts no character is given back as it is");
     // The page prints such a name without a sign (#46).
     const std::string odd = "a" + zero + ".js", odder = "a" + hidden + ".js";
     same({}, {{odd, {"1\n"}}, {odder, {"1\n"}}}, one("a\\u200b.js", "1", "its name has U+200B, the page does not show it") + one("a\\u{e0118}\\u{e0163}\\u{e0100}.js", "1", "its name has 3 characters that the page does not show, the first is U+E0118"), "new files with odd names");
@@ -1566,7 +1582,7 @@ static void options(const std::string& exe) {
 
     const auto help = run({"--help"});
     check(help.status == 0 && help.err.empty() && help.out.rfind("usage: rsunseen [options] <base> <head>\n\nLists the changes", 0) == 0, "--help, got\n" + help.out);
-    for (const char* s : {"\nkeeps closed.", "\n  --repo <dir> ", "\n  --format <name> ", "\n  --all ", "\n  --direct ", "\n  --version ", "\n  --help ", "\nexit code: 0 ", "\n           1 a file", "\n           2 the check"})
+    for (const char* s : {"\nkeeps closed or does not show.", "\n  --repo <dir> ", "\n  --format <name> ", "\n  --all ", "\n  --direct ", "\n  --version ", "\n  --help ", "\nexit code: 0 ", "\n           1 a file", "\n           2 the check"})
         check(help.out.find(s) != std::string::npos, "--help has a line that starts with "s + s);
     shows(run({"-h"}), 0, help.out, "", "-h"), shows(run({}), 2, "", help.out, "no commits"), shows(run({base, head, head}), 2, "", help.out, "three commits");
     const auto version = run({"--version"});
@@ -2077,6 +2093,7 @@ static void reports() {
     check(rsu::visible(utf8(0x2764) + utf8(0xFE0F) + ".js") == utf8(0x2764) + utf8(0xFE0F) + ".js", "an emoji in a name stays as it is");
     check(rsu::visible(utf8(0x2764) + utf8(0xFE0F) + utf8(0xFE0F) + "a" + utf8(0xE0118) + "b\n") == utf8(0x2764) + utf8(0xFE0F) + "\\ufe0fa\\u{e0118}b\\x0a", "characters that the emoji does not need");
     check(rsu::visible(utf8(0x5D0) + utf8(0x200F) + utf8(0x6CC) + utf8(0x200C) + utf8(0x62E)) == utf8(0x5D0) + "\\u200f" + utf8(0x6CC) + "\\u200c" + utf8(0x62E), "direction marks and joiners are printed in every name");
+    check(rsu::visible(utf8(0xE01) + utf8(0x200B) + utf8(0xE02)) == utf8(0xE01) + "\\u200b" + utf8(0xE02), "a zero width space is printed in a Thai name too");
     // Bytes that are not UTF-8: too long, too short, half of a pair, and past the last character.
     for (const std::string s : {"\x80", "\xBF", "\x84\x80\x80\x80", "\xC1\xBF", "\xC2", "\xC2" "a", "\xE0\x9F\xBF", "\xE1\x80", "\xE1\x80" "a", "\xED\xA0\x80", "\xED\xBF\xBF", "\xF0\x8F\xBF\xBF", "\xF1\x80\x80", "\xF4\x90\x80\x80", "\xF5\x80\x80\x80", "\xFF", "\xFF\x80\x80\x80\x80", "\xFF\x80\x80\x80\x80\x80"}) {
         std::string want;

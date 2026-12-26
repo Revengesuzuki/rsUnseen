@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Pull requests made for the purpose, 23 in all, held 386
+(`/pull/<number>/changes`). Pull requests made for the purpose, 24 in all, held 406
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -280,7 +280,7 @@ all of these that have no warning. Some of them are needed, and those are left o
 
 | Character | Left out |
 | --- | --- |
-| U+FE00 to U+FE0F | one after a symbol or a letter from U+1000 on, `©` or `®`, and U+FE0F in a keycap such as 1️⃣ |
+| U+FE00 to U+FE0F | one after a symbol or a letter from U+1000 on, `©` or `®`, and U+FE0F between a digit, `#` or `*` and U+20E3, a keycap |
 | U+E0100 to U+E01EF | one after a Chinese character |
 | U+200D | between two symbols, or next to a letter of a script that joins letters |
 | U+200C | next to such a letter, for example in Persian and Hindi |
@@ -294,8 +294,21 @@ all of these that have no warning. Some of them are needed, and those are left o
 A second one in a row is listed, apart from CR. Somebody can still hide a little in a text
 that is full of such letters or of emoji, one character after each of them.
 
-rsUnseen reads every file as UTF-8. In one with another encoding, such as Shift JIS, two or
-three bytes can look like a character that is not there.
+## Files that are not in UTF-8
+
+The page guesses the encoding. #49 has 20 short files:
+
+| File | Page |
+| --- | --- |
+| GBK or GB18030, Chinese text | read as what it is. A zero width space and variation selectors in GB18030 leave no trace |
+| ASCII with three variation selectors in UTF-8, and one byte or 20 lines that are Latin-1 | read as Windows-1252, so the selectors are there to see, as `ó „˜` and the like |
+| Turkish or Russian text in UTF-8 with a zero width space, and one byte that is not UTF-8 | read as UTF-8. The byte is `�`, the space leaves no trace |
+| Shift JIS, EUC-JP, EUC-KR, Big5, Windows-1251, Windows-1255, IBM866, Latin-1 | read as UTF-8, with `�` for most letters |
+| Two bytes of Shift JIS or EUC-JP that are U+034F or U+00AD in UTF-8 | read as UTF-8, and the character leaves no trace |
+
+A longer text can give another guess. So rsUnseen reads the bytes as UTF-8, and when it finds
+such a character in a file that is not in UTF-8, it only says that the line may have some. It
+does not look for characters in other encodings, like the ones in GB18030 above.
 
 ## Everything else
 
