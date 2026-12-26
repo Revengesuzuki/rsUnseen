@@ -1,0 +1,13 @@
+name: Unseen changes
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  unseen:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: Revengesuzuki/rsUnseen@large-changes
