@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Pull requests made for the purpose, 22 in all, held 368
+(`/pull/<number>/changes`). Pull requests made for the purpose, 23 in all, held 386
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -252,19 +252,50 @@ requests. Nobody has looked at a moved file that is no longer executable.
 
 ## Characters that take no room
 
-#44 has five files for this. For direction marks (U+202E and U+2066) the page has a warning
-above the file, a button to show them and a sign at the line. It says nothing about the
-others:
+The page has a warning above the file, a button that shows them and a sign at the line for
+eleven characters: the direction marks U+202A to U+202E and U+2066 to U+2069, and two of
+the tag characters, U+E0001 and U+E007F. It says nothing about any other.
 
-| In a `.js` file | Page |
+#46 has 675 lines with one character between the letters a and b, in Chrome on Windows. A
+script compared the width of each line with that of `ab`:
+
+| Characters | Page |
 | --- | --- |
-| 14 variation selectors (U+E0118 to U+E0163) between two quotes | `""` |
-| Six tag letters (U+E0064 to U+E006E) at the end of a comment | nothing after the comment |
-| Zero width space (U+200B) in the name of a variable | looks like the same name without it |
-| Hangul filler (U+3164) as the name of a variable | an empty place |
+| U+00AD, U+034F, U+17B4, U+17B5, U+180B to U+180F, U+200B to U+200D, U+2060 to U+2065, U+206A to U+206F, U+FEFF, U+FFF0 to U+FFF8, U+1D173 to U+1D17A | no room |
+| Variation selectors, U+FE00 to U+FE0F and U+E0100 to U+E01EF | no room |
+| Tag letters and other tag characters, U+E0000 to U+E01FF and U+E0FFF tried | no room |
+| U+061C, U+200E and U+200F, direction marks of single letters | no trace and no warning |
+| Hangul fillers, U+115F, U+1160, U+3164 and U+FFA0 | an empty place |
+| U+2028 and U+2029, which end a line in JavaScript | like a space |
+| CR in the middle of a line, form feed, U+001D | no room |
+| Other control characters, U+FFF9 to U+FFFB, U+1BCA0 to U+1BCA3, private and unassigned ones | a box |
+| Four of them in the name of a file | the name without them, in the file tree and above the file |
 
-Such a text can hold a program that a short line next to it runs. rsUnseen does not look for
-these characters in the lines of a file yet.
+"Show hidden characters" shows the eleven and leaves the others as they are. In #44 a string
+with 14 variation selectors looked like `""`, and a comment with six tag letters like the
+same comment without them.
+
+Except for the form feed, which old source files have between their parts, rsUnseen lists
+all of these that have no warning. Some of them are needed, and those are left out:
+
+| Character | Left out |
+| --- | --- |
+| U+FE00 to U+FE0F | one after a symbol or a letter from U+1000 on, `©` or `®`, and U+FE0F in a keycap such as 1️⃣ |
+| U+E0100 to U+E01EF | one after a Chinese character |
+| U+200D | between two symbols, or next to a letter of a script that joins letters |
+| U+200C | next to such a letter, for example in Persian and Hindi |
+| U+200B | next to a letter of a script without spaces, for example Thai and Khmer |
+| U+061C, U+200E, U+200F | one at a time in a line with a letter that is written from right to left |
+| U+115F, U+1160, U+17B4, U+17B5, U+180B to U+180F | with the Korean, Khmer or Mongolian letters they are made for |
+| Tag letters | up to six between a black flag and U+E007F, as in the flag of Wales |
+| U+FEFF | at the start of a file |
+| CR | at the end of a line |
+
+A second one in a row is listed, apart from CR. Somebody can still hide a little in a text
+that is full of such letters or of emoji, one character after each of them.
+
+rsUnseen reads every file as UTF-8. In one with another encoding, such as Shift JIS, two or
+three bytes can look like a character that is not there.
 
 ## Everything else
 

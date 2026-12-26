@@ -7,7 +7,8 @@ Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
 closed files. A submodule with `ignore = all` was not looked at again, the last
 time was earlier on that day. For 0.10.0, on the same day, the console gave the numbers
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
-0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new. So did 0.13.0, with #44.
+0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new. So did 0.13.0, with #44, and
+0.14.0, with #46.
 
 ## 1. Files that should be closed
 
@@ -32,13 +33,14 @@ the page can look different without an account.
 | #40 | the workflow of the README, one error and two notices | 4 of 5 |
 | #42 | errors on 18 files with odd names, a job summary with odd names | 0 of 24 |
 | #44 | moved files, Git LFS pointers, characters that take no room | 4 of 12, one of them only moved |
+| #46 | characters that take no room, one in each line or name | 0 of 18 |
 
 #32 to #40 count a file as closed when the page draws it or says "Binary file not
 shown."
 
 They were made against the branch `lab-base`, which stays for the next ones. #33 was
 made against the branch of #32, #34 against that of #33, #38 and #44 against that of #32, so
-these branches stay as well. Those of #36, #38, #40, #42 and #44 are still there too, the others are
+these branches stay as well. Those of #36, #38, #40, #42, #44 and #46 are still there too, the others are
 deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
 
 Print what rsUnseen expects:
@@ -83,8 +85,9 @@ have one as well, a sentence in the README is out of date.
 Files under "Closed as large" may be open. Which ones depends on the window, so
 the counts for #1 can move by a few.
 
-In #44 `u_bidi.js` has a warning above its lines and the other four `u_` files have none. When
-they get one, [display-rules.md](display-rules.md) is out of date.
+In #46 seven of the ten `r_` files have a warning above their lines, all but `r_061c.txt`,
+`r_200e.txt` and `r_200f.txt`. So has `w_ignorable1.txt`, with a sign at line 73 and one at
+line 199. When other files or lines get one, `kWarned` in `src/characters.cpp` is out of date.
 
 ## 2. Things to look at
 
@@ -133,6 +136,7 @@ git ls-remote --tags --sort=-v:refname https://github.com/github-linguist/lingui
 | Number of files | `kMaxFiles` in `src/scan.h` |
 | Pictures, PDF files | `src/drawn.cpp` |
 | Links, submodules, modes | `scan()` in `src/scan.cpp` |
+| Characters | `src/characters.cpp` |
 | Errors on the page | `annotations()` in `src/report.cpp` |
 
 Write the new observation into [display-rules.md](display-rules.md) with its date,

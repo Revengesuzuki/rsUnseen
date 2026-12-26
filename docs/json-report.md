@@ -32,7 +32,7 @@ A file can have several items, for example a new executable file that is generat
 | --- | --- |
 | `path` | name of the file at the end of the change |
 | `old_path` | name it had before, only when git takes it for a moved file |
-| `kind` | `generated`, `large`, `binary`, `picture`, `deleted`, `submodule`, `executable` for a new or moved file whose mode the page does not show, `symlink` for a new link or one with a new target, `lfs` for a Git LFS pointer, `file-type` for a file that became a link or the other way round, `past-limit` for a file after the first 3,000 |
+| `kind` | `generated`, `large`, `binary`, `picture`, `deleted`, `submodule`, `executable` for a new or moved file whose mode the page does not show, `symlink` for a new link or one with a new target, `lfs` for a Git LFS pointer, `characters` for a name or added lines with characters that the page does not show, `file-type` for a file that became a link or the other way round, `past-limit` for a file after the first 3,000 |
 | `shown` | `closed`, `may be closed` for long diffs, `partly shown` |
 | `added`, `removed` | changed lines, both 0 for a binary file |
 | `error` | the change closed a file that was open before |
