@@ -8,10 +8,9 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] No warnings from g++ 13 and clang++ 18, and the tests pass with the address and
       undefined behavior sanitizers.
 - [x] Describe the JSON report and test its names, see [json-report.md](json-report.md).
-- [ ] See on the page what an error looks like on a file that the page draws or calls
-      binary.
-- [ ] Run the workflow of the README with 0.10.0, and with its tag instead of `main`.
-      Then say in the README how to stay on one version.
+- [x] See on the page what an error looks like on a file that the page draws or calls
+      binary, see #36.
+- [x] Run the workflow of the README with 0.10.0, and with its tag instead of `main`.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 

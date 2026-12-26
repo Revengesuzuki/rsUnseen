@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Eighteen pull requests made for the purpose held 334
+(`/pull/<number>/changes`). Nineteen pull requests made for the purpose held 338
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -250,6 +250,7 @@ A workflow can report an error for a file with
 | Another line of the diff | below that line |
 | A line outside the diff | the page adds the lines around it and shows it there |
 | A line of a closed file | in the list of alerts, and below the line after "Load Diff" |
+| A file that the page draws or calls binary (#36) | in the list of alerts, no text at the file |
 | An open or closed file, without a line | not shown |
 | A file that the pull request does not change | not shown |
 
