@@ -28,6 +28,11 @@ struct Change {
     long added = 0;
     long removed = 0;
     bool binary = false;
+
+    // Characters in the added lines that the page does not show, see characters.h.
+    size_t hidden = 0, hidden_lines = 0;
+    size_t hidden_line = 0;  // the first line that has one
+    unsigned hidden_first = 0;
 };
 
 // Git looks for a zero byte in this part of a file only.

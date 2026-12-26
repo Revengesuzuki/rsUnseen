@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "characters.h"
+
 namespace rsu {
 namespace {
 
@@ -26,6 +28,7 @@ const Group kGroups[] = {
     {Kind::Picture, Shown::Partly, "Drawn as a picture, changed lines not shown"},
     {Kind::Submodule, Shown::Partly, "Submodules, changed lines not shown"},
     {Kind::Lfs, Shown::Partly, "Git LFS, content not shown"},
+    {Kind::Characters, Shown::Partly, "Characters that the page does not show"},
     {Kind::Executable, Shown::Partly, "File modes not shown"},
     {Kind::Symlink, Shown::Partly, "Symbolic links, shown like text files"},
     {Kind::FileType, Shown::Partly, "Changed into a symbolic link or back, old content not shown"},
@@ -61,28 +64,11 @@ std::string many(const Report& r) {
     return "The page lists the first 3,000 files. This pull request has " + std::to_string(r.files) + ".";
 }
 
-// Bytes of the UTF-8 character at i, or 0 when there is none and value is the byte.
-size_t character(const std::string& s, size_t i, unsigned& value) {
-    const auto byte = [&](size_t k) { return static_cast<unsigned char>(s[k]); };
-    const unsigned c = value = byte(i);
-    if (c < 0x80) return 1;
-    const size_t n = c >= 0xC2 && c <= 0xDF ? 2 : (c & 0xF0) == 0xE0 ? 3 : c >= 0xF0 && c <= 0xF4 ? 4 : 0;
-    if (n == 0 || i + n > s.size()) return 0;
-    unsigned u = c & (0x7Fu >> n);
-    for (size_t k = 1; k < n; ++k) {
-        if ((byte(i + k) & 0xC0) != 0x80) return 0;
-        u = u << 6 | (byte(i + k) & 0x3Fu);
-    }
-    if ((n == 3 && u < 0x800) || (u >= 0xD800 && u <= 0xDFFF) || (n == 4 && u < 0x10000) || u > 0x10FFFF) return 0;
-    value = u;
-    return n;
-}
-
-// Control characters, direction marks and others that take no room on the screen.
+// Control characters, direction marks and others that never go into the report as they
+// are, not even where not_shown() leaves them out.
 bool unseen(unsigned u) {
-    return u < 0x20 || (u >= 0x7F && u <= 0x9F) || u == 0xAD || u == 0x61C || u == 0x180E || (u >= 0x200B && u <= 0x200F) ||
-           (u >= 0x2028 && u <= 0x202E) || (u >= 0x2060 && u <= 0x206F) || u == 0xFEFF || (u >= 0xFFF9 && u <= 0xFFFB) ||
-           (u >= 0xE0000 && u <= 0xE007F);
+    return u < 0x20 || (u >= 0x7F && u <= 0x9F) || u == 0x61C || (u >= 0x200B && u <= 0x200F) || (u >= 0x202A && u <= 0x202E) ||
+           (u >= 0x2066 && u <= 0x2069) || (u >= 0xFFF9 && u <= 0xFFFB) || (u >= 0xE0000 && u <= 0xE007F);
 }
 
 std::string json_string(const std::string& s) {
@@ -173,10 +159,14 @@ std::string without_commands(const std::string& text) {
 std::string visible(const std::string& s) {
     std::string o;
     char b[16];
+    const auto more = not_shown(s);
+    auto next = more.begin();
     for (size_t i = 0; i < s.size();) {
         unsigned u = 0;
         const size_t n = character(s, i, u);
-        if (n && !unseen(u)) {
+        const bool listed = next != more.end() && next->first == i;
+        if (listed) ++next;
+        if (n && !listed && !unseen(u)) {
             o.append(s, i, n);
         } else {
             std::snprintf(b, sizeof b, n < 2 ? "\\x%02x" : n < 4 ? "\\u%04x" : "\\u{%x}", u);

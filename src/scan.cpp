@@ -6,6 +6,7 @@
 #include <set>
 #include <string_view>
 
+#include "characters.h"
 #include "drawn.h"
 #include "generated.h"
 #include "lockfile.h"
@@ -33,6 +34,12 @@ constexpr size_t kMarkLines = 5;  // GitHub keeps 10 errors, and the files need 
 std::string describe(const GeneratedHit& h) {
     if (h.line) return "GitHub detects it as generated (" + h.rule + "), line " + std::to_string(h.line) + ": " + h.text;
     return "GitHub detects it as generated (" + h.rule + ")" + (h.text.empty() ? "" : ": " + h.text);
+}
+
+// "has U+200B, the page does not show it"
+std::string has_hidden(size_t count, unsigned first) {
+    if (count == 1) return "has " + code_point(first) + ", the page does not show it";
+    return "has " + std::to_string(count) + " characters that the page does not show, the first is " + code_point(first);
 }
 
 // One side of the change. data is null when the file was not read.
@@ -204,6 +211,7 @@ const char* name(Kind k) {
         case Kind::Symlink: return "symlink";
         case Kind::FileType: return "file-type";
         case Kind::Lfs: return "lfs";
+        case Kind::Characters: return "characters";
         case Kind::PastLimit: return "past-limit";
     }
     return "";
@@ -341,6 +349,9 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             // Only the question whether the change closed the file itself is left.
             if (!is_file(c.old_mode) || !is_file(c.new_mode)) continue;
         }
+        if (c.old_mode == kNone || c.status == 'R')
+            if (const auto found = not_shown(c.new_path); listed && !found.empty())
+                add(Kind::Characters, Shown::Partly, "its name " + has_hidden(found.size(), found[0].second));
         if (c.old_mode == kSubmodule || c.new_mode == kSubmodule) {
             auto id = [](const std::string& s) { return s.substr(0, 10); };
             add(Kind::Submodule, Shown::Partly,
@@ -393,6 +404,13 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
 
         if (listed && pointers.count(c.new_id))
             add(Kind::Lfs, Shown::Partly, "Git LFS pointer, the page shows it and not the content of the file");
+        if (listed && c.hidden) {
+            const std::string line = "line " + std::to_string(c.hidden_line);
+            add(Kind::Characters, Shown::Partly,
+                c.hidden_lines == 1 ? line + " " + has_hidden(c.hidden, c.hidden_first)
+                                    : std::to_string(c.hidden_lines) + " lines have" + has_hidden(c.hidden, c.hidden_first).substr(3) + " in " + line)
+                .line = c.hidden_line;
+        }
         const Side now = side(c.new_path, new_marks.at(c.new_path), data(c.new_id));
         const std::string size = std::to_string(c.lines) + " diff lines, " + std::to_string(c.bytes) + " bytes";
         if (now.generated) {
