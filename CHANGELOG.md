@@ -1,5 +1,15 @@
 # Changes
 
+## 0.11.0
+
+- A binary file with the name of a picture is in the report when the page cannot draw
+  it, for example a script with a zero byte called `config.png`. The same goes for any
+  binary file called `.svg`. 0.10.0 said nothing about them.
+- Notice for a new file with the name of a picture or a PDF file, and for a new binary
+  file, when the same pull request removes open files. There is none when the file
+  starts like its name says and does not have half of the words of a removed file.
+- No error for an SVG or PDF file that had another name before, such as `logo.svg.in`.
+
 ## 0.10.0
 
 - An SVG file is in the report, because the page draws it as a picture and shows no

@@ -53,7 +53,7 @@ stands below the line in `.gitattributes` that closed it. GitHub keeps ten error
 the job summary shows up to 100 and the job log all of them. The action compiles rsUnseen first and needs no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.10.0`.
+`Revengesuzuki/rsUnseen@v0.11.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -92,7 +92,7 @@ the top of a Go file does the same without `.gitattributes`.
 
 A zero byte in the text of `web/config.js` is an error too. The page then says "Binary
 file not shown", and Node.js still runs the file. So is a move to a name like
-`config.pdf` or `config.svg`.
+`config.pdf` or `config.svg`, unless the file was a PDF or an SVG file before.
 
 These are the only errors, and the exit code is 1. Most of the time somebody is
 marking build output and means no harm. Put the mark in a pull request of its own,
@@ -112,6 +112,12 @@ were open, the report starts with a notice that names one of them. The exit code
 stays 0, because replacing one package manager's lock file with another's looks
 the same. A new file does not count if the project already had a closed file with
 the same name and the same content.
+
+The same goes for a new file that the page draws or calls binary, such as a script
+named `settings.png`. It does not count if it starts like a real picture or PDF file. A
+new binary file with any other name counts when a removed file had the same ending. Both
+count when they are text, apart from a few zero bytes, and have half of the words of a
+removed file with ten words or more.
 
 A new lock file such as `package-lock.json` does not count either, if it reads like
 one and no removed file was a lock file or has half of its words in it. Somebody can
@@ -143,6 +149,10 @@ were not run again.
 The errors for zero bytes and moves to another kind of name are new in 0.10.0. They
 were tried on small repositories made for it, so nobody knows how many honest changes
 get one.
+
+The notices for pictures, PDF files and binary files are new in 0.11.0. 26,918 files
+that were installed on a Linux machine got one, and that was a text file called
+`config.pdf`. How often merged changes get one is not known.
 
 With 0.5.0, the report was compared with what the page itself says about 797 files.
 One was different, and that is fixed.
