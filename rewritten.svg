@@ -1,0 +1,9 @@
+<!--
+package x
+
+func A() int { return 7 }
+
+func C() int { return 8 }
+func D() int { return 9 }
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="teal"/></svg>
