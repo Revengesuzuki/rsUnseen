@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Builds small repositories with git plumbing and checks what the tool says.
-// usage: rsunseen_tests <path to rsunseen>
+// usage: rsunseen_tests <path to rsunseen> [part]
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -45,7 +47,7 @@ using Tree = std::map<std::string, File>;
 
 struct Repo {
     fs::path dir;
-    mutable std::map<std::string, std::string> ids;  // blobs written so far
+    mutable std::optional<rsu::Git> reader;  // looks at the repository once, not in every scan
 
     explicit Repo(const std::string& name) {
         dir = fs::temp_directory_path() / ("rsunseen-test-" + name);
@@ -70,28 +72,39 @@ struct Repo {
         return r.out;
     }
 
-    // Goes through the index only, so odd names work on every system.
-    std::string commit(const Tree& t, const std::string& parent = {}) const {
-        git({"read-tree", "--empty"});
-        std::string index;
-        for (const auto& [path, f] : t) {
-            std::string id = f.content;
-            if (f.mode != "160000") {
-                std::string& known = ids[f.content];
-                if (known.empty()) known = git({"hash-object", "-w", "--stdin", "--no-filters"}, f.content);
-                id = known;
+    // Goes around the index and the folder, so odd names work on every system. A commit
+    // without a parent of its own gets the one before it. Returns the ids. One git writes
+    // them all, because starting git takes most of the time on Windows.
+    std::vector<std::string> import(const std::vector<Tree>& trees, const std::string& parent) const {
+        std::string in = "feature done\n";
+        for (size_t i = 0; i < trees.size(); ++i) {
+            const std::string mark = std::to_string(i + 1);
+            in += "commit refs/test\nmark :" + mark + "\ncommitter Test <test@example.invalid> 0 +0000\ndata 1\nx\n";
+            if (i) in += "from :" + std::to_string(i) + "\n";
+            else if (!parent.empty()) in += "from " + parent + "\n";
+            in += "deleteall\n";
+            for (const auto& [path, f] : trees[i]) {
+                std::string quoted;
+                for (char c : path) quoted += c == '\n' ? "\\n"s : c == '"' || c == '\\' ? "\\"s + c : std::string(1, c);
+                const bool module = f.mode == "160000";
+                in += "M " + f.mode + (module ? " " + f.content : " inline") + " \"" + quoted + "\"\n";
+                if (!module) in += "data " + std::to_string(f.content.size()) + "\n" + f.content + "\n";
             }
-            index += f.mode + " " + id + "\t" + path + '\0';
+            in += "\nget-mark :" + mark + "\n";
         }
-        git({"update-index", "-z", "--index-info"}, index);
-        std::vector<std::string> a{"commit-tree", git({"write-tree"}), "-m", "x"};
-        if (!parent.empty()) a.insert(a.end(), {"-p", parent});
-        return git(a);
+        std::istringstream out(git({"-c", "fastimport.unpackLimit=1", "-c", "core.ignoreCase=false", "fast-import", "--quiet", "--force"}, in + "done\n"));
+        std::vector<std::string> ids;
+        for (std::string id; out >> id;) ids.push_back(id);
+        if (ids.size() != trees.size()) std::cout << "git fast-import gave no ids\n", std::exit(3);
+        return ids;
     }
 
+    std::string commit(const Tree& t, const std::string& parent = {}) const { return import({t}, parent)[0]; }
+
     rsu::Report scan(const Tree& before, const Tree& after) const {
-        std::string a = commit(before), b = commit(after, a);
-        return rsu::scan(rsu::Git(dir.string()), a, b);
+        if (!reader) reader.emplace(dir.string());
+        const auto ids = import({before, after}, {});
+        return rsu::scan(*reader, ids[0], ids[1]);
     }
 };
 
@@ -593,6 +606,55 @@ static void kinds() {
            {{"sub", "submodule partly shown"}}, "submodule with ignore = all");
 }
 
+// Pull requests #32, #33 and #34: the ending of a name decides whether the page
+// prints lines, draws a picture or says "Binary file not shown."
+static void drawn_files() {
+    Repo repo("drawn");
+    const std::string text = "first line\nsecond line\nlast line\n", zero = "a\0b\n"s, drawn = "picture partly shown", binary = "binary closed", error = "*";
+    Tree a, b;
+    std::map<std::string, std::string> want;
+    for (std::string e : {"svg", "png", "jpg", "jpeg", "gif", "bmp", "ico", "tif", "tiff", "webp", "SVG", "PNG"}) b["text." + e] = {text}, want["text." + e] = drawn;
+    for (std::string e : {"pdf", "PDF"}) b["text." + e] = {text}, want["text." + e] = binary;
+    for (std::string e : {"ai", "avif", "bin", "class", "dds", "docx", "eps", "exe", "gz", "heic", "jar", "mp3", "mp4", "sketch", "so", "svgz", "tga", "ttf", "wasm", "woff", "xlsx",
+                          "zip", "psd", "stl", "geojson", "csv", "ipynb", "md", "mmd"})
+        b["text." + e] = {text};
+    for (std::string e : {"png", "jpg", "gif", "bmp", "ico", "webp"}) b["real." + e] = {zero};
+    for (std::string e : {"psd", "tif", "pdf"}) b["real." + e] = {zero}, want["real." + e] = binary;
+    // A mark or a generated name changes nothing for a picture, and a long one is drawn as well.
+    b["Cargo.lock.svg"] = b["marked.svg"] = b["marked.txt"] = {text};
+    b["marked.png"] = {zero};
+    b["long.svg"] = {rows(500, 8)};
+    a["changed.svg"] = {text}, b["changed.svg"] = {text + "x\n"};
+    a["marked_now.svg"] = {text}, b["marked_now.svg"] = {text + "x\n"};
+    b[".gitattributes"] = {"marked* linguist-generated\n"};
+    for (const char* p : {"Cargo.lock.svg", "marked.svg", "long.svg", "changed.svg", "marked_now.svg"}) want[p] = drawn;
+    want["marked.txt"] = "generated closed";
+    a["zero.txt"] = {rows(30, 20)}, b["zero.txt"] = {rows(29, 20) + zero}, want["zero.txt"] = binary + error;
+    a["utf16.txt"] = {"one\n"}, b["utf16.txt"] = {"\xFF\xFEo\0n\0e\0\n\0"s}, want["utf16.txt"] = binary + error;
+    a["late.txt"] = {rows(385, 21)}, b["late.txt"] = {rows(385, 21) + zero};
+    a["cr.txt"] = {"one\n"}, b["cr.txt"] = {"one\rtwo\r"};
+    a["empty.txt"] = {""}, b["empty.txt"] = {zero}, want["empty.txt"] = binary;
+    a["was.bin"] = {zero}, b["was.bin"] = {zero + "x"}, want["was.bin"] = binary;
+    a["back.txt"] = {zero}, b["back.txt"] = {text}, want["back.txt"] = binary;
+    a["package-lock.json"] = {"1\n"}, b["package-lock.json"] = {zero}, want["package-lock.json"] = binary;
+    a["header.h"] = {"// Generated by x, do not edit.\n"}, b["header.h"] = {zero}, want["header.h"] = binary;
+    // The page prints the pointer, and the file itself is usually binary.
+    a["pointer.zip"] = {"version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1\n"}, b["pointer.zip"] = {zero}, want["pointer.zip"] = binary;
+    a["no_lines"] = {""};
+    const auto r = repo.scan(a, b);
+    expect(r, want, "drawn files");
+    for (const auto& i : r.items)
+        if (i.path == "zero.txt") check(i.proof == "binary file, the page shows no content, and that was not so before this change", "the reason for a zero byte, got " + i.proof);
+
+    const std::string code = rows(30, 20), edited = rows(30, 20, 10);
+    expect(repo.scan({{"config.js", {code}}}, {{"config.svg", {edited}}}), {{"config.svg", drawn + error}}, "moved to the name of a picture");
+    expect(repo.scan({{"config.js", {code}}}, {{"config.pdf", {edited}}}), {{"config.pdf", binary + error}}, "moved to the name of a PDF file");
+    expect(repo.scan({{"a.svg", {code}}}, {{"b.png", {edited}}}), {{"b.png", drawn}}, "a picture moves");
+    expect(repo.scan({{"config.js", {code}}}, {{"config.svg", {edited}}, {".gitattributes", {"*.svg linguist-generated\n"}}}), {{"config.svg", drawn + error}}, "a mark on a moved picture");
+    const auto icons = repo.scan({{"a.svg", {text}}, {"b.pdf", {text}}}, {{"x.min.js", {std::string(300, 'x') + "\n"}}});
+    check(icons.notices().empty(), "a removed picture was no open file");
+}
+
 // Settings of this machine do not change what GitHub shows.
 static void own_settings() {
     Repo repo("settings");
@@ -709,6 +771,16 @@ static void names_and_reports() {
         {"\xEF\xBB\xBF" "a", "\\ufeffa"}, {"\xEF\xBF\xB9", "\\ufff9"}, {"\xF3\xA0\x81\xA1", "\\u{e0061}"}, {"caf\xE9", "caf\\xe9"}, {"\xE2\x80", "\\xe2\\x80"},
         {"\xED\xA0\x80", "\\xed\\xa0\\x80"}, {"oct\xC3\xBC \xE6\x89\x8B \xF0\x9F\x90\x9B", "oct\xC3\xBC \xE6\x89\x8B \xF0\x9F\x90\x9B"}};
     for (const auto& [from, to] : hidden) check(rsu::visible(from) == to, "visible() should give " + to);
+
+    // docs/json-report.md promises these names.
+    const std::string all = rsu::json_report(repo.scan({{"a.js", {rows(30, 20)}}, {"b.txt", {"1\n"}}},
+                                                       {{"b.txt", {"2\n"}}, {"c.js", {rows(29, 20) + "x\n"}}, {"d.sh", {"1\n", "100755"}}, {".gitattributes", {"*.js linguist-generated\n"}}}));
+    const std::string after_ids = "\",\n  \"files\": 4,\n  \"unseen_files\": 2,\n  \"errors\": 1,\n  \"items\": [\n"
+        "    {\"path\": \"c.js\", \"old_path\": \"a.js\", \"kind\": \"generated\", \"shown\": \"closed\", \"added\": 1, \"removed\": 1, \"error\": true, \"notice\": false, "
+        "\"proof\": \"linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change\"},\n"
+        "    {\"path\": \"d.sh\", \"kind\": \"executable\", \"shown\": \"partly shown\", \"added\": 1, \"removed\": 0, \"error\": false, \"notice\": false, "
+        "\"proof\": \"new file with mode 100755, the page does not show the mode\"}\n  ]\n}\n";
+    check(all.size() == 107 + after_ids.size() && all.rfind("{\n  \"base\": \"", 0) == 0 && all.ends_with(after_ids), "the fields of the json report, got\n" + all);
 
     // The job summary draws $`x`$ as a formula. It is lost when it has more than 1 MiB.
     rsu::Report big;
@@ -978,26 +1050,19 @@ static void rules() {
 }
 
 int main(int argc, char** argv) {
+    const std::string exe = argc > 1 ? argv[1] : "";
+    const std::string part = argc > 2 ? argv[2] : "";
+    if (exe.empty()) return std::cout << "usage: rsunseen_tests <path to rsunseen> [part]\n", 2;
     set_env("GITHUB_STEP_SUMMARY", "");
-    rules();
-    measured_page();
-    macros_and_case();
-    attribute_files();
-    first_part_decides();
-    hide_and_change();
-    kinds();
-    known_before();
-    rewritten();
-    lock_files();
-    first_file();
-    own_settings();
-    size_limits();
-    links();
-    past_the_limit();
-    names_and_reports();
-    lines_of_errors();
-    if (argc > 1) program(argv[1]), places(argv[1]);
-    else check(false, "the path of rsunseen is missing");
+    // Each part takes about as long as the others, so that ctest can run them side by side.
+    const std::vector<std::vector<std::function<void()>>> parts{
+        {lock_files},
+        {known_before, rewritten, hide_and_change, [&] { program(exe); }},
+        {rules, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, drawn_files, first_file, own_settings, size_limits, links, past_the_limit,
+         names_and_reports, lines_of_errors, [&] { places(exe); }}};
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (part.empty() || part == std::to_string(i + 1))
+            for (const auto& test : parts[i]) test();
     std::cout << passed << " checks passed, " << failed << " failed\n";
-    return failed ? 1 : 0;
+    return failed || !passed ? 1 : 0;
 }
