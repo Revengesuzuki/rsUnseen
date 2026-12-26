@@ -330,18 +330,15 @@ std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& id
     return out;
 }
 
-std::set<std::string> Git::texts(const std::vector<std::string>& ids) const {
-    std::set<std::string> out;
-    if (ids.empty()) return out;
+void Git::each(const std::set<std::string>& ids, const std::function<void(const std::string& id, const std::string& data)>& read) const {
+    if (ids.empty()) return;
     std::string input;
     for (const auto& id : ids) input += id + "\n";
     std::istringstream sizes(call({"cat-file", "--batch-check=%(objectsize)"}, input, "read the files"));
-    // Pictures and programs can be large, so git sends about 64 MB at a time.
     std::vector<std::string> some;
     unsigned long long sum = 0;
-    const auto read = [&] {
-        for (const auto& [id, data] : blobs(some))
-            if (!data.empty() && !is_binary(data)) out.insert(id);
+    const auto next = [&] {
+        for (const auto& [id, data] : blobs(some)) read(id, data);
         some.clear();
         sum = 0;
     };
@@ -351,10 +348,9 @@ std::set<std::string> Git::texts(const std::vector<std::string>& ids) const {
             throw CheckError("could not read file " + id);
         if (size > kBigFile) continue;
         some.push_back(id);
-        if ((sum += size) > 64000000) read();
+        if ((sum += size) > 64000000) next();
     }
-    read();
-    return out;
+    next();
 }
 
 }  // namespace rsu

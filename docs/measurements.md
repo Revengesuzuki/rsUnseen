@@ -2,6 +2,45 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Files with the name of a picture, 0.11.0
+
+0.10.0 gave a notice only for new files that are closed as generated. A rewritten file
+called `x.svg`, or one with a zero byte, was in the list at most. 0.11.0 gives a notice
+for them, unless the file is what its name says.
+
+How many honest files get one was tried with what was installed on a Linux machine:
+26,918 different files, 22,802 of them SVG files, and the rest pictures, PDF files,
+fonts, archives and programs. They came in as new files, at most 2,500 at a time, in
+changes that also removed something.
+
+| Removed | Notices |
+| --- | --- |
+| 300 source and text files | 1 |
+| a stylesheet, a page of text, a build script, a `package.json` and four other small files, one at a time | 1 each |
+| a React component that draws an icon | 79 |
+
+The one that comes up everywhere is a text file called `config.pdf`, and it is right.
+The other 78 are SVG files with half of the words of the component. The first version
+of the rule had no lower limit for the words of a removed file, and one line of a
+stylesheet led to 2,580 notices. These files made the rule, so they do not show how good
+it is on others. Merged changes of public projects were not tried.
+
+For the other side, 120 source files from the same machine were removed, and each came
+back with changes in one of ten disguises: as `x.svg`, `x.png` or `x.pdf` with and
+without a zero byte, inside a real SVG or PDF file, as a binary file with the old ending
+or with `.bin`, and as UTF-16. Every fifth line or nine of ten were changed.
+
+| 2,400 changes | |
+| --- | --- |
+| Error | 980 |
+| Notice | 1,298 |
+| Only listed | 121 |
+| Not in the report | 1 |
+
+The last one was moved without a changed line. 16 of those that were only listed were
+looked at, and their old version was already generated or minified. All 120 files have
+more than ten words. A smaller one inside a real SVG file is only listed.
+
 ## How long the tests take, 0.10.0
 
 Nearly all of the time went into starting git, and Windows needs longer for it than the

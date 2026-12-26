@@ -36,7 +36,7 @@ A file can have several items, for example a new executable file that is generat
 | `shown` | `closed`, `may be closed` for long diffs, `partly shown` |
 | `added`, `removed` | changed lines, both 0 for a binary file |
 | `error` | the change closed a file that was open before |
-| `notice` | a new file is closed, and the change removes or moves files that were open |
+| `notice` | the page does not show the lines of a new file, and the change removes or moves files that were open |
 | `proof` | the reason, a sentence for people. The words can change in any version |
 
 Bytes of a name that are not UTF-8 become U+FFFD.

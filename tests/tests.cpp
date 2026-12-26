@@ -415,6 +415,11 @@ static void known_before() {
 
 // A file is deleted and a rewritten one arrives closed. Not an error, but the
 // report puts it on top and names the file that went away.
+// The first bytes of real pictures. A zero byte follows in all of them.
+static const std::map<std::string, std::string> pictures{
+    {"png", "\x89PNG\r\n\x1a\n\0\0\0\rIHDR"s}, {"jpg", "\xFF\xD8\xFF\xE0\0\x10JFIF"s}, {"gif", "GIF89a\x01\0\x01\0"s},
+    {"bmp", "BM\x46\0\0\0\0\0"s}, {"ico", "\0\0\1\0\1\0"s}, {"webp", "RIFF\x24\0\0\0WEBPVP8 "s}};
+
 static void rewritten() {
     Repo repo("rewritten");
     const std::string mark = "*.gen.js linguist-generated\n", old = "a\nb\nc\n", fresh = "1\n2\n3\n";
@@ -464,6 +469,37 @@ static void rewritten() {
           "a copy of a file with the same name that was open");
     check(named(with(module, {{".gitattributes", {mark}}}), {{".gitattributes", {mark}}, {"a/Cargo.lock", {sum}}, {"b/x.gen.js", {sum}}, {"b/schema.yaml", {long_old}}}) ==
               "b/x.gen.js this change moves a/schema.yaml to b/schema.yaml;", "a copy with another name");
+
+    // The page says nothing about the content of these either.
+    const std::string code = "const limit = 10;\nmodule.exports = { limit, retries: 3, host: \"server\", port: 80, user: null, wait: false };\n",
+                      changed = rows(5, 60) + "const limit = 99, retries = 3, port = 80;\nmodule.exports = { host: \"server\", port, limit, retries, user: null };\n";
+    const std::string icon = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 8 8\"><path d=\"M0 0h8v8z\"/></svg>\n", zero = "\0\n"s;
+    const std::string because = " this change removes web/config.js;";
+    auto instead = [&](const std::string& path, const std::string& content) { return named({{"web/config.js", {code}}}, {{path, {content}}}); };
+    for (const std::string p : {"x.svg", "x.png", "x.jpg", "x.tif", "x.pdf"}) {
+        check(instead(p, changed) == p + because, "a program with the name " + p);
+        check(instead(p, changed + "//" + zero) == p + because, "a program with a zero byte and the name " + p);
+    }
+    check(instead("x.js", "1\n//" + zero) == "x.js" + because, "a new binary file with the ending of the removed one");
+    check(instead("x.cjs", changed + "//" + zero) == "x.cjs" + because, "a new binary file with the words of the removed one");
+    check(instead("x.so", changed + std::string(100, '\0')).empty(), "the same words in a program");
+    check(named({{"icon.css", {"width: 8; height: 8; path: none"}}}, {{"x.svg", {icon}}}).empty(), "a removed file with few words");
+    check(instead("x.woff", "wOFF\0\1\0\0"s).empty(), "any other new binary file");
+    check(instead("x.svg", "<!--\n" + changed + "/*-->" + icon + "<!--*/-->\n") == "x.svg" + because, "a program inside a real SVG file");
+    check(instead("x.pdf", "%PDF-1.4\n" + changed) == "x.pdf" + because, "a program below the first line of a PDF file");
+    check(instead("x.svg", icon + "limit()\n") == "x.svg" + because, "something below an SVG file");
+    for (const std::string start : {"", "\xEF\xBB\xBF", "<?xml version=\"1.0\"?>\n", "<!-- a > b -->\n\n",
+                                    "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"x.dtd\" [\n<!ENTITY a \"b\">\n]>\n"})
+        check(instead("x.svg", start + icon).empty(), "a real SVG file that starts with " + start);
+    check(instead("x.svg", "<ns0:svg xmlns:ns0=\"http://www.w3.org/2000/svg\"/>").empty(), "a real SVG file with a prefix");
+    check(instead("x.svg", "<svgs/>\n") == "x.svg" + because, "another element");
+    check(instead("x.pdf", "%PDF-1.4\n1 0 obj\n").empty() && instead("x.pdf", "%PDF-1.4\n1 0 obj\n" + zero).empty(), "a real PDF file");
+    const std::string pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:" + std::string(64, 'a') + "\nsize 12345\n";
+    check(instead("x.png", pointer).empty() && instead("x.svg", pointer).empty() && instead("x.pdf", pointer).empty(), "a Git LFS pointer");
+    check(instead("x.png", pointer + "limit()\n") == "x.png" + because, "something below a Git LFS pointer");
+    for (const auto& [e, start] : pictures) check(instead("x." + e, start + zero).empty(), "a real picture, " + e);
+    check(named({{"web/config.js", {code}}, {"x.svg", {icon}}}, {{"x.svg", {changed}}}).empty(), "the file with the name of a picture is not new");
+    check(named({{"Cargo.lock", {"a\n"}}, {"b.txt", {"\xE9t\xE9 long text\n"}}, {"c.js", {code}}}, {{"x.svg", {icon}}}).empty(), "a lock file and a file that is not UTF-8 are removed");
 
     const auto r = repo.scan({{"web/config.js", {old}}}, after);
     const std::string text = rsu::text_report(r, false), page = rsu::markdown_report(r);
@@ -579,13 +615,13 @@ static void first_file() {
 static void kinds() {
     Repo repo("kinds");
     const std::string c1(40, '1'), c2(40, '2');
-    Tree a{{"sub", {c1, "160000"}}, {"link", {"x\n"}}, {"mode.sh", {"x\n"}}, {"pic.png", {std::string("\0a", 2)}}, {"empty", {"x\n"}}};
+    Tree a{{"sub", {c1, "160000"}}, {"link", {"x\n"}}, {"mode.sh", {"x\n"}}, {"pic.png", {pictures.at("png") + "a"}}, {"empty", {"x\n"}}};
     Tree b{{"sub", {c2, "160000"}},
            {"sub2", {c1, "160000"}},
            {"link", {"target", "120000"}},
            {"mode.sh", {"x\n", "100755"}},
            {"new.sh", {"#!/bin/sh\n", "100755"}},
-           {"pic.png", {std::string("\0b", 2)}},
+           {"pic.png", {pictures.at("png") + "b"}},
            {"empty", {""}},
            {"none", {""}},
            {"huge.txt", {rows(20001, 8)}},
@@ -618,11 +654,11 @@ static void drawn_files() {
     for (std::string e : {"ai", "avif", "bin", "class", "dds", "docx", "eps", "exe", "gz", "heic", "jar", "mp3", "mp4", "sketch", "so", "svgz", "tga", "ttf", "wasm", "woff", "xlsx",
                           "zip", "psd", "stl", "geojson", "csv", "ipynb", "md", "mmd"})
         b["text." + e] = {text};
-    for (std::string e : {"png", "jpg", "gif", "bmp", "ico", "webp"}) b["real." + e] = {zero};
+    for (const auto& [e, start] : pictures) b["real." + e] = {start + zero};
     for (std::string e : {"psd", "tif", "pdf"}) b["real." + e] = {zero}, want["real." + e] = binary;
     // A mark or a generated name changes nothing for a picture, and a long one is drawn as well.
     b["Cargo.lock.svg"] = b["marked.svg"] = b["marked.txt"] = {text};
-    b["marked.png"] = {zero};
+    b["marked.png"] = {pictures.at("png") + zero};
     b["long.svg"] = {rows(500, 8)};
     a["changed.svg"] = {text}, b["changed.svg"] = {text + "x\n"};
     a["marked_now.svg"] = {text}, b["marked_now.svg"] = {text + "x\n"};
@@ -639,7 +675,7 @@ static void drawn_files() {
     a["package-lock.json"] = {"1\n"}, b["package-lock.json"] = {zero}, want["package-lock.json"] = binary;
     a["header.h"] = {"// Generated by x, do not edit.\n"}, b["header.h"] = {zero}, want["header.h"] = binary;
     // The page prints the pointer, and the file itself is usually binary.
-    a["pointer.zip"] = {"version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1\n"}, b["pointer.zip"] = {zero}, want["pointer.zip"] = binary;
+    a["pointer.zip"] = {"version https://git-lfs.github.com/spec/v1\noid sha256:" + std::string(64, '0') + "\nsize 1\n"}, b["pointer.zip"] = {zero}, want["pointer.zip"] = binary;
     a["no_lines"] = {""};
     const auto r = repo.scan(a, b);
     expect(r, want, "drawn files");
@@ -651,6 +687,19 @@ static void drawn_files() {
     expect(repo.scan({{"config.js", {code}}}, {{"config.pdf", {edited}}}), {{"config.pdf", binary + error}}, "moved to the name of a PDF file");
     expect(repo.scan({{"a.svg", {code}}}, {{"b.png", {edited}}}), {{"b.png", drawn}}, "a picture moves");
     expect(repo.scan({{"config.js", {code}}}, {{"config.svg", {edited}}, {".gitattributes", {"*.svg linguist-generated\n"}}}), {{"config.svg", drawn + error}}, "a mark on a moved picture");
+    // The old content was a picture already, and a changed picture is no error.
+    const std::string svg = "<?xml version=\"1.0\"?>\n<!-- made by hand -->\n<svg xmlns=\"http://www.w3.org/2000/svg\">\n" + rows(30, 20) + "</svg>\n";
+    expect(repo.scan({{"a.svg.in", {svg}}}, {{"a.svg", {svg + "<!-- -->\n"}}}), {{"a.svg", drawn}}, "a template of a picture moves");
+    expect(repo.scan({{"a.xml", {"%PDF-1.4\n" + code}}}, {{"a.pdf", {"%PDF-1.4\n" + edited}}}), {{"a.pdf", binary}}, "a PDF file gets its name");
+
+    // Pull request #38: the page draws none of the first seven, and has no button for their lines.
+    const std::string script = "module.exports = { limit: 10 };\n// \0\n"s, wide = "\xFF\xFE<\0s\0v\0g\0/\0>\0"s;
+    expect(repo.scan({{"was.svg", {svg}}, {"was.png", {text}}},
+                     {{"was.svg", {svg + "<!-- \0 -->\n"s}}, {"was.png", {script}}, {"script.png", {script}}, {"script.gif", {script}}, {"script.svg", {script}},
+                      {"wide.svg", {wide}}, {"named.svg", {pictures.at("png")}}, {"png.jpg", {pictures.at("png")}}, {"avif.png", {"\0\0\0 ftypavif\0\0\0\0"s}}}),
+           {{"was.svg", binary}, {"was.png", binary}, {"script.png", binary}, {"script.gif", binary}, {"script.svg", binary}, {"wide.svg", binary}, {"named.svg", binary}},
+           "binary files with the name of a picture");
+
     const auto icons = repo.scan({{"a.svg", {text}}, {"b.pdf", {text}}}, {{"x.min.js", {std::string(300, 'x') + "\n"}}});
     check(icons.notices().empty(), "a removed picture was no open file");
 }
@@ -737,7 +786,11 @@ static void past_the_limit() {
     late[".gitattributes"] = {"z.js linguist-generated\n"};
     check(notices(before, late) == "z.js this change removes config.js;", "a new marked file past the limit, got " + notices(before, late));
     late.erase(".gitattributes");
-    late["f0"] = late["f"] = {"1\n"};
+    late["z.js"] = {"1\n2\n\0"s};
+    late["f0"] = {"1\n"};
+    check(notices(before, late) == "z.js this change removes config.js;", "a new binary file past the limit, got " + notices(before, late));
+    late["z.js"] = {"1\n2\n"};
+    late["f"] = {"1\n"};
     check(notices({}, late).empty(), "past the limit, but nothing was removed");
     late.erase("f");
     late["z.js"] = {""};

@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Nineteen pull requests made for the purpose held 338
+(`/pull/<number>/changes`). Twenty pull requests made for the purpose held 351
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -129,7 +129,7 @@ a repository that has one from earlier. The page was not seen with one.
 
 ## Pictures, PDF files and binary files
 
-#32, #33 and #34 have 74 files for this. The ending of the name decides, in upper or
+#32, #33, #34 and #38 have 87 files for this. The ending of the name decides, in upper or
 lower case:
 
 | Case | Page |
@@ -141,13 +141,19 @@ lower case:
 | Real `.tif` | the same in Chrome |
 | `.pdf`, a real one or text | "Binary file not shown." |
 | Real `.psd` | "Binary file not shown." |
+| PNG picture called `.jpg`, or AVIF picture called `.png` | drawn as a picture |
+| PNG picture called `.svg`, or a real SVG file in UTF-16 | "Invalid image source.", without a button for the lines |
+| Script with a zero byte called `.png`, `.gif` or `.svg` | the same |
+| Script with a zero byte called `.pdf` | "Binary file not shown." |
 | Text in `.psd`, `.ai`, `.avif`, `.eps`, `.heic`, `.svgz`, `.tga`, `.zip`, `.exe`, `.docx` and 13 others | open |
 | Text in `.stl`, `.geojson`, `.csv`, `.ipynb`, `.md` or `.mmd` | open |
 | Text file that gets a zero byte in the first 8,000, or loses its only one | "Binary file not shown." |
 | Zero byte after more than 8,000 bytes | open |
 | Text file saved again as UTF-16 | "Binary file not shown." |
 | Zero byte in a file with a generated name | "Binary file not shown." |
-| Git LFS pointer | open, the page prints the pointer |
+| Git LFS pointer in `.js` or `.zip` | open, the page prints the pointer |
+| Git LFS pointer in `.png` or `.svg`, without the file behind it | "Invalid image source.", the pointer after a click on `<>` |
+| Git LFS pointer in `.pdf` | "Binary file not shown." |
 | Line with 15,000 letters | open, to the last letter |
 | Line ends that are only CR, or bytes that are not UTF-8 | open |
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(rsUnseen VERSION 0.10.0 LANGUAGES CXX)
+project(rsUnseen VERSION 0.11.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,7 +12,7 @@ if(NOT MSVC)
   find_package(Threads REQUIRED)
 endif()
 
-add_library(rsunseen_core STATIC src/command.cpp src/generated.cpp src/git.cpp src/lockfile.cpp src/report.cpp src/scan.cpp)
+add_library(rsunseen_core STATIC src/command.cpp src/drawn.cpp src/generated.cpp src/git.cpp src/lockfile.cpp src/report.cpp src/scan.cpp)
 target_include_directories(rsunseen_core PUBLIC src)
 if(NOT MSVC)
   target_link_libraries(rsunseen_core PUBLIC Threads::Threads)
