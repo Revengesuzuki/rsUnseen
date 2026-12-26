@@ -124,6 +124,10 @@ an error. One marks test output, and three are JavaScript files written by hand 
 the page closes because their lines are long. 28 got a notice, and in 24 of them the
 closed file had nothing to do with the removed ones.
 
+Version 0.9.0 only recognizes more lock files. It was tried on 1,071 of them, from
+source archives or written with pnpm, and recognized all but two. The changes above
+were not run again.
+
 With 0.5.0, the report was compared with what the page itself says about 797 files.
 One was different, and that is fixed.
 
