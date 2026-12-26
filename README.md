@@ -102,6 +102,11 @@ stays 0, because replacing one package manager's lock file with another's looks
 the same. A new file does not count if the project already had a closed file with
 the same name and the same content.
 
+A new lock file such as `package-lock.json` does not count either, if it reads like
+one and no removed file was a lock file or has half of its words in it. Somebody can
+still encode a change and put it into a real lock file. The report lists the file,
+but without a notice.
+
 Exit code 2 means that something could not be checked. The reason is on stderr.
 
 ## How far to trust it
@@ -114,10 +119,13 @@ GitHub changes the page, rsUnseen is wrong until it is updated, and
 Long diffs are reported as "may be closed". Whether the page draws them depends on
 the size of the window and on scrolling.
 
-Version 0.7.0 was tried on 25,600 merged changes from 128 public projects. Two got
-an error: one marks an API description and changes it, the other replaces a style
-sheet with a minified one. 31 got a notice. With 0.5.0, the report was compared with what the page
-itself says about 797 files. One was different, and that is fixed.
+Version 0.8.0 was tried on 25,542 merged changes from 130 public projects. Four got
+an error. One marks test output, and three are JavaScript files written by hand that
+the page closes because their lines are long. 28 got a notice, and in 24 of them the
+closed file had nothing to do with the removed ones.
+
+With 0.5.0, the report was compared with what the page itself says about 797 files.
+One was different, and that is fixed.
 
 Hiding 210 real changes in up to 16 ways never kept one out of the report.
 [docs/measurements.md](docs/measurements.md) has the tables.
