@@ -50,10 +50,11 @@ jobs:
 The list goes to the job summary, and an error makes the check fail. On the pull
 request page the closed file gets a red cross in the file tree, and the error
 stands below the line in `.gitattributes` that closed it. GitHub keeps ten errors,
-the job summary shows up to 100 and the job log all of them. The action compiles rsUnseen first and needs no token.
+the job summary shows up to 100 and the job log all of them. The action compiles
+rsUnseen first and needs no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.11.0`.
+`Revengesuzuki/rsUnseen@v0.12.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -72,7 +73,14 @@ build/rsunseen --repo path/to/project main feature
 ```
 
 With Visual Studio the program is `build\Release\rsunseen.exe`. `main` and
-`feature` are any two commits or branches of the project.
+`feature` are any two commits or branches of the project. A branch that you have not
+checked out is called `origin/feature`. For pull request 13 it is:
+
+```
+cd path/to/project
+git fetch origin refs/pull/13/head
+path/to/rsUnseen/build/rsunseen origin/main FETCH_HEAD
+```
 
 `--help` lists the options. `--format json` is for scripts, see
 [docs/json-report.md](docs/json-report.md), and `--all` prints every file where the
@@ -117,7 +125,8 @@ The same goes for a new file that the page draws or calls binary, such as a scri
 named `settings.png`. It does not count if it starts like a real picture or PDF file. A
 new binary file with any other name counts when a removed file had the same ending. Both
 count when they are text, apart from a few zero bytes, and have half of the words of a
-removed file with ten words or more.
+removed file with ten words or more. For a PDF file three words are enough, and for an
+SVG file as well, if they stand outside of its tags.
 
 A new lock file such as `package-lock.json` does not count either, if it reads like
 one and no removed file was a lock file or has half of its words in it. Somebody can
@@ -137,28 +146,24 @@ GitHub changes the page, rsUnseen is wrong until it is updated, and
 A long diff is listed as closed "unless the page loads the file on its own". That
 depends on the size of the window and on scrolling.
 
-Version 0.8.0 was tried on 25,542 merged changes from 130 public projects. Four got
-an error. One marks test output, and three are JavaScript files written by hand that
-the page closes because their lines are long. 28 got a notice, and in 24 of them the
-closed file had nothing to do with the removed ones.
+How often an honest change gets an error or a notice:
 
-Version 0.9.0 only recognizes more lock files. It was tried on 1,071 of them, from
-source archives or written with pnpm, and recognized all but two. The changes above
-were not run again.
+- Merged changes of 130 public projects, 25,542 in all, were read with 0.8.0. Four got
+  an error. One marks test output, and three are JavaScript files written by hand that
+  the page closes because their lines are long. 28 got a notice, and in 24 of them the
+  closed file had nothing to do with the removed ones.
+- Newer rules were not tried on merged changes. For the errors of 0.10.0, a zero byte
+  or a move to another kind of name, there is no number at all.
+- For the notices about pictures, PDF files and binary files there are 23,409 files that
+  were installed on a Linux machine and had no part in making the rule. 11 of them got
+  a notice without a reason, all of them translated texts of a browser.
 
-The errors for zero bytes and moves to another kind of name are new in 0.10.0. They
-were tried on small repositories made for it, so nobody knows how many honest changes
-get one.
-
-The notices for pictures, PDF files and binary files are new in 0.11.0. 26,918 files
-that were installed on a Linux machine got one, and that was a text file called
-`config.pdf`. How often merged changes get one is not known.
+How often it finds what somebody hides: 210 real changes, hidden in up to 16 ways, were
+all in the report, and so were 120 source files in ten disguises each.
+[docs/measurements.md](docs/measurements.md) has the tables.
 
 With 0.5.0, the report was compared with what the page itself says about 797 files.
 One was different, and that is fixed.
-
-Hiding 210 real changes in up to 16 ways never kept one out of the report.
-[docs/measurements.md](docs/measurements.md) has the tables.
 
 A change that uses a mark merged earlier is never an error, so read the list too.
 
