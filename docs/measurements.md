@@ -43,6 +43,38 @@ have to give a notice or an error every time. The third will not.
 This says nothing about how many honest changes get a notice. The numbers for that
 are below, made with 0.8.0.
 
+### First set
+
+712 lock files from 511 Python packages, and 485 that pnpm wrote. It wrote none for
+three of the 100 projects.
+
+| Known to the reader | 0.8.0 | New | All |
+| --- | --- | --- | --- |
+| In the source archives | 709 | 712 | 712 |
+| pnpm 7 and 8 | 0 | 194 | 194 |
+| pnpm 9, 10 and 12 | 277 | 286 | 291 |
+
+No file was lost. The three new ones in the archives are `poetry.lock` files without
+packages. The five that stayed unknown have a key of more than 1,024 characters, and
+YAML writes those with a question mark in a line of their own. The reader knows them
+now, so another set has to follow.
+
+| How the rewritten file was hidden, 210 files each | Error | Notice | Only listed |
+| --- | --- | --- | --- |
+| With the name `pnpm-lock.yaml` | 202 | 0 | 8 |
+| As the message of a deprecated package | 0 | 210 | 0 |
+| The same, encoded | 0 | 5 | 205 |
+
+The eight in the first row already said at their top that they are generated, and
+0.8.0 lists them as well. The next set leaves such files out. In the last row 0.8.0
+gave a notice every time, because it did not know messages of several lines.
+
+### Second set
+
+Planned after the first one and before the download. It works in the same way with
+places 7,501 to 12,500 of the Python list and the names 501 to 1,000 of the sorted
+npm list.
+
 ## Real lock files, 0.8.0
 
 ### Plan
