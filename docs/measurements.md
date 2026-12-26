@@ -2,6 +2,29 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Unusual repositories, 0.9.2
+
+A small repository with one error was read in 12 other ways on Linux, and the report
+was the same every time:
+
+- from a subfolder, a bare clone, the `.git` folder and a clone in a folder whose name
+  has letters outside ASCII
+- from a worktree and a submodule, and from a subfolder of each
+- through a symbolic link to the project, to a subfolder of it and to a subfolder of
+  the submodule
+- with `GIT_DIR` set, as in a hook
+
+A copy with SHA-256 ids gave the error as well. Marks in `info/attributes` were found
+and refused from a worktree, a submodule and through links. The tests do the main ones
+on every system, with a junction as the link on Windows.
+
+Shallow clones are different. The test has a feature branch that merges an old branch.
+Cloned with `--depth 4`, git finds the merge base with that old branch, because the
+history of the newer one is cut off. 0.9.1 then gave exit code 0 for a change with an
+error. With a depth of 3 git finds nothing, and with 5 or more the answer is right.
+0.9.2 asks for more history when a commit without parents lies between the merge base
+and the two commits.
+
 ## Settings of the machine, 0.9.1
 
 GitHub does not know how git is set up on the machine that runs rsUnseen. Five

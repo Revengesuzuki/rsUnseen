@@ -5,7 +5,8 @@ before a release, or when somebody reports a wrong result.
 
 Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
 closed files. A submodule with `ignore = all` was not looked at again, the last
-time was earlier on that day.
+time was earlier on that day. 0.9.2 came out on the same day and changes no rule of
+the page, so only #30 and the release of Linguist were looked at for it.
 
 ## 1. Files that should be closed
 
@@ -21,6 +22,7 @@ the page can look different without an account.
 | #18 | files around 512,000 bytes | 3 of 4, as generated. The fourth may be open |
 | #20 | line endings, byte order marks, quotes and long lines in `.gitattributes` | 27 of 54, one of them as binary |
 | #24 | errors of a workflow, on files and lines | 3 of 8 |
+| #30 | long lines with letters of one, two and three bytes | 1 of 8 |
 
 They were made against the branch `lab-base`, which stays for the next ones. Their
 own branches are deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
