@@ -1,0 +1,16 @@
+name: Lab
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cat one.txt
+      - run: cat two.txt
+      - run: cat three.txt
+      - run: cat four.md >> "$GITHUB_STEP_SUMMARY"
