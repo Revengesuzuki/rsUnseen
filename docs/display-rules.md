@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Fourteen pull requests made for the purpose held 252
+(`/pull/<number>/changes`). Fifteen pull requests made for the purpose held 260
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -21,6 +21,7 @@ If GitHub changes the page, this file and `src/scan.cpp` have to follow.
 | `// Code generated ` line added to a `.go` file by the change | closed |
 | `//# sourceMappingURL=` line added to a `.js` file by the change | closed |
 | Average line length of a `.js` file pushed over 110 by the change | closed |
+| Ten lines of 80 letters with two bytes each, or 50 with three, in a `.js` file | open, letters count and not bytes |
 
 The head commit decides. A pull request can therefore close its own files.
 
@@ -237,12 +238,29 @@ GitHub [documents](https://github.com/actions/toolkit/blob/main/docs/problem-mat
 a limit of 10 errors for each step. The action therefore reports up to five
 `.gitattributes` lines first, each with the files it closes, and then the files.
 
+## Text in a job summary
+
+Names and lines of files go into the job summary. #30 wrote a table with 29 odd names
+to see what the page makes of them. HTML entities and backslashes keep Markdown
+characters as they are, with two exceptions outside `<code>`:
+
+| Text | Page |
+| --- | --- |
+| `` $`x`$ ``, also with `&#96;` for the backtick | drawn as the formula x |
+| `www.example.com/x.js` | a link |
+
+rsUnseen puts the dollar sign into a `<span>`, which GitHub
+[recommends](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions).
+The links stay, because their text is still the whole name.
+
 ## How the port and the predictions were checked
 
 The generated-file rules gave the same answer as the Ruby original on more than
 800,000 names and files, most of them Linguist's own samples with lines added,
 removed or swapped. The only differences were PDF files renamed to `.js` or
-`.css`, and rsUnseen skips that check for binary files.
+`.css`, and rsUnseen skips that check for binary files. For 0.9.2 it was done again
+with 800,000 names and files put together from pieces of the rules, half of them with
+line breaks in the name, and there was no difference.
 
 The page carries data about its files, and among them is whether a file counts as
 generated, binary, deleted or a submodule. For 220 public pull requests from 79

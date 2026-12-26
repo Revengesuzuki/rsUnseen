@@ -702,6 +702,27 @@ static void names_and_reports() {
     check(j.find("caf\\ufffd.gen") != std::string::npos, "json replaces bytes that are not UTF-8");
     check(m.find("a\\x0ab") == std::string::npos && m.find("a&#92;x0ab&#124;&#96;&lt;x&gt;.gen") != std::string::npos, "markdown escapes the name");
     check(n.find("::error file=a%0Ab|`<x>.gen,line=1,title=") != std::string::npos, "annotation escapes the name");
+
+    // Invisible characters, and bytes that a terminal can take for the start of a command.
+    const std::vector<std::pair<std::string, std::string>> hidden{
+        {"\xC2\x9B" "2J", "\\u009b2J"}, {"\x9B" "2J", "\\x9b2J"}, {"a\xC2\xAD" "b", "a\\u00adb"}, {"\xD8\x9C" "a", "\\u061ca"}, {"\xE1\xA0\x8E", "\\u180e"},
+        {"\xEF\xBB\xBF" "a", "\\ufeffa"}, {"\xEF\xBF\xB9", "\\ufff9"}, {"\xF3\xA0\x81\xA1", "\\u{e0061}"}, {"caf\xE9", "caf\\xe9"}, {"\xE2\x80", "\\xe2\\x80"},
+        {"\xED\xA0\x80", "\\xed\\xa0\\x80"}, {"oct\xC3\xBC \xE6\x89\x8B \xF0\x9F\x90\x9B", "oct\xC3\xBC \xE6\x89\x8B \xF0\x9F\x90\x9B"}};
+    for (const auto& [from, to] : hidden) check(rsu::visible(from) == to, "visible() should give " + to);
+
+    // The job summary draws $`x`$ as a formula. It is lost when it has more than 1 MiB.
+    rsu::Report big;
+    big.base = big.head = std::string(40, 'a');
+    for (int i = 0; i < 300; ++i) {
+        const std::string path = std::to_string(i) + "/" + std::string(4000, '_');
+        big.items.push_back({rsu::Kind::Generated, rsu::Shown::Closed, path, path, 1, 1, "$`x`$ " + path});
+        big.items.back().hidden_here = i < 150;
+    }
+    big.files = big.unseen_files = big.items.size();
+    const std::string page = rsu::markdown_report(big);
+    check(page.find("<span>$</span>&#96;x&#96;<span>$</span>") != std::string::npos, "markdown has no formulas");
+    check(page.size() < (1 << 20), "the job summary has " + std::to_string(page.size()) + " bytes");
+    check(page.find("more in the job log") != std::string::npos && page.rfind("</details>\n") == page.size() - 11, "the job summary is complete");
 }
 
 // The page shows an error only when it names a line. Pull request #24 of this repository tested that.
@@ -837,6 +858,80 @@ static void program(const std::string& exe) {
     check(local("a filter=lfs -text\n", macro) == 0, "other local attributes are fine");
 }
 
+// A repository can be reached through a linked folder, be a worktree or a
+// submodule, have letters like these in its path, or end too early.
+static void places(const std::string& exe) {
+    Repo repo("places");
+    const std::string before = repo.commit({{"sub/a", {"1\n"}}});
+    const std::string after = repo.commit({{"sub/a", {"2\n"}}, {".gitattributes", {"/sub/a linguist-generated\n"}}}, before);
+    repo.git({"update-ref", "HEAD", after});
+    repo.git({"reset", "-q", "--hard"});
+    const auto utf8 = [](const fs::path& p) {
+        const std::u8string s = p.generic_u8string();
+        return std::string(s.begin(), s.end());
+    };
+    const auto run = [&](const fs::path& p) { return rsu::run_process({exe, "--repo", utf8(p), before, after}); };
+    const std::string want = run(repo.dir).out;
+    const auto same = [&](const fs::path& p, const std::string& title) {
+        const auto r = run(p);
+        check(r.status == 1 && r.out == want, title + ", got " + std::to_string(r.status) + "\n" + r.out + r.err);
+    };
+    const auto local_marks = [&](const fs::path& p, const fs::path& info, const std::string& title) {
+        fs::create_directories(info);
+        std::ofstream(info / "attributes") << "* linguist-generated\n";
+        check(run(p).status == 2, "local marks are found " + title);
+        fs::remove(info / "attributes");
+    };
+    check(want.find("ERROR: 1 file") != std::string::npos, "the report to compare with, got\n" + want);
+
+    // The folder above the link belongs to another repository.
+    Repo other("places-link");
+    const fs::path link = other.dir / "link";
+#ifdef _WIN32
+    const auto made = rsu::run_process({"cmd", "/c", "mklink", "/J", link.string(), (repo.dir / "sub").string()});
+    check(made.status == 0, "mklink failed: " + made.out + made.err);
+#else
+    fs::create_directory_symlink(repo.dir / "sub", link);
+#endif
+    same(link, "through a linked folder");
+    local_marks(link, repo.dir / ".git" / "info", "through a linked folder");
+    fs::remove(link);
+
+    const fs::path tree = other.dir / "tree";
+    repo.git({"worktree", "add", "-q", "--detach", tree.generic_string(), after});
+    same(tree, "in a worktree");
+    same(tree / "sub", "in a subfolder of a worktree");
+    local_marks(tree / "sub", repo.dir / ".git" / "info", "in a worktree");
+
+    other.git({"-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repo.dir.generic_string(), "mod"});
+    same(other.dir / "mod", "in a submodule");
+    same(other.dir / "mod" / "sub", "in a subfolder of a submodule");
+    local_marks(other.dir / "mod" / "sub", other.dir / ".git" / "modules" / "mod" / "info", "in a submodule");
+
+    const fs::path letters = other.dir / fs::path(u8"\u00fc \u015f \u624b");
+    repo.git({"worktree", "add", "-q", "--detach", utf8(letters), after});
+    same(letters, "in a folder with other letters");
+    same(letters / "sub", "in a subfolder of it");
+
+    // "after" and "before" meet at "mark", but the history of one side ends above it. The
+    // merge of an old branch leads to "root", where the file was closed already.
+    Repo cut("places-cut");
+    const std::string set = "a linguist-generated\n";
+    const std::string root = cut.commit({{"a", {"1\n"}}, {".gitattributes", {set}}}), mark = cut.commit({{"a", {"1\n"}}}, root);
+    const std::string ours = cut.commit({{"a", {"1\n"}}, {"b", {"1\n"}}}, mark);
+    const std::string first = cut.commit({{"a", {"2\n"}}, {".gitattributes", {set}}}, mark);
+    const std::string old = cut.commit({{"a", {"1\n"}}, {".gitattributes", {set}}, {"c", {"1\n"}}}, root);
+    const std::string merged = cut.git({"commit-tree", first + "^{tree}", "-m", "x", "-p", first, "-p", old});
+    const auto compare = [&](const std::string& a, const std::string& b) { return rsu::run_process({exe, "--repo", utf8(cut.dir), a, b}); };
+    const auto shallow = [&](const std::string& id) { std::ofstream(cut.dir / ".git" / "shallow", std::ios::binary) << id << "\n"; };
+    check(compare(ours, merged).status == 1, "the file is closed by the change");
+    shallow(first);
+    const auto r = compare(ours, merged);
+    check(r.status == 2 && r.err.find("fetch-depth: 0") != std::string::npos, "a shallow clone without the merge base, got " + std::to_string(r.status) + "\n" + r.out + r.err);
+    shallow(mark);
+    check(compare(ours, first).status == 1, "a shallow clone that starts at the merge base");
+}
+
 static void rules() {
     const std::vector<std::pair<std::string, bool>> paths{
         {"package-lock.json", true}, {"a/pnpm-lock.yaml", true}, {"yarn.lock", false}, {"Gemfile.lock", false},
@@ -860,6 +955,26 @@ static void rules() {
     check(!content("a.html", "<html>\n<meta name=\"generator\" content=\"Hugo\">\n"), "other HTML generator");
     check(!content("a.txt", "// Code generated by y\n\n"), "header in a text file");
     check(!content("a.go", ""), "empty file");
+
+    // Linguist looks for line starts and ends in a name, and git allows a line break there.
+    for (const auto& [p, want] : std::vector<std::pair<std::string, bool>>{{"a\n.idea/x.js", true}, {"a\nPods/x.js", true}, {"a\nesy.lock", true},
+             {"flake.lock\nb", true}, {"x/gradlew\n", true}, {"mise.a\nb.lock", true}, {"mise.a\nb.lock\nc", true}, {"mise.a/b.lock", false},
+             {"a.js.map\nb.js", false}, {"a\n.zep.c", false}, {"a.nib\n", false}, {"a\nb.js", false}})
+        check(bool(rsu::generated_by_path(p)) == want, "path rule for " + rsu::visible(p));
+    check(rsu::has_content_rule("ppport.h\nx") && content("ppport.h\nx", "1\n2\n3\n4\n5\n6\n7\n8\nAutomatically created by Devel::PPPort\n10\n"), "ppport.h and a line break");
+
+    const std::string shown = rsu::visible(rsu::generated_by_content("a.go", "// Code generated " + std::string("\xE6\x89\x8B") + row(1, 178) + std::string("\xE6\x89\x8B") + "\n").text);
+    check(shown.size() == 199 && shown.find("\\x") == std::string::npos, "a long line is not cut inside a letter, got " + shown);
+
+    // Pull request #30: 80 letters of two bytes or 50 of three were open, 160 of one byte were closed.
+    auto letters = [](const std::string& c, int n) {
+        std::string line = "// ", all;
+        for (int i = 0; i < n; ++i) line += c;
+        for (int i = 0; i < 10; ++i) all += line + "\n";
+        return all;
+    };
+    for (const char* p : {"a.js", "a.css"}) check(!content(p, letters("\xC3\xBC", 80)), "the line length of "s + p + " counts letters, not bytes");
+    check(!content("a.js", letters("\xE6\x89\x8B", 50)) && !content("a.js", letters("a", 80)) && content("a.js", letters("a", 160)), "line lengths of #30");
 }
 
 int main(int argc, char** argv) {
@@ -881,7 +996,7 @@ int main(int argc, char** argv) {
     past_the_limit();
     names_and_reports();
     lines_of_errors();
-    if (argc > 1) program(argv[1]);
+    if (argc > 1) program(argv[1]), places(argv[1]);
     else check(false, "the path of rsunseen is missing");
     std::cout << passed << " checks passed, " << failed << " failed\n";
     return failed ? 1 : 0;
