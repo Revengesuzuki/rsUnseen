@@ -29,7 +29,8 @@ struct Change {
     long removed = 0;
     bool binary = false;
 
-    // Characters in the added lines that the page does not show, see characters.h.
+    // Characters in the added lines that the page does not show, see characters.h. Lines that
+    // are not in UTF-8 and may have some count too.
     size_t hidden = 0, hidden_lines = 0;
     size_t hidden_line = 0;  // the first line that has one
     unsigned hidden_first = 0;

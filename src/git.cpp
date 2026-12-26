@@ -202,8 +202,9 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
         if (!line.empty() && line[0] == '@') row = std::strtoul(line.data() + line.find('+') + 1, nullptr, 10);
         if (!line.empty() && line[0] == '+') {
             ++cur->added;
-            if (const auto found = not_shown(line.substr(1), row == 1); !found.empty()) {
-                if (!cur->hidden) cur->hidden_line = row, cur->hidden_first = found[0].second;
+            const auto found = not_shown(line.substr(1), row == 1);
+            if (!found.empty() || may_hide(line.substr(1), row == 1)) {
+                if (!cur->hidden_lines) cur->hidden_line = row, cur->hidden_first = found.empty() ? 0 : found[0].second;
                 cur->hidden += found.size();
                 ++cur->hidden_lines;
             }
