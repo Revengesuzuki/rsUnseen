@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 26 December 2026 for 0.10.0. New features end on 20 January 2027. After
+Written on 26 December 2026 for 0.11.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -11,12 +11,14 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] See on the page what an error looks like on a file that the page draws or calls
       binary, see #36.
 - [x] Run the workflow of the README with 0.10.0, and with its tag instead of `main`.
+- [x] Look for false alarms and gaps in the rules for pictures and binary files that are
+      new in 0.10.0, see #38 and [measurements.md](measurements.md).
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
 ## Not possible so far
 
-- How many honest changes get the errors that are new in 0.10.0. That needs public
+- How many honest changes get the errors of 0.10.0 and the notices of 0.11.0. That needs public
   repositories on a computer, and there is no permission to download them.
 - What the page shows for a new symbolic link, a file that becomes a submodule and a
   `.gitattributes` that is a link. A push can make these, the upload page cannot.

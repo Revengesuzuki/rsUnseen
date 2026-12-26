@@ -7,6 +7,7 @@ Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
 closed files. A submodule with `ignore = all` was not looked at again, the last
 time was earlier on that day. For 0.10.0, on the same day, the console gave the numbers
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
+0.11.0 came out on that day too, with #38 as the only new one.
 
 ## 1. Files that should be closed
 
@@ -27,13 +28,15 @@ the page can look different without an account.
 | #33 | text in files with 35 endings | 19 of 40 |
 | #34 | real pictures, and marks on pictures | 12 of 13 |
 | #36 | errors on a drawn and on a binary file, red crosses at both | 2 of 4 |
+| #38 | files with the name of a picture or a PDF file that hold something else | 13 of 13, two of them as real pictures |
 
-The last four count a file as closed when the page draws it or says "Binary file not
+The last five count a file as closed when the page draws it or says "Binary file not
 shown."
 
 They were made against the branch `lab-base`, which stays for the next ones. #33 was
-made against the branch of #32, and #34 against that of #33, so these branches stay as
-well. The others are deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
+made against the branch of #32, #34 against that of #33 and #38 against that of #32, so
+these branches stay as well. Those of #36 and #38 are still there too, the others are
+deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
 
 Print what rsUnseen expects:
 
@@ -115,7 +118,7 @@ git ls-remote --tags --sort=-v:refname https://github.com/github-linguist/lingui
 | Generated names and content | `src/generated.cpp` |
 | Long diffs | `too_large()` in `src/scan.cpp`, `kMaxLines` in `src/scan.h` |
 | Number of files | `kMaxFiles` in `src/scan.h` |
-| Pictures, PDF files | `form()` in `src/scan.cpp` |
+| Pictures, PDF files | `src/drawn.cpp` |
 | Links, submodules, modes | `scan()` in `src/scan.cpp` |
 | Errors on the page | `annotations()` in `src/report.cpp` |
 
