@@ -2,6 +2,24 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Older rules broken on purpose, 0.12.1
+
+The same program changed the older parts: the rules for generated files, the readers of lock
+files, the reports, and the code that reads the diff and finds the line of a mark. The
+rules for generated files had been compared with Linguist on 800,000 names and files, but
+that comparison is not part of the tests. In a sample of 119 changes to them the tests of
+0.12.0 missed 88.
+
+There are 1,605 new checks now, 2,454 in all. All but a few work without a repository, so the
+tests take as long as before. In the last run 3,788 changes were tried and 164 stayed
+unnoticed. They were read. Most look at one byte behind the end of a text, change a value that
+is set again before anybody uses it, or drop a question that another line asks too. Some
+switch off a check for something that git never prints, or change the words of an error. Eight
+are about zero bytes and spaces at both ends of an HTML tag, and these have no test.
+
+One mistake turned up on the way: a very long file name made the job summary too large for
+GitHub. Pull request #42 showed the other one, `:bug:` in a name became an emoji.
+
 ## Files that had no part in the rule, 0.12.0
 
 The files below made the rule of 0.11.0, so another set had to try it. It comes from the
