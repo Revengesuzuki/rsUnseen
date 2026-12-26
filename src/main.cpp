@@ -45,8 +45,10 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
     _putenv_s("GIT_ATTR_NOSYSTEM", "1");
+    _putenv_s("GIT_DIFF_OPTS", "");
 #else
     setenv("GIT_ATTR_NOSYSTEM", "1", 1);
+    unsetenv("GIT_DIFF_OPTS");
 #endif
     std::string repo = ".", format = "text";
     bool all = false, direct = false;

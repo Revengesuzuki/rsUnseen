@@ -593,6 +593,27 @@ static void kinds() {
            {{"sub", "submodule partly shown"}}, "submodule with ignore = all");
 }
 
+// Settings of this machine do not change what GitHub shows.
+static void own_settings() {
+    Repo repo("settings");
+    const Tree mark{{".gitattributes", {"*.gen linguist-generated\n"}}};
+    Tree a = mark, b = mark;
+    for (std::string p : {"a", "b", "c"}) {
+        a[p + ".txt"] = {p + rows(30, 20)};
+        b[p + ".gen"] = {p + rows(30, 20) + "1\n"};
+    }
+    const std::map<std::string, std::string> moved{{"a.gen", "generated closed*"}, {"b.gen", "generated closed*"}, {"c.gen", "generated closed*"}};
+    auto user_sets = [](const std::string& key, const std::string& value) {
+        set_env("GIT_CONFIG_KEY_0", key), set_env("GIT_CONFIG_VALUE_0", value), set_env("GIT_CONFIG_COUNT", "1");
+    };
+    user_sets("diff.renameLimit", "1");
+    expect(repo.scan(a, b), moved, "diff.renameLimit");
+    user_sets("core.bigFileThreshold", "100");
+    expect(repo.scan({{"a.gen", {rows(30, 20)}}}, {{"a.gen", {rows(30, 20, 6)}}, {".gitattributes", mark.at(".gitattributes")}}), {{"a.gen", "generated closed*"}},
+           "core.bigFileThreshold");
+    set_env("GIT_CONFIG_COUNT", "0");
+}
+
 // Diffs seen open or closed on github.com while they were loaded together with
 // another file: files in the pull request, diff lines, diff bytes, closed.
 static void size_limits() {
@@ -759,6 +780,18 @@ static void program(const std::string& exe) {
     check(rsu::run_process({exe, "--repo", d + "/missing", base, open}).status == 2, "missing repository is exit code 2");
     check(run({"--format", "json", base, bad}).out.find("\"errors\": 1") != std::string::npos, "json report");
 
+    // Git reads the names for the marks from the folder it runs in.
+    fs::create_directories(repo.dir / "sub");
+    const std::string top = repo.commit({{"a", {"2\n"}}, {"b", {"1\n"}}, {".gitattributes", {"/a linguist-generated\n"}}}, base);
+    const auto sub = rsu::run_process({exe, "--repo", d + "/sub", base, top});
+    check(sub.status == 1 && sub.out == run({base, top}).out, "the same report from a subfolder, got\n" + sub.out + sub.err);
+    const std::string wide = repo.commit({{"a", {rows(1500, 8)}}, {"b", {"1\n"}}, {"c", {"1\n"}}});
+    const std::string one_line = repo.commit({{"a", {rows(1500, 8) + "x\n"}}, {"b", {"2\n"}}, {"c", {"2\n"}}}, wide);
+    set_env("GIT_DIFF_OPTS", "--unified=2000");
+    r = run({wide, one_line});
+    set_env("GIT_DIFF_OPTS", "");
+    check(r.status == 0 && r.out.find("All 3 changed files are open") != std::string::npos, "GIT_DIFF_OPTS changes nothing, got\n" + r.out);
+
     // Nothing a file name says may reach the runner as a command.
     const std::string name = "::add-mask::x";
     // Git for Windows leaves this name out of an index, so the tree is written directly.
@@ -800,6 +833,7 @@ static void program(const std::string& exe) {
     check(local("a linguist-generated\n", open) == 2, "local marks are refused");
     check(local("a gen\n", macro) == 2, "local use of a macro is refused");
     check(local("a -gen\n", macro) == 2, "local use of a macro that is switched off is refused");
+    check(rsu::run_process({exe, "--repo", d + "/sub", base, macro}).status == 2, "local marks are found from a subfolder");
     check(local("a filter=lfs -text\n", macro) == 0, "other local attributes are fine");
 }
 
@@ -841,6 +875,7 @@ int main(int argc, char** argv) {
     rewritten();
     lock_files();
     first_file();
+    own_settings();
     size_limits();
     links();
     past_the_limit();
