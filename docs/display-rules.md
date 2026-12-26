@@ -259,8 +259,19 @@ A workflow can report an error for a file with
 | A file that the page draws or calls binary (#36) | in the list of alerts, no text at the file |
 | An open or closed file, without a line | not shown |
 | A file that the pull request does not change | not shown |
+| A file with letters outside of ASCII in its name (#42) | not shown |
 
-Every file with an error that is shown has a red cross in the file tree, open or
+In #42 the 18 files had odd names. 15 of them, with spaces, commas, percent signs, Markdown
+or 249 letters in the name, looked like any other file with an error. `café.js` (with the
+accent as a character of its own), `ü ş 手.js` and `🐛.js` had no red cross and no text at the
+line. The page of the workflow run
+listed all 18, and the data of the pull request page had the three errors under the right
+names. rsUnseen cannot change that. An error on the line in `.gitattributes` still
+names such a file.
+
+GitHub keeps the first 4,096 characters of a message.
+
+Every other file with an error that is shown has a red cross in the file tree, open or
 closed. Without a line there is no cross either. The warning was shown like the
 errors.
 
@@ -272,16 +283,19 @@ a limit of 10 errors for each step. The action therefore reports up to five
 
 Names and lines of files go into the job summary. #30 wrote a table with 29 odd names
 to see what the page makes of them. HTML entities and backslashes keep Markdown
-characters as they are, with two exceptions outside `<code>`:
+characters as they are, with three exceptions outside `<code>`:
 
 | Text | Page |
 | --- | --- |
 | `` $`x`$ ``, also with `&#96;` for the backtick | drawn as the formula x |
 | `www.example.com/x.js` | a link |
+| `:bug:/x.js`, when no letter stands in front of it (#42) | 🐛/x.js |
 
 rsUnseen puts the dollar sign into a `<span>`, which GitHub
 [recommends](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions).
-The links stay, because their text is still the whole name.
+Since 0.12.1 the colon gets one too, and #42 then showed the names as they are. The links
+stay, because their text is still the whole name. A name with 4,017 letters was there from
+the first to the last one.
 
 ## How the port and the predictions were checked
 

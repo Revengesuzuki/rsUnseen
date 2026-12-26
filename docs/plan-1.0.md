@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 26 December 2026 for 0.12.0. New features end on 20 January 2027. After
+Written on 26 December 2026 for 0.12.1. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -17,6 +17,8 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
       try the notices on files that had no part in making them.
 - [x] Measure time and memory with large changes and damaged repositories.
 - [x] Follow the README on an empty folder, and run its workflow with 0.12.0.
+- [x] Break the older rules the same way, and try long and odd names in errors and in the job
+      summary, see #42.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
