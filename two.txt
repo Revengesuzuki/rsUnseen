@@ -1,0 +1,9 @@
+::error file=café.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=d%252Ce.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=e%3Af.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=g'h&i.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=j`$x$`.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=k_*k*_[a](b).js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=ü ş 手.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=🐛.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change

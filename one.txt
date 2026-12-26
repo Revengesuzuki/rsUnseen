@@ -1,0 +1,9 @@
+::error file=#1.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=100%25.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=%3Abug%3A.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=<b>m.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=@Revengesuzuki.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=GH-30.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=a b.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=b%2Cc.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+::error file=c;d.js,line=1,title=Changed and closed by the same pull request::linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
