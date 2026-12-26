@@ -511,6 +511,8 @@ static void lock_files() {
     check(noticed("web/package-lock.json", "{\"lockfileVersion\": 3, \"lockfileVersion\": 3 \"packages\": {}}\n"), "broken json");
     check(noticed("web/package-lock.json", "{\"lockfileVersion\": 3, \"packages\": {\"export\": \"const address\", \"retries\": \"example\", \"connect\": \"open return\"}}\n"),
           "the words of the removed file are in it");
+    // The removed file is in GBK, so its words look different from the same words in UTF-8.
+    check(noticed("web/package-lock.json", "{\"lockfileVersion\": 3, \"packages\": {\"a\": \"\xE6\x89\x8B\xE6\x9C\xBA\"}}\n", {{"readme.txt", {"\xCA\xD6\xBB\xFA\n"}}}), "a removed file that is not UTF-8");
     check(noticed("web/package-lock.json", std::string("{\"lockfileVersion\": ") + std::string(100000, '[') + "\n"), "very deep json");
     check(noticed("web/other.lock.json", npm, {}, {{".gitattributes", {"*.lock.json linguist-generated\n"}}}), "a marked file with another name");
     check(noticed("pnpm-lock.yaml", pnpm + "address: x\n"), "a key that pnpm does not write");
