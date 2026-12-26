@@ -5,7 +5,8 @@ files it prints a "Load Diff" button instead of the change, for example when it
 takes them for generated code or when the diff is long. It draws an SVG file as a
 picture and keeps the changed lines behind a button. It does not tell you that a
 new file is executable. For a file that moved and became executable it says "File
-renamed without changes." And it stops after 3,000 files. You can approve all of that
+renamed without changes." Some characters leave no trace on it, and a string that looks
+empty can hold a program. And it stops after 3,000 files. You can approve all of that
 without having seen it.
 
 rsUnseen compares the same two commits with git and lists what the page left out:
@@ -56,7 +57,7 @@ shows up to 100 and the job log all of them. The action compiles rsUnseen first 
 no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.13.0`.
+`Revengesuzuki/rsUnseen@v0.14.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -110,7 +111,12 @@ merge it first, and the check passes.
 
 A few things are in the list and never an error: a Git LFS pointer, because the page
 prints the pointer and not the file, a symbolic link, because it looks like a text file
-with one line, and the mode of a new or moved file.
+with one line, the mode of a new or moved file, and characters that the page does not show.
+
+These are characters such as U+200B, a space without width, or U+E0118, which only changes
+the look of the letter before it. rsUnseen looks for them in added lines and in the names
+of new and moved files. It leaves out the ones that belong to an emoji or to a script like
+Persian or Thai, and the direction marks that the page warns about.
 
 There is no error when the old version of the file already said at its top that
 it is generated, or when the file moves into `vendor/` and the same pull request
@@ -160,7 +166,10 @@ How often an honest change gets an error or a notice:
   closed file had nothing to do with the removed ones.
 - Newer rules were not tried on merged changes. For the errors of 0.10.0, a zero byte
   or a move to another kind of name, there is no number at all, and neither is there for
-  how long the lists of 0.13.0 get.
+  how long the lists of 0.13.0 and 0.14.0 get.
+- Characters that the page does not show were in 125 of 76,206 text files that were
+  installed on a Linux machine and had no part in making the rule. 39 of these are not in
+  UTF-8, and the rest have them, most often in tables of characters and in translations.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
   were installed on a Linux machine and had no part in making the rule. 11 of them got
   a notice without a reason, all of them translated texts of a browser.

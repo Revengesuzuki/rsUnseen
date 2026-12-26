@@ -1,5 +1,15 @@
 # Changes
 
+## 0.14.0
+
+- The report lists added lines, and the names of new and moved files, with characters that
+  leave no trace on the page: variation selectors, tag letters, zero width spaces, Hangul
+  fillers and others. A program can be hidden in them. It does not list the ones that an
+  emoji or a script such as Persian or Thai needs, nor those that the page warns about.
+- These characters are printed as codes in file names and reasons too, for example
+  `a\u{e0118}.js`. 0.13.0 did that for some of them.
+- The JSON report has a new kind, `characters`.
+
 ## 0.13.0
 
 - The report lists a moved file that became executable, or no longer is. The page shows
