@@ -12,11 +12,13 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <tuple>
 #include <vector>
 
+#include "characters.h"
 #include "command.h"
 #include "drawn.h"
 #include "generated.h"
@@ -284,6 +286,7 @@ static void attribute_files() {
     for (char c : "a.txt" + set + "\r\n") wide += c, wide += '\0';
     folder("utf16", "\xFF\xFE" + wide, {}, {"a.txt"});
     want["utf16/.gitattributes"] = "binary closed";
+    want["cr_only/.gitattributes"] = "characters partly shown";
     expect(repo.scan({}, b), want, ".gitattributes files as editors write them");
     // GitHub does not take such a line, but it may be in a repository from before that rule.
     check(repo.scan({}, {{".gitattributes", {padded(2048) + "\n"}}, {"a.txt", {"1\n"}}}).items.empty(), "git skips a line with 2,048 bytes");
@@ -831,7 +834,7 @@ static void drawn_files() {
     a["zero.txt"] = {rows(30, 20)}, b["zero.txt"] = {rows(29, 20) + zero}, want["zero.txt"] = binary + error;
     a["utf16.txt"] = {"one\n"}, b["utf16.txt"] = {"\xFF\xFEo\0n\0e\0\n\0"s}, want["utf16.txt"] = binary + error;
     a["late.txt"] = {rows(385, 21)}, b["late.txt"] = {rows(385, 21) + zero};
-    a["cr.txt"] = {"one\n"}, b["cr.txt"] = {"one\rtwo\r"};
+    a["cr.txt"] = {"one\n"}, b["cr.txt"] = {"one\rtwo\r"}, want["cr.txt"] = "characters partly shown";
     a["empty.txt"] = {""}, b["empty.txt"] = {zero}, want["empty.txt"] = binary;
     a["was.bin"] = {zero}, b["was.bin"] = {zero + "x"}, want["was.bin"] = binary;
     a["back.txt"] = {zero}, b["back.txt"] = {text}, want["back.txt"] = binary;
@@ -990,6 +993,121 @@ static void half_shown() {
     // For a submodule under a new name the page says "updated from 0000000".
     same({{"a", {c1, "160000"}}}, {{"b", {c1, "160000"}}}, "b submodule partly shown: moved here and still at 1111111111, the page says that it was updated\n", "a submodule with a new name");
     same({{"a", {c1, "160000"}}}, {{"a", {c2, "160000"}}}, "a submodule partly shown: moved from 1111111111 to 2222222222, the page does not show the changed lines\n", "a submodule at another commit");
+}
+
+// UTF-8 for a list of characters.
+static std::string text_of(const std::vector<unsigned>& characters) {
+    std::string s;
+    for (const unsigned u : characters) {
+        if (u < 0x80) { s += char(u); continue; }
+        const int more = u < 0x800 ? 1 : u < 0x10000 ? 2 : 3;
+        s += char((more == 1 ? 0xC0 : more == 2 ? 0xE0 : 0xF0) | u >> 6 * more);
+        for (int k = more - 1; k >= 0; --k) s += char(0x80 | (u >> 6 * k & 0x3F));
+    }
+    return s;
+}
+
+// Characters that leave no trace on the page, and those that an emoji or a script needs.
+static void characters() {
+    using Text = std::vector<unsigned>;
+    const auto found = [](const std::string& line, bool first = false) {
+        std::string s;
+        for (const auto& [at, u] : rsu::not_shown(line, first)) s += (s.empty() ? "" : " ") + std::to_string(at) + ":" + rsu::code_point(u);
+        return s;
+    };
+    const auto print = [](const Text& t) {
+        std::string s;
+        for (const unsigned u : t) s += (s.empty() ? "" : " ") + rsu::code_point(u);
+        return s;
+    };
+    // Every character of #46 between two letters. The page has a sign for the ones in the second list.
+    const std::vector<std::pair<unsigned, unsigned>> none{{0x0D, 0x0D}, {0x1D, 0x1D}, {0xAD, 0xAD}, {0x34F, 0x34F}, {0x61C, 0x61C}, {0x115F, 0x1160}, {0x17B4, 0x17B5}, {0x180B, 0x180F}, {0x200B, 0x200F}, {0x2028, 0x2029},
+                                                          {0x2060, 0x2065}, {0x206A, 0x206F}, {0x3164, 0x3164}, {0xFE00, 0xFE0F}, {0xFEFF, 0xFEFF}, {0xFFA0, 0xFFA0}, {0xFFF0, 0xFFF8}, {0x1D173, 0x1D17A}, {0xE0000, 0xE0000},
+                                                          {0xE0002, 0xE007E}, {0xE0080, 0xE0FFF}};
+    std::set<unsigned> all;
+    for (const auto& [from, to] : none)
+        for (unsigned u = from; u <= to; ++u) all.insert(u);
+    std::string wrong;
+    for (unsigned u = 1; u <= 0xE1100; u += u == 0xD7FF ? 0x801 : 1)
+        if (found(text_of({'a', u, 'b'})) != (all.count(u) ? "1:" + rsu::code_point(u) : "")) wrong += " " + rsu::code_point(u);
+    check(wrong.empty(), "characters between two letters, wrong:" + wrong.substr(0, 300));
+
+    for (const Text& t : std::vector<Text>{
+             {}, {'a'}, {'#', ' ', 0xC, 0xC},
+             {0x2764, 0xFE0F}, {0x2764, 0xFE0E, 'a'}, {0xA9, 0xFE0F}, {0xAE, 0xFE0F}, {'1', 0xFE0F, 0x20E3}, {'#', 0xFE0F, 0x20E3},
+             {0x2229, 0xFE00}, {0x1000, 0xFE00}, {0x845B, 0xFE00}, {0x845B, 0xE0100}, {0x3400, 0xE01EF}, {0x9FFF, 0xE0100}, {0xF900, 0xE0100}, {0xFAFF, 0xE0100}, {0x20000, 0xE0100}, {0x3FFFF, 0xE0100},
+             {0x1F468, 0x200D, 0x1F469}, {0x1F3F3, 0xFE0F, 0x200D, 0x1F308}, {0x2764, 0xFE0F, 0x200D, 0x1F525}, {0x1F469, 0x1F3FD, 0x200D, 0x2695, 0xFE0F}, {0x1F000, 0x200D, 0x2190}, {0x2BFF, 0x200D, 0x1FAFF},
+             {0x1F3F4, 0xE0067, 0xE0062, 0xE0065, 0xE006E, 0xE0067, 0xE007F}, {0x1F3F4, 0xE0075, 0xE0073, 0xE0063, 0xE0061, 0xE007F, 'a'}, {0x1F3F4, 0xE0030, 0xE0039, 0xE0061, 0xE007A, 0xE0061, 0xE0061, 0xE007F}, {0x1F3F4, 0xE0061, 0xE007F},
+             {0x6CC, 0x200C, 0x62E}, {'P', 0x200C, 0x647}, {0x647, 0x200D}, {0x200D, 0x647}, {0x915, 0x94D, 0x200D, 0x937}, {0x915, 0x94D, 0x200C}, {0x590, 0x200C}, {0x109F, 0x200C}, {0x1700, 0x200D}, {0x1CFF, 0x200D},
+             {0xA800, 0x200C}, {0xABFF, 0x200C}, {0xFB1D, 0x200C}, {0xFDFF, 0x200C}, {0xFE70, 0x200C}, {0xFEFC, 0x200C}, {0x10800, 0x200C}, {0x11FFF, 0x200C}, {0x1E800, 0x200C}, {0x1EFFF, 0x200C},
+             {0xE01, 0x200B, 0xE02}, {0x1780, 0x200B, '('}, {'1', 0x200B, 0x17FF}, {0xE00, 0x200B}, {0x109F, 0x200B}, {0x1950, 0x200B}, {0x1AAF, 0x200B}, {0xA9E0, 0x200B}, {0xAADF, 0x200B},
+             {0x200F, '(', 'a', ')', 0x200E, 0x5D0}, {0x61C, '1', 0x627}, {0x200E, 0x590}, {0x200E, 0x8FF}, {0x200E, 0xFB1D}, {0x200E, 0xFDFF}, {0x200E, 0xFE70}, {0x200E, 0xFEFC}, {0x200E, 0x10800}, {0x200E, 0x10FFF}, {0x200E, 0x1E800}, {0x200E, 0x1EFFF},
+             {0x115F, 0x1161}, {0x115F, 0x11A7}, {0x1100, 0x1160}, {0x115E, 0x1160}, {0x1780, 0x17B4}, {0x17B3, 0x17B5}, {0x1820, 0x180B}, {0x18AF, 0x180E, 'a'}, {0x1820, 0x180F}})
+        check(found(text_of(t)).empty(), "needed here: " + print(t) + ", got " + found(text_of(t)));
+
+    // The same characters one step away from what they are for.
+    for (const auto& [t, want] : std::vector<std::pair<Text, std::string>>{
+             {{'/', '/', ' ', 'a', '\r', 'b', '\r'}, "4:U+000D"}, {{'\r', 'a'}, "0:U+000D"},
+             {{0xFE0F}, "0:U+FE0F"}, {{'"', 0xFE0F, 0xFE00, '"'}, "1:U+FE0F 4:U+FE00"}, {{0x2764, 0xFE0F, 0xFE0F}, "6:U+FE0F"}, {{'1', 0xFE0F}, "1:U+FE0F"}, {{'1', 0xFE0E, 0x20E3}, "1:U+FE0E"}, {{0xAA, 0xFE0F}, "2:U+FE0F"},
+             {{0xE9, 0xFE00}, "2:U+FE00"}, {{0xFFF, 0xFE00}, "3:U+FE00"}, {{0x200B, 0xFE0F}, "0:U+200B 3:U+FE0F"}, {{0x2764, 0xE0100}, "3:U+E0100"}, {{0x845B, 0xE0100, 0xE0101}, "7:U+E0101"}, {{0x845B, 0xE01F0}, "3:U+E01F0"}, {{0x845B, 0xE00FF}, "3:U+E00FF"},
+             {{0x33FF, 0xE0100}, "3:U+E0100"}, {{0xA000, 0xE0100}, "3:U+E0100"}, {{0xF8FF, 0xE0100}, "3:U+E0100"}, {{0xFB00, 0xE0100}, "3:U+E0100"}, {{0x1FFFF, 0xE0100}, "4:U+E0100"}, {{0x40000, 0xE0100}, "4:U+E0100"},
+             {{0x1F468, 0x200D}, "4:U+200D"}, {{0x200D, 0x1F468}, "0:U+200D"}, {{0x1F468, 0x200D, 'a'}, "4:U+200D"}, {{0x1F468, 0x200C, 0x1F469}, "4:U+200C"}, {{0x1F468, 0x200D, 0x200D, 0x1F468}, "4:U+200D 7:U+200D"}, {{0x4E00, 0x200D, 0x4E01}, "3:U+200D"},
+             {{0x218F, 0x200D, 0x2190}, "3:U+200D"}, {{0x2C00, 0x200D, 0x2190}, "3:U+200D"}, {{0x2190, 0x200D, 0x1FB00}, "3:U+200D"}, {{0x2190, 0x200D, 0x218F}, "3:U+200D"},
+             {{0x6CC, 0x200C, 0x200C, 0x62E}, "5:U+200C"}, {{0x6CC, 0x200C, 0x200C, 'a'}, "5:U+200C"}, {{0x58F, 0x200C}, "2:U+200C"}, {{0x10A0, 0x200C}, "3:U+200C"}, {{0x16FF, 0x200D}, "3:U+200D"}, {{0x1D00, 0x200D}, "3:U+200D"}, {{0xA7FF, 0x200C}, "3:U+200C"},
+             {{0xAC00, 0x200C}, "3:U+200C"}, {{0xFB1C, 0x200C}, "3:U+200C"}, {{0xFE6F, 0x200C}, "3:U+200C"}, {{0xFEFD, 0x200C}, "3:U+200C"}, {{0x107FF, 0x200C}, "4:U+200C"}, {{0x12000, 0x200C}, "4:U+200C"}, {{0x1E7FF, 0x200C}, "4:U+200C"}, {{0x1F000, 0x200C}, "4:U+200C"},
+             {{0xE01, 0x200B, 0x200B, 0xE02}, "6:U+200B"}, {{0x627, 0x200B, 0x628}, "2:U+200B"}, {{0x4E00, 0x200B, 0x4E01}, "3:U+200B"}, {{0xDFF, 0x200B}, "3:U+200B"}, {{0x10A0, 0x200B}, "3:U+200B"}, {{0x177F, 0x200B}, "3:U+200B"}, {{0x1800, 0x200B}, "3:U+200B"},
+             {{0x194F, 0x200B}, "3:U+200B"}, {{0x1AB0, 0x200B}, "3:U+200B"}, {{0xA9DF, 0x200B}, "3:U+200B"}, {{0xAAE0, 0x200B}, "3:U+200B"},
+             {{0x200F, 0x200F, 0x5D0}, "3:U+200F"}, {{0x58F, 0x200E}, "2:U+200E"}, {{0x900, 0x200E}, "3:U+200E"}, {{0xFB1C, 0x200E}, "3:U+200E"}, {{0xFE6F, 0x200E}, "3:U+200E"}, {{0xFEFD, 0x200E}, "3:U+200E"}, {{0x107FF, 0x200E}, "4:U+200E"},
+             {{0x11000, 0x200E}, "4:U+200E"}, {{0x1E7FF, 0x200E}, "4:U+200E"}, {{0x1F000, 0x200E}, "4:U+200E"},
+             {{0x115F, 0x1160}, "0:U+115F 3:U+1160"}, {{0x115F, 0x11A8}, "0:U+115F"}, {{0x10FF, 0x1160}, "3:U+1160"}, {{0x177F, 0x17B4}, "3:U+17B4"}, {{0x17B6, 0x17B5}, "3:U+17B5"}, {{0x17B3, 0x17B4, 0x17B5}, "6:U+17B5"},
+             {{0x181F, 0x180B}, "3:U+180B"}, {{0x18B0, 0x180B}, "3:U+180B"},
+             {{0x1F3F4, 0xE0067, 0xE0062}, "4:U+E0067 8:U+E0062"}, {{0x1F3F4, 0xE0067, 'a', 0xE007F}, "4:U+E0067"}, {{0x1F3F5, 0xE0067, 0xE007F}, "4:U+E0067"}, {{0x1F3F4, 0xE0041, 0xE007F}, "4:U+E0041"}, {{0x1F3F4, 0xE002F, 0xE007F}, "4:U+E002F"}, {{0x1F3F4, 0xE003A, 0xE007F}, "4:U+E003A"}, {{0x1F3F4, 0xE0060, 0xE007F}, "4:U+E0060"},
+             {{0x1F3F4, 0xE007B, 0xE007F}, "4:U+E007B"}, {{0x1F3F4, 0xE007F, 0x200B}, "8:U+200B"},
+             {{0x1F3F4, 0xE0061, 0xE0061, 0xE0061, 0xE0061, 0xE0061, 0xE0061, 0xE0061, 0xE007F}, "4:U+E0061 8:U+E0061 12:U+E0061 16:U+E0061 20:U+E0061 24:U+E0061 28:U+E0061"},
+             {{'a', 0x202E, 0x2066, 0xE0001, 0x200B}, "11:U+200B"}})
+        check(found(text_of(t)) == want, print(t) + " should give \"" + want + "\", got \"" + found(text_of(t)) + "\"");
+
+    const std::string mark = text_of({0xFEFF});
+    check(found(mark + "a", true).empty() && found(mark, true).empty() && found(mark + "a") == "0:U+FEFF" && found(mark + mark, true) == "3:U+FEFF" && found("a" + mark, true) == "1:U+FEFF", "a byte order mark belongs to the start of a file");
+    check(found("a\xE2\x80") == "" && found("\xE2\x80 \xE2\x80\x8B") == "3:U+200B" && found("\xF3\xA0") == "" && found("\xA9" + text_of({0xFE0F})) == "1:U+FE0F" && found("\xF3" + text_of({0xFE0F})) == "1:U+FE0F", "bytes that are not UTF-8");
+    check(found("a\r").empty() && found("a\r\r").empty() && found("\r").empty(), "line ends");
+
+    // What the report says about them.
+    Repo repo("characters");
+    const auto proofs = [&](const Tree& a, const Tree& b) {
+        std::string s;
+        for (const rsu::Item& i : repo.scan(a, b).items) s += rsu::visible(i.path) + " " + name(i.kind) + " " + name(i.shown) + " " + std::to_string(i.line) + ": " + i.proof + "\n";
+        return s;
+    };
+    const auto same = [&](const Tree& a, const Tree& b, const std::string& want, const std::string& title) {
+        const std::string got = proofs(a, b);
+        check(got == want, title + " should be\n" + want + "got\n" + got);
+    };
+    const std::string zero = text_of({0x200B}), hidden = text_of({0xE0118, 0xE0163, 0xE0100}), script = rows(30, 20);
+    const auto one = [](const std::string& path, const std::string& line, const std::string& proof) { return path + " characters partly shown " + line + ": " + proof + "\n"; };
+    same({}, {{"a.js", {"1\nconst a" + zero + " = 1;\n"}}}, one("a.js", "2", "line 2 has U+200B, the page does not show it"), "one character");
+    same({}, {{"a.js", {"const a = \"" + hidden + "\";\n"}}}, one("a.js", "1", "line 1 has 3 characters that the page does not show, the first is U+E0118"), "three in one line");
+    same({{"a.js", {script}}}, {{"a.js", {"x" + zero + "\n" + script + "y" + hidden + "\n"}}}, one("a.js", "1", "2 lines have 4 characters that the page does not show, the first is U+200B in line 1"), "two parts of a diff");
+    same({{"a.js", {script}}}, {{"a.js", {script + "y" + hidden + "\n"}}}, one("a.js", "31", "line 31 has 3 characters that the page does not show, the first is U+E0118"), "the last line");
+    same({{"a.js", {zero + "\n" + script}}}, {{"a.js", {zero + "\n" + script + "x\n"}}}, "", "it was there before");
+    same({{"a.js", {"x\n" + zero + "\n1\n"}}}, {{"a.js", {"y\n" + zero + "\n1\n"}}}, "", "it stands next to the change");
+    same({{"a.js", {script + zero + "\n"}}}, {{"a.js", {script}}}, "", "the change removes it");
+    same({{"a.js", {"1\n"}}}, {{"a.js", {mark + "1\n"}}}, "", "a byte order mark");
+    same({{"a.js", {"1\n"}}}, {{"a.js", {"1\n" + mark + "2\n"}}}, one("a.js", "2", "line 2 has U+FEFF, the page does not show it"), "a byte order mark in the second line");
+    same({}, {{"a.js", {"a\r\nb\r\n"}}, {"b.js", {"++ " + zero}}}, one("b.js", "1", "line 1 has U+200B, the page does not show it"), "Windows line ends, and a line that looks like the header of a diff");
+    same({{"a.js", {script}}}, {{"b.js", {script + zero + "\n"}}}, one("b.js", "31", "line 31 has U+200B, the page does not show it"), "a moved file");
+    same({{"a", {"x", "120000"}}}, {{"a", {zero + "\n"}}}, "a file-type partly shown 1: a symbolic link became a file, the page does not show where the link pointed and may call the file deleted\n" + one("a", "1", "line 1 has U+200B, the page does not show it"), "a link becomes a file");
+    same({{"a", {zero + "\n"}}}, {{"a", {"x", "120000"}}}, "a file-type partly shown 1: a file became a symbolic link, the page does not show the content it had\n", "a file becomes a link");
+    same({}, {{"Cargo.lock", {zero + "\n"}}, {"a.svg", {zero + "\n"}}, {"b.bin", {zero + "\n\0"s}}},
+         one("Cargo.lock", "1", "line 1 has U+200B, the page does not show it") + "Cargo.lock generated closed 1: GitHub detects it as generated (lock file): Cargo.lock\n"
+             "a.svg picture partly shown 1: the page draws it as a picture, its lines come after a click\nb.bin binary closed 1: binary file, the page shows no content\n", "files that are closed, drawn or binary");
+    // The page prints such a name without a sign (#46).
+    const std::string odd = "a" + zero + ".js", odder = "a" + hidden + ".js";
+    same({}, {{odd, {"1\n"}}, {odder, {"1\n"}}}, one("a\\u200b.js", "1", "its name has U+200B, the page does not show it") + one("a\\u{e0118}\\u{e0163}\\u{e0100}.js", "1", "its name has 3 characters that the page does not show, the first is U+E0118"), "new files with odd names");
+    same({{"a.js", {script}}}, {{odd, {script}}}, one("a\\u200b.js", "1", "its name has U+200B, the page does not show it"), "a file moves to an odd name");
+    same({{odd, {"1\n"}}}, {{odd, {"2\n"}}}, "", "the name was there before");
+    same({{odd, {""}}}, {}, "", "a file with an odd name is deleted");
+    same({}, {{odd, {"x", "120000"}}}, one("a\\u200b.js", "1", "its name has U+200B, the page does not show it") + "a\\u200b.js symlink partly shown 1: new symbolic link, only an icon in the file tree says so\n", "a link with an odd name");
 }
 
 // Every reason in the report, word for word, and the cases next to each rule.
@@ -1853,10 +1971,10 @@ static void reports() {
     std::vector<rsu::Item> all{item(Kind::PastLimit, Shown::Closed, "a", 1, 2, "p1"), item(Kind::Deleted, Shown::Closed, "b", 0, 0, "p2"), item(Kind::FileType, Shown::Partly, "c", 1, 0, "p3"),
                                item(Kind::Executable, Shown::Partly, "d", 0, 0, "p4"), item(Kind::Submodule, Shown::Partly, "e", 1, 1, "p5"), item(Kind::Picture, Shown::Partly, "f", 0, 3, "p6"),
                                item(Kind::Binary, Shown::Closed, "g", 1, 1, "p7"), item(Kind::Large, Shown::MayClose, "h", 1, 1, "p8"), item(Kind::Large, Shown::Closed, "i", 1, 1, "p9"),
-                               item(Kind::Generated, Shown::Closed, "j", 1, 1, "p10"), item(Kind::Symlink, Shown::Partly, "k", 1, 0, "p11"), item(Kind::Lfs, Shown::Partly, "l", 2, 2, "p12")};
+                               item(Kind::Generated, Shown::Closed, "j", 1, 1, "p10"), item(Kind::Symlink, Shown::Partly, "k", 1, 0, "p11"), item(Kind::Lfs, Shown::Partly, "l", 2, 2, "p12"), item(Kind::Characters, Shown::Partly, "m", 3, 2, "p13")};
     all[9].old_path = "old\n";
-    same(rsu::text_report(report(all, 13), false),
-         top + "12 of 13 changed files have" + unseen +
+    same(rsu::text_report(report(all, 14), false),
+         top + "13 of 14 changed files have" + unseen +
              "\nClosed as generated: 1\n  j  +1 -1\n      renamed from old\\x0a\n      p10\n"
              "\nToo large for the page: 1\n  i  +1 -1\n      p9\n"
              "\nClosed as large, unless the page loads the file on its own: 1\n  h  +1 -1\n      p8\n"
@@ -1864,6 +1982,7 @@ static void reports() {
              "\nDrawn as a picture, changed lines not shown: 1\n  f  +0 -3\n      p6\n"
              "\nSubmodules, changed lines not shown: 1\n  e\n      p5\n"
              "\nGit LFS, content not shown: 1\n  l  +2 -2\n      p12\n"
+             "\nCharacters that the page does not show: 1\n  m  +3 -2\n      p13\n"
              "\nFile modes not shown: 1\n  d\n      p4\n"
              "\nSymbolic links, shown like text files: 1\n  k  +1 -0\n      p11\n"
              "\nChanged into a symbolic link or back, old content not shown: 1\n  c  +1 -0\n      p3\n"
@@ -1871,7 +1990,7 @@ static void reports() {
              "\nPast the 3,000 files the page lists: 1\n  a  +1 -2\n      p1\n",
          "every group");
     const std::string json = rsu::json_report(report(all, 13));
-    for (const char* kind : {"past-limit\", \"shown\": \"closed", "deleted\", \"shown\": \"closed", "file-type\", \"shown\": \"partly shown", "submodule\", \"shown\": \"partly shown", "symlink\", \"shown\": \"partly shown", "lfs\", \"shown\": \"partly shown", "picture\", \"shown\": \"partly shown",
+    for (const char* kind : {"past-limit\", \"shown\": \"closed", "deleted\", \"shown\": \"closed", "file-type\", \"shown\": \"partly shown", "submodule\", \"shown\": \"partly shown", "symlink\", \"shown\": \"partly shown", "lfs\", \"shown\": \"partly shown", "characters\", \"shown\": \"partly shown", "picture\", \"shown\": \"partly shown",
                              "binary\", \"shown\": \"closed", "large\", \"shown\": \"may be closed", "large\", \"shown\": \"closed"})
         check(json.find("\"kind\": \""s + kind + "\"") != std::string::npos, "json has the kind "s + kind);
     const std::string table = "\n| File | Change | Why |\n| --- | --- | --- |\n";
@@ -1943,26 +2062,21 @@ static void reports() {
     const std::string quoted = rsu::json_report(report({item(Kind::Generated, Shown::Closed, "\"\\/\x1F \x7F\xC3\xBC\xE2\x80", 1, 1, "")}, 1));
     check(quoted.find("{\"path\": \"\\\"\\\\/\\u001f \\u007f\xC3\xBC\\ufffd\\ufffd\", \"kind\"") != std::string::npos, "signs in json, got\n" + quoted);
 
-    // The first and the last of the characters that take no room, and the ones next to them.
-    const auto utf8 = [](unsigned u) {
-        std::string s;
-        if (u < 0x80) return s += char(u);
-        const int more = u < 0x800 ? 1 : u < 0x10000 ? 2 : 3;
-        s += char((more == 1 ? 0xC0 : more == 2 ? 0xE0 : 0xF0) | u >> 6 * more);
-        for (int k = more - 1; k >= 0; --k) s += char(0x80 | (u >> 6 * k & 0x3F));
-        return s;
-    };
-    for (const auto& [from, to] : std::vector<std::pair<unsigned, unsigned>>{{0, 0x1F}, {0x7F, 0x9F}, {0xAD, 0xAD}, {0x61C, 0x61C}, {0x180E, 0x180E}, {0x200B, 0x200F}, {0x2028, 0x202E}, {0x2060, 0x206F}, {0xFEFF, 0xFEFF},
-                                                                             {0xFFF9, 0xFFFB}, {0xE0000, 0xE007F}}) {
-        const auto code = [](unsigned u) {
-            char b[16];
-            std::snprintf(b, sizeof b, u < 0x80 ? "\\x%02x" : u < 0x10000 ? "\\u%04x" : "\\u{%x}", u);
-            return std::string(b);
-        };
-        for (const unsigned u : {from, to}) check(rsu::visible(utf8(u)) == code(u), "a character without room is printed as " + code(u));
-        if (from) check(rsu::visible(utf8(from - 1)) == utf8(from - 1), "the character before " + code(from) + " stays");
-        check(rsu::visible(utf8(to + 1)) == utf8(to + 1), "the character after " + code(to) + " stays");
+    // Every character on its own: those that take no room or change the direction are printed as codes.
+    const auto utf8 = [](unsigned u) { return text_of({u}); };
+    const std::vector<std::pair<unsigned, unsigned>> codes{{0, 0x1F}, {0x7F, 0x9F}, {0xAD, 0xAD}, {0x34F, 0x34F}, {0x61C, 0x61C}, {0x115F, 0x1160}, {0x17B4, 0x17B5}, {0x180B, 0x180F}, {0x200B, 0x200F}, {0x2028, 0x202E}, {0x2060, 0x206F},
+                                                           {0x3164, 0x3164}, {0xFE00, 0xFE0F}, {0xFEFF, 0xFEFF}, {0xFFA0, 0xFFA0}, {0xFFF0, 0xFFFB}, {0x1D173, 0x1D17A}, {0xE0000, 0xE0FFF}};
+    std::string wrong;
+    for (unsigned u = 0; u <= 0xE1100; u += u == 0xD7FF ? 0x801 : 1) {
+        char b[16];
+        std::snprintf(b, sizeof b, u < 0x80 ? "\\x%02x" : u < 0x10000 ? "\\u%04x" : "\\u{%x}", u);
+        const bool code = std::any_of(codes.begin(), codes.end(), [&](const auto& r) { return u >= r.first && u <= r.second; });
+        if (rsu::visible(utf8(u)) != (code ? b : utf8(u))) wrong += " " + std::string(b);
     }
+    check(wrong.empty(), "characters in a name, wrong:" + wrong.substr(0, 300));
+    check(rsu::visible(utf8(0x2764) + utf8(0xFE0F) + ".js") == utf8(0x2764) + utf8(0xFE0F) + ".js", "an emoji in a name stays as it is");
+    check(rsu::visible(utf8(0x2764) + utf8(0xFE0F) + utf8(0xFE0F) + "a" + utf8(0xE0118) + "b\n") == utf8(0x2764) + utf8(0xFE0F) + "\\ufe0fa\\u{e0118}b\\x0a", "characters that the emoji does not need");
+    check(rsu::visible(utf8(0x5D0) + utf8(0x200F) + utf8(0x6CC) + utf8(0x200C) + utf8(0x62E)) == utf8(0x5D0) + "\\u200f" + utf8(0x6CC) + "\\u200c" + utf8(0x62E), "direction marks and joiners are printed in every name");
     // Bytes that are not UTF-8: too long, too short, half of a pair, and past the last character.
     for (const std::string s : {"\x80", "\xBF", "\x84\x80\x80\x80", "\xC1\xBF", "\xC2", "\xC2" "a", "\xE0\x9F\xBF", "\xE1\x80", "\xE1\x80" "a", "\xED\xA0\x80", "\xED\xBF\xBF", "\xF0\x8F\xBF\xBF", "\xF1\x80\x80", "\xF4\x90\x80\x80", "\xF5\x80\x80\x80", "\xFF", "\xFF\x80\x80\x80\x80", "\xFF\x80\x80\x80\x80\x80"}) {
         std::string want;
@@ -2079,7 +2193,7 @@ int main(int argc, char** argv) {
     const std::vector<std::vector<std::function<void()>>> parts{
         {lock_files},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }},
-        {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, reasons, sizes, processes, stops, past_the_limit,
+        {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }}};
     for (size_t i = 0; i < parts.size(); ++i)
         if (part.empty() || part == std::to_string(i + 1))

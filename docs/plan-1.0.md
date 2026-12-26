@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 26 December 2026 for 0.13.0. New features end on 20 January 2027. After
+Written on 26 December 2026 for 0.14.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -23,8 +23,8 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
       Git LFS pointers and moved files, see #44 and [display-rules.md](display-rules.md).
 - [x] Break the files that were left, `src/scan.cpp`, `src/main.cpp`, `src/command.cpp` and the
       rest of `src/git.cpp`, the same way.
-- [ ] List added lines with characters that take no room and that the page does not warn
-      about, see #44. Emoji and the letters of some languages need some of them, so try the
+- [x] List added lines with characters that take no room and that the page does not warn
+      about, see #46. Emoji and the letters of some languages need some of them, so try the
       rule on files that had no part in making it.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
@@ -32,7 +32,7 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 ## Not possible so far
 
 - How many honest changes get the errors of 0.10.0 and the notices of 0.11.0 and 0.12.0,
-  and how long the lists of 0.13.0 get. That needs public
+  and how long the lists of 0.13.0 and 0.14.0 get. That needs public
   repositories on a computer, and there is no permission to download them.
 - What the page shows for a file that becomes a submodule, a moved file that is no longer
   executable and a `.gitattributes` that is a link. A push can make these, the upload page cannot.

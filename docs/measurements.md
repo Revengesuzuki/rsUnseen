@@ -2,6 +2,44 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Characters that the page does not show, 0.14.0
+
+The rule was tried on the files of one Linux machine, 220,723 with different content. They
+were split in two halves by their checksums. Half A was read while the rule was made. Before
+half B was looked at, one thing had changed: a form feed is no longer listed, because old
+source files have it between their parts. Nothing changed after half B.
+
+Each file counts as if a change had added all of it. Pictures, PDF files and files with a
+zero byte are left out.
+
+| | Half A | Half B |
+| --- | --- | --- |
+| Text files | 76,207 | 76,206 |
+| With such a character anywhere | 259 | 247 |
+| Listed | 119 | 125 |
+| Of them not in UTF-8 | 23 | 39 |
+
+The others are left out because an emoji or a script needs the character. The 86 listed files
+of half B that are in UTF-8 do have characters that nobody sees. 25 have only direction
+marks, most of them in Arabic and Hebrew settings and translations. In 18 it is only a zero
+width space, in 9 only a soft hyphen, and in 9 only a CR inside of a line or U+001D. 17 have
+several kinds, and these are mostly tables of characters. None of the 86 looked like an attempt
+to hide something, so the report calls this neither an error nor a notice. The files that are not in UTF-8 are nearly all
+test files for the detection of encodings.
+
+It is one machine again, and says nothing about how often a merged change adds such a
+character.
+
+The new rule was then broken on purpose like the older ones, 749 times. The first tests missed
+97 of these changes and the present ones miss 54. Those 54 were read. They give the same answer
+in another way, for example for two characters that have no meaning in Unicode. On the way it
+turned up that a variation selector after a byte that is not UTF-8 was left out. It is listed
+now.
+
+200 random changes with 5,566 other entries in the report gave the same entries as with
+0.13.0. A new text file of 90 MB takes 0.92 s in place of 0.74 s, and one line with five million
+hidden characters 0.45 s. The tests have 3,040 checks.
+
 ## The rest of the program broken on purpose, 0.13.0
 
 The same program changed the four parts that were left. Changes that the compiler refused

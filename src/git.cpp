@@ -2,6 +2,7 @@
 #include "git.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -10,6 +11,7 @@
 #include <sstream>
 #include <string_view>
 
+#include "characters.h"
 #include "command.h"
 
 namespace rsu {
@@ -169,6 +171,7 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
     size_t next = 0;
     Change* cur = nullptr;
     bool second = false, body = false;
+    size_t row = 0;  // of the new file
     for (size_t p = 0; p < patch.size();) {
         size_t n = patch.find('\n', p);
         if (n == std::string::npos) n = patch.size();
@@ -195,7 +198,17 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
         }
         ++cur->lines;
         cur->bytes += long(line.size()) + 1;
-        if (!line.empty() && line[0] == '+') ++cur->added;
+        // @@ -1,2 +3,4 @@
+        if (!line.empty() && line[0] == '@') row = std::strtoul(line.data() + line.find('+') + 1, nullptr, 10);
+        if (!line.empty() && line[0] == '+') {
+            ++cur->added;
+            if (const auto found = not_shown(line.substr(1), row == 1); !found.empty()) {
+                if (!cur->hidden) cur->hidden_line = row, cur->hidden_first = found[0].second;
+                cur->hidden += found.size();
+                ++cur->hidden_lines;
+            }
+        }
+        if (!line.empty() && (line[0] == '+' || line[0] == ' ')) ++row;
         if (!line.empty() && line[0] == '-') ++cur->removed;
     }
     if (next != list.size()) throw CheckError("the diff does not match the list of changes");
