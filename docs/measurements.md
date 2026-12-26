@@ -2,6 +2,26 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Settings of the machine, 0.9.1
+
+GitHub does not know how git is set up on the machine that runs rsUnseen. Five
+pull requests of [page-check.md](page-check.md), #1, #13, #14, #20 and #24, were
+read again with 30 settings of git and 9 environment variables, one at a time.
+With 0.9.0 a low `core.bigFileThreshold` and `GIT_DIFF_OPTS` changed the report,
+and a test with three moved files showed the same for `diff.renameLimit`. With
+0.9.1 all 39 reports are the same as without them.
+
+## Notices for screen dumps and Dart files
+
+In the second set of 0.8.0 below, ten notices that nobody needed were about
+screen dumps of one project's tests and five about generated Dart files. They
+stay, because nothing in such a file shows that it is harmless:
+
+- GitHub closes a Dart file because of a comment in its first three lines. Any
+  program can stand below that comment.
+- A screen dump is plain text in a format that only its project knows. A removed
+  document looks the same.
+
 ## More lock files, 0.9.0
 
 ### Plan

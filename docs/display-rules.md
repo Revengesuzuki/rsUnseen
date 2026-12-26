@@ -202,13 +202,15 @@ groups the files: the same file was drawn when it was loaded in another group.
 | Binary file | "Binary file not shown." |
 | PNG image | shown as a picture |
 | Deleted file | closed behind "Load Diff" |
-| Submodule | the two commit names, or the names of the changed files with their line counts. Never the lines |
+| Submodule | the two commit names, the names of the changed files with their line counts, or only how many there are. Never the lines |
 | Submodule with `ignore = all` in `.gitmodules` | shown, although git leaves it out |
 | Mode change on an existing file | shown in the file header |
 | New file with mode 100755 | the mode is not shown |
 
 The file names were seen in a public pull request whose submodule is a public
-repository on GitHub. The same pull request had `ignore = all`.
+repository on GitHub. The same pull request had `ignore = all`. In the data of
+the page for 21 other submodules the names were there for 1 to 26 changed files.
+For 224 to 2,966 there was only the number.
 
 JPEG, GIF and PSD are treated as pictures because GitHub's documentation lists
 them. Only PNG was looked at.

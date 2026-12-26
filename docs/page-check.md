@@ -3,8 +3,9 @@
 GitHub does not announce changes to its pull request page. Go through this list
 before a release, or when somebody reports a wrong result.
 
-Last run: 26 December 2026, for 0.6.0. Everything was as described. A submodule with
-`ignore = all` and the errors of a workflow were looked at later on that day.
+Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
+closed files. A submodule with `ignore = all` was not looked at again, the last
+time was earlier on that day.
 
 ## 1. Files that should be closed
 
@@ -72,11 +73,15 @@ through pull requests and look for examples in its history:
 git log --first-parent --no-renames --raw --shortstat --format='%h %s' -n 2000
 ```
 
+The pull request search of GitHub finds the first three without a clone, for
+example with `is:pr is:merged symlink in:title`.
+
 - [ ] `:100644 120000`, a file became a symbolic link. The header counts the
       removed lines, the new target is there two times, and no removed line is
       shown.
 - [ ] `:160000 160000`, a submodule moved. The page names the commits, or the
-      changed files with their line counts, and none of the lines. The same is true
+      changed files with their line counts, or only says how many files changed.
+      It shows none of the lines. The same is true
       with `ignore = all` in `.gitmodules`. The code search of GitHub finds
       projects with `path:.gitmodules "ignore = all"`.
 - [ ] `:000000 100755`, a new executable file. The page does not say so.
