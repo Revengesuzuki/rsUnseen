@@ -15,7 +15,7 @@ namespace {
 
 const std::string kSubmodule = "160000", kSymlink = "120000", kExecutable = "100755", kNone = "000000";
 
-bool is_file(const std::string& mode) { return mode == "100644" || mode == "100755" || mode == "100664"; }
+bool is_file(const std::string& mode) { return mode == "100644" || mode == "100755"; }  // git prints 100664 as 100644
 
 struct Side {
     bool generated = false;
@@ -26,6 +26,8 @@ struct Side {
 const std::string kMarked = "linguist-generated is set for it in ";
 constexpr size_t kFewWords = 10;  // many files have half of so few words by chance
 constexpr size_t kVeryFewWords = 3;  // in a PDF file, and in an SVG file outside of its tags
+constexpr long kPointerLines = 13;  // of a Git LFS pointer with ten extensions, the most it can have
+constexpr unsigned long long kPointerBytes = 1023;  // the most that Git LFS allows
 constexpr size_t kMarkLines = 5;  // GitHub keeps 10 errors, and the files need some of them
 
 std::string describe(const GeneratedHit& h) {
@@ -58,7 +60,7 @@ bool says_generated(const std::string& data) {
         if (first == std::string::npos) continue;
         line.erase(0, first);
         bool comment = inside;
-        for (const char* s : {"//", "#", "/*", "*", "<!--", "-->", "--", ";", "%"})
+        for (const char* s : {"//", "#", "/*", "*", "<!--", "--", ";", "%"})
             comment = comment || line.rfind(s, 0) == 0;
         if (!comment || line.rfind("#include", 0) == 0) break;
         if (line.rfind("/*", 0) == 0) inside = true;
@@ -199,7 +201,9 @@ const char* name(Kind k) {
         case Kind::Deleted: return "deleted";
         case Kind::Submodule: return "submodule";
         case Kind::Executable: return "executable";
+        case Kind::Symlink: return "symlink";
         case Kind::FileType: return "file-type";
+        case Kind::Lfs: return "lfs";
         case Kind::PastLimit: return "past-limit";
     }
     return "";
@@ -240,7 +244,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     std::set<std::string> want;
     auto needs = [](const std::string& path, Mark m) {
         return m == Mark::None && !generated_by_path(path) &&
-               (has_content_rule(path) || path.find("public/") != std::string::npos);
+               has_content_rule(path);
     };
     for (const Change& c : changes) {
         if (c.binary || !is_file(c.new_mode) || c.old_id == c.new_id) continue;
@@ -266,6 +270,14 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     git.each(maybe_picture, [&](const std::string& id, const std::string& picture) {
         if (is_picture(picture)) pictures.insert(id);
     });
+
+    // A pointer that changed or is new has few new lines, whatever stood there before.
+    std::set<std::string> maybe_pointer, pointers;
+    for (const Change& c : changes)
+        if (!c.binary && is_file(c.new_mode) && c.added > 0 && c.added <= kPointerLines && form(c.new_path) == Form::Lines) maybe_pointer.insert(c.new_id);
+    git.each(maybe_pointer, [&](const std::string& id, const std::string& text) {
+        if (is_pointer(text)) pointers.insert(id);
+    }, kPointerBytes);
 
     // One call of git reads them all. With one for each file 2,900 files took more than a minute.
     std::multimap<std::string, const Change*> ask_before;
@@ -334,6 +346,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             add(Kind::Submodule, Shown::Partly,
                 c.old_mode != kSubmodule   ? "new submodule at " + id(c.new_id)
                 : c.new_mode != kSubmodule ? "submodule removed, it was at " + id(c.old_id)
+                : c.old_id == c.new_id     ? "moved here and still at " + id(c.new_id) + ", the page says that it was updated"
                                            : "moved from " + id(c.old_id) + " to " + id(c.new_id) +
                                                  ", the page does not show the changed lines");
             continue;
@@ -347,8 +360,15 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
                 c.new_mode == kSymlink ? "a file became a symbolic link, the page does not show the content it had"
                                        : "a symbolic link became a file, the page does not show where the link pointed "
                                          "and may call the file deleted");
+        else if (c.new_mode == kSymlink && c.old_id != c.new_id)
+            add(Kind::Symlink, Shown::Partly,
+                c.old_mode == kNone ? "new symbolic link, only an icon in the file tree says so"
+                                    : "symbolic link with a new target, only an icon in the file tree says that it is one");
         if (c.old_mode == kNone && c.new_mode == kExecutable)
             add(Kind::Executable, Shown::Partly, "new file with mode 100755, the page does not show the mode");
+        if (c.status == 'R' && (c.old_mode == kExecutable) != (c.new_mode == kExecutable))
+            add(Kind::Executable, Shown::Partly,
+                "moved file, its mode changed from " + c.old_mode + " to " + c.new_mode + " and the page does not show that");
 
         if (c.old_id == c.new_id || !is_file(c.new_mode)) continue;
         if (!c.binary && c.lines == 0) continue;  // empty file
@@ -371,6 +391,8 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             continue;
         }
 
+        if (listed && pointers.count(c.new_id))
+            add(Kind::Lfs, Shown::Partly, "Git LFS pointer, the page shows it and not the content of the file");
         const Side now = side(c.new_path, new_marks.at(c.new_path), data(c.new_id));
         const std::string size = std::to_string(c.lines) + " diff lines, " + std::to_string(c.bytes) + " bytes";
         if (now.generated) {

@@ -7,7 +7,7 @@
 
 namespace rsu {
 
-enum class Kind { Generated, Large, Binary, Picture, Deleted, Submodule, Executable, FileType, PastLimit };
+enum class Kind { Generated, Large, Binary, Picture, Deleted, Submodule, Executable, Symlink, FileType, Lfs, PastLimit };
 
 enum class Shown {
     Closed,    // the page shows a "Load diff" button or no content

@@ -60,9 +60,10 @@ public:
 
     std::map<std::string, std::string> blobs(const std::vector<std::string>& ids) const;
 
-    // Reads files about 64 MB at a time, for pictures and programs. Leaves out
-    // those with more than 512 MB, which are always binary to git.
-    void each(const std::set<std::string>& ids, const std::function<void(const std::string& id, const std::string& data)>& read) const;
+    // Reads files about 64 MB at a time, for pictures and programs. Leaves out those
+    // with more than largest bytes. More than 512 MB are always binary to git.
+    void each(const std::set<std::string>& ids, const std::function<void(const std::string& id, const std::string& data)>& read,
+              unsigned long long largest = 512ull << 20) const;
 
 private:
     std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
