@@ -5,8 +5,8 @@ before a release, or when somebody reports a wrong result.
 
 Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
 closed files. A submodule with `ignore = all` was not looked at again, the last
-time was earlier on that day. 0.9.2 came out on the same day and changes no rule of
-the page, so only #30 and the release of Linguist were looked at for it.
+time was earlier on that day. For 0.10.0, on the same day, the console gave the numbers
+in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
 
 ## 1. Files that should be closed
 
@@ -23,9 +23,16 @@ the page can look different without an account.
 | #20 | line endings, byte order marks, quotes and long lines in `.gitattributes` | 27 of 54, one of them as binary |
 | #24 | errors of a workflow, on files and lines | 3 of 8 |
 | #30 | long lines with letters of one, two and three bytes | 1 of 8 |
+| #32 | text in files that the page may draw, zero bytes, Git LFS | 6 of 21 |
+| #33 | text in files with 35 endings | 19 of 40 |
+| #34 | real pictures, and marks on pictures | 12 of 13 |
 
-They were made against the branch `lab-base`, which stays for the next ones. Their
-own branches are deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
+The last three count a file as closed when the page draws it or says "Binary file not
+shown."
+
+They were made against the branch `lab-base`, which stays for the next ones. #33 was
+made against the branch of #32, and #34 against that of #33, so these branches stay as
+well. The others are deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
 
 Print what rsUnseen expects:
 
@@ -107,6 +114,7 @@ git ls-remote --tags --sort=-v:refname https://github.com/github-linguist/lingui
 | Generated names and content | `src/generated.cpp` |
 | Long diffs | `too_large()` in `src/scan.cpp`, `kMaxLines` in `src/scan.h` |
 | Number of files | `kMaxFiles` in `src/scan.h` |
+| Pictures, PDF files | `form()` in `src/scan.cpp` |
 | Links, submodules, modes | `scan()` in `src/scan.cpp` |
 | Errors on the page | `annotations()` in `src/report.cpp` |
 

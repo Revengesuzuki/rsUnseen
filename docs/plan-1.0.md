@@ -1,0 +1,30 @@
+# What is left before 1.0.0
+
+Written on 26 December 2026 for 0.10.0. New features end on 20 January 2027. After
+that only mistakes get fixed, and 1.0.0 comes out on 23 January.
+
+## To do
+
+- [x] No warnings from g++ 13 and clang++ 18, and the tests pass with the address and
+      undefined behavior sanitizers.
+- [x] Describe the JSON report and test its names, see [json-report.md](json-report.md).
+- [ ] See on the page what an error looks like on a file that the page draws or calls
+      binary.
+- [ ] Run the workflow of the README with 0.10.0, and with its tag instead of `main`.
+      Then say in the README how to stay on one version.
+- [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
+- [ ] Set the version to 1.0.0.
+
+## Not possible so far
+
+- How many honest changes get the errors that are new in 0.10.0. That needs public
+  repositories on a computer, and there is no permission to download them.
+- What the page shows for a new symbolic link, a file that becomes a submodule and a
+  `.gitattributes` that is a link. A push can make these, the upload page cannot.
+- git 2.41 and 2.42. The program accepts them, but 2.43 is the oldest one at hand.
+
+## Decided
+
+- An encoded change in a lock file is only listed. [measurements.md](measurements.md)
+  says why there is no check for it.
+- GitLab, Bitbucket and GitHub Enterprise Server stay out. Each has rules of its own.
