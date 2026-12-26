@@ -76,6 +76,9 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
         throw CheckError("git 2.41 or newer is needed, this is \"" + first_line(v.out) + "\"");
     empty_tree_ = first_line(call({"hash-object", "-t", "tree", "--stdin"}, "", "read the repository"));
 
+    // Names for check-attr count from the folder git runs in, so it has to be the top one.
+    if (const std::string up = first_line(call({"rev-parse", "--show-cdup"}, "", "read the repository")); !up.empty()) dir_ += "/" + up;
+
     // Local attribute files would answer for this machine only.
     std::string local = first_line(call({"rev-parse", "--git-path", "info/attributes"}, "", "read the repository"));
     std::filesystem::path file(local);
@@ -92,8 +95,10 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
 std::string Git::call(std::vector<std::string> args, const std::string& input, const char* what) const {
     // The user's own attributes file says nothing about what GitHub does.
     // On Windows and macOS git sets core.ignoreCase, and marks would then match names that GitHub leaves alone.
+    // The two limits are the defaults of git. Lower ones turn files into binary ones and moved files into new ones.
     std::vector<std::string> all{"git", "-C", dir_, "-c", std::string("core.attributesFile=") + kNothing,
-                                 "-c", "core.ignoreCase=false", "-c", "diff.suppressBlankEmpty=false"};
+                                 "-c", "core.ignoreCase=false", "-c", "diff.suppressBlankEmpty=false",
+                                 "-c", "core.bigFileThreshold=512m", "-c", "diff.renameLimit=1000"};
     all.insert(all.end(), args.begin(), args.end());
     ProcessResult r = run_process(all, input);
     if (r.status != 0) {
