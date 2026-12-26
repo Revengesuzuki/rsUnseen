@@ -24,7 +24,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: cmake -S . -B build && cmake --build build --parallel 4
-      - run: ctest --test-dir build --output-on-failure
+      - run: ctest --test-dir build --parallel 4 --output-on-failure
       - name: Run the action on this pull request
         if: github.event_name == 'pull_request'
         uses: ./
@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - run: cmake -S . -B build
       - run: cmake --build build --config Release --parallel 4
-      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: ctest --test-dir build -C Release --parallel 4 --output-on-failure
       - name: Run the action on the last commit
         uses: ./
         with:
