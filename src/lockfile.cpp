@@ -194,6 +194,18 @@ std::set<sv> words(sv text) {
     return out;
 }
 
+bool utf8(sv s) {
+    for (size_t i = 0; i < s.size();) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        const size_t more = c < 0x80 ? 0 : c >= 0xC2 && c <= 0xDF ? 1 : c >= 0xE0 && c <= 0xEF ? 2 : c >= 0xF0 && c <= 0xF4 ? 3 : 4;
+        if (more == 4 || i + more >= s.size()) return false;
+        for (size_t k = 1; k <= more; ++k)
+            if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return false;
+        i += more + 1;
+    }
+    return true;
+}
+
 }  // namespace
 
 bool lock_file_name(sv path) {
@@ -225,6 +237,7 @@ bool replaces_any(const std::vector<std::pair<sv, sv>>& removed, sv data) {
         std::string name;
         for (char c : file.first.substr(file.first.rfind('/') + 1)) name += c >= 'A' && c <= 'Z' ? char(c + 32) : c;
         if (name.find("lock") != std::string::npos || name.ends_with(".sum") || name.ends_with(".resolved")) return true;
+        if (!utf8(file.second)) return true;  // the new file may have the same words in other bytes
         const std::set<sv> before = words(file.second);
         const auto kept = std::count_if(before.begin(), before.end(), [&](sv w) { return now.count(w) > 0; });
         return kept > 0 && size_t(kept) * 2 >= before.size();
