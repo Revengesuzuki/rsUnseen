@@ -1,5 +1,13 @@
 # Changes
 
+## 0.9.1
+
+- In a subfolder of the project, or with `--repo` on one, the report looked up
+  the marks under wrong names and could miss an error. It is now the same from
+  every folder.
+- `core.bigFileThreshold`, `diff.renameLimit` and `GIT_DIFF_OPTS` of the machine
+  no longer change the report.
+
 ## 0.9.0
 
 - More real lock files are known, and a new one gives no notice under the same
