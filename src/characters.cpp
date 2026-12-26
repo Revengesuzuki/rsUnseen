@@ -37,7 +37,7 @@ bool belongs(unsigned u, unsigned before, unsigned after, bool right_to_left) {
     const bool alone = !in(kNoRoom, before);
     const auto next_to = [&](const auto& letters) { return alone && (in(letters, before) || in(letters, after)); };
     if (u >= 0xFE00 && u <= 0xFE0F) {
-        if (before < 0x80) return u == 0xFE0F && after == kKeycap;
+        if (u == 0xFE0F && after == kKeycap && before < 0x80) return std::string_view("#*0123456789").find(char(before)) != std::string_view::npos;
         return alone && (before >= 0x1000 || before == 0xA9 || before == 0xAE);
     }
     if (u >= 0xE0100 && u <= 0xE01EF) return in(kIdeographs, before);
@@ -113,6 +113,13 @@ std::vector<std::pair<size_t, unsigned>> not_shown(std::string_view line, bool f
         if (u == kBlackFlag) i += flag(line, i);
     }
     return found;
+}
+
+bool is_utf8(std::string_view text) {
+    unsigned u = 0;
+    for (size_t i = 0, n = 0; i < text.size(); i += n)
+        if (!(n = character(text, i, u))) return false;
+    return true;
 }
 
 std::string code_point(unsigned u) {

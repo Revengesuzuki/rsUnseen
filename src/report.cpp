@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "report.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <random>
@@ -160,6 +161,7 @@ std::string visible(const std::string& s) {
     std::string o;
     char b[16];
     const auto more = not_shown(s);
+    const bool utf8 = is_utf8(s);
     auto next = more.begin();
     for (size_t i = 0; i < s.size();) {
         unsigned u = 0;
@@ -169,8 +171,12 @@ std::string visible(const std::string& s) {
         if (n && !listed && !unseen(u)) {
             o.append(s, i, n);
         } else {
-            std::snprintf(b, sizeof b, n < 2 ? "\\x%02x" : n < 4 ? "\\u%04x" : "\\u{%x}", u);
-            o += b;
+            // In another encoding the bytes can be something else than this character.
+            for (size_t k = 0; k < (utf8 ? 1 : std::max<size_t>(n, 1)); ++k) {
+                if (!utf8) u = static_cast<unsigned char>(s[i + k]);
+                std::snprintf(b, sizeof b, n < 2 || !utf8 ? "\\x%02x" : n < 4 ? "\\u%04x" : "\\u{%x}", u);
+                o += b;
+            }
         }
         i += n ? n : 1;
     }

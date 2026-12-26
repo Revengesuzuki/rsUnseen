@@ -19,7 +19,7 @@ constexpr const char* kUsage =
     "usage: rsunseen [options] <base> <head>\n"
     "\n"
     "Lists the changes between two commits that GitHub's pull request page\n"
-    "keeps closed. Like the page, it starts from the merge base.\n"
+    "keeps closed or does not show. Like the page, it starts from the merge base.\n"
     "\n"
     "  --repo <dir>      repository to read, default is the current directory\n"
     "  --format <name>   text, json or github, default is text\n"
