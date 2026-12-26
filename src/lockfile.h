@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include <set>
+#include <functional>
+#include <map>
+#include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace rsu {
@@ -14,11 +15,10 @@ bool lock_file_name(std::string_view path);
 // the content is not understood.
 bool plain_lock_file(std::string_view path, std::string_view data);
 
-// The files that a change removes, given with path and content. Both have to
-// stay in memory.
+// The words of the files that a change removes.
 class RemovedFiles {
 public:
-    explicit RemovedFiles(const std::vector<std::pair<std::string_view, std::string_view>>& files);
+    void add(std::string_view path, std::string_view data);
 
     // True when data has at least half of the words of one of them. Files with
     // fewer different words than the least number do not count.
@@ -29,8 +29,8 @@ public:
     bool replaced_by_lock_file(std::string_view data) const { return lock_ || other_bytes_ || words_in(data); }
 
 private:
-    std::vector<std::set<std::string_view>> words_;
-    std::set<std::string_view> all_;
+    std::map<std::string, std::vector<size_t>, std::less<>> files_;  // for each word the files that have it
+    std::vector<size_t> sizes_;                                      // how many words each file has
     bool lock_ = false, other_bytes_ = false;
 };
 

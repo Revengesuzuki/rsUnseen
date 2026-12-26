@@ -25,6 +25,7 @@ struct Side {
 
 const std::string kMarked = "linguist-generated is set for it in ";
 constexpr size_t kFewWords = 10;  // many files have half of so few words by chance
+constexpr size_t kVeryFewWords = 3;  // in a PDF file, and in an SVG file outside of its tags
 constexpr size_t kMarkLines = 5;  // GitHub keeps 10 errors, and the files need some of them
 
 std::string describe(const GeneratedHit& h) {
@@ -108,7 +109,7 @@ public:
         if (mark != marks_.end() && mark->second == Mark::Generated) return {};
 
         const std::string package = rest.substr(0, slash);
-        const std::string list_old = text(list->second->old_id), list_new = text(list->second->new_id);
+        const std::string &list_old = text(list->second->old_id), &list_new = text(list->second->new_id);
         if (has_line(list_old, package) || !has_line(list_new, package)) return {};
         // "# module version" stands above the packages of the module.
         const size_t at = ("\n" + list_new).find("\n" + package);
@@ -122,11 +123,22 @@ public:
     }
 
 private:
-    std::string text(const std::string& id) const { return git_.blobs({id}).at(id); }
+    const std::string& text(const std::string& id) const {
+        const auto [it, fresh] = texts_.try_emplace(id);
+        if (fresh) it->second = git_.blobs({id}).at(id);
+        return it->second;
+    }
 
     const Git& git_;
     const std::map<std::string, Mark>& marks_;
     std::map<std::string, const Change*> changed_;
+    mutable std::map<std::string, std::string> texts_;
+};
+
+// What the old content of a file says, for a change that may have closed it.
+struct Before {
+    bool pointer = false, fits_name = false, generated = false;
+    bool says_generated = false, late = false;  // late: after the part that GitHub searches
 };
 
 // Folder, name and ending of a path.
@@ -255,6 +267,28 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (is_picture(picture)) pictures.insert(id);
     });
 
+    // One call of git reads them all. With one for each file 2,900 files took more than a minute.
+    std::multimap<std::string, const Change*> ask_before;
+    std::set<std::string> before_ids;
+    for (const Change& c : changes) {
+        if (c.old_id == c.new_id || !is_file(c.old_mode) || !is_file(c.new_mode)) continue;
+        const bool lines_before = form(c.old_path) == Form::Lines;
+        if (c.binary ? old_texts.count(c.old_id) > 0
+                     : lines_before && (form(c.new_path) != Form::Lines || side(c.new_path, new_marks.at(c.new_path), data(c.new_id)).generated)) {
+            ask_before.emplace(c.old_id, &c);
+            before_ids.insert(c.old_id);
+        }
+    }
+    std::map<const Change*, Before> before;
+    git.each(before_ids, [&](const std::string& id, const std::string& old) {
+        const auto [first, last] = ask_before.equal_range(id);
+        for (auto it = first; it != last; ++it) {
+            const Change& c = *it->second;
+            before[&c] = {is_pointer(old), fits_name(c.new_path, old), side(c.old_path, old_marks.at(c.old_path), &old).generated, says_generated(old),
+                          old.size() > kGeneratedBytes && generated_by_content(c.old_path, old).line > 0};
+        }
+    });
+
     const NewGoModules modules(git, changes, new_marks);
 
     // The page lists folders before files and ignores case.
@@ -322,10 +356,9 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (c.binary || look != Form::Lines) {
             bool hidden_here = c.binary ? old_texts.count(c.old_id) > 0 : is_file(c.old_mode) && form(c.old_path) == Form::Lines;
             if (hidden_here) {
-                const std::string old = git.blobs({c.old_id}).at(c.old_id);
+                const Before& old = before[&c];
                 // A picture that gets its real name is shown like any other changed picture.
-                hidden_here = !is_pointer(old) && !says_generated(old) && (c.binary || !fits_name(c.new_path, old)) &&
-                              !side(c.old_path, old_marks.at(c.old_path), &old).generated;
+                hidden_here = !old.pointer && !old.says_generated && (c.binary || !old.fits_name) && !old.generated;
             }
             const bool drawn = look == Form::Picture && pictures.count(c.new_id) > 0;
             if (!hidden_here && (!listed || drawn)) continue;
@@ -341,14 +374,14 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         const Side now = side(c.new_path, new_marks.at(c.new_path), data(c.new_id));
         const std::string size = std::to_string(c.lines) + " diff lines, " + std::to_string(c.bytes) + " bytes";
         if (now.generated) {
-            bool hidden_here = is_file(c.old_mode) && c.status != 'C' &&
+            bool hidden_here = is_file(c.old_mode) && c.status != 'C' && form(c.old_path) == Form::Lines &&
                                !side(c.old_path, old_marks.at(c.old_path), data(c.old_id)).generated;
             std::string known;
             if (hidden_here && old_marks.at(c.old_path) == Mark::None) {
-                const std::string old = git.blobs({c.old_id}).at(c.old_id);
-                if (says_generated(old))
+                const Before& old = before[&c];
+                if (old.says_generated)
                     known = ", its header said that it is generated before this change";
-                else if (old.size() > kGeneratedBytes && generated_by_content(c.old_path, old).line)
+                else if (old.late)
                     known = ", it said so before this change, but after the 512,000 bytes that GitHub reads";
                 else if (const std::string m = modules.added_with(c.new_path); c.status == 'R' && !m.empty())
                     known = ", go.mod adds the module " + m + " in this change";
@@ -425,20 +458,25 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     if (!ask.empty()) {
         std::set<std::string> new_ids, old_ids;
         for (const auto& [id, file] : ask) new_ids.insert(id);
-        for (const Change* c : gone) old_ids.insert(c->old_id);
-        const auto old = git.blobs({old_ids.begin(), old_ids.end()});
-        std::vector<std::pair<std::string_view, std::string_view>> before;
-        for (const Change* c : gone) before.emplace_back(c->old_path, old.at(c->old_id));
-        const RemovedFiles removed(before);
+        std::map<std::string, std::vector<std::string>> old_names;
+        for (const Change* c : gone) old_ids.insert(c->old_id), old_names[c->old_id].push_back(c->old_path);
+        RemovedFiles removed;
+        git.each(old_ids, [&](const std::string& id, const std::string& old) {
+            for (const auto& path : old_names[id]) removed.add(path, old);
+        });
         std::set<const Change*> plain;
         git.each(new_ids, [&](const std::string& id, const std::string& now) {
             const auto [first, last] = ask.equal_range(id);
             for (auto it = first; it != last; ++it) {
                 const std::string& path = it->second->new_path;
                 const bool lock = lock_file_name(path) && !it->second->binary;
+                const Form look = form(path);
+                const auto has_words = [&] {
+                    return is_mostly_text(now) && (removed.words_in(now, look == Form::Never ? kVeryFewWords : kFewWords) ||
+                                                   (look == Form::Svg && removed.words_in(outside_tags(now), kVeryFewWords)));
+                };
                 if (lock ? plain_lock_file(path, now) && !removed.replaced_by_lock_file(now)
-                         : fits_name(path, now) && (form(path) != Form::Lines || !endings.count(parts(path)[2])) &&
-                               !(is_mostly_text(now) && removed.words_in(now, kFewWords)))
+                         : fits_name(path, now) && (look != Form::Lines || !endings.count(parts(path)[2])) && !has_words())
                     plain.insert(it->second);
             }
         });
@@ -446,21 +484,24 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     }
     const auto moved = std::count_if(gone.begin(), gone.end(), [](const Change* c) { return c->status == 'R'; });
     const std::string verb = moved == 0 ? "removes " : moved == long(gone.size()) ? "moves " : "removes or moves ";
-    std::vector<std::array<std::string_view, 3>> gone_parts;
-    for (const Change* c : gone) gone_parts.push_back(parts(c->old_path));
+    // The closest one has the same ending, then the same name, then the same folder,
+    // and then the most lines. Every mix of the three has its own list.
+    using Parts = std::array<std::string_view, 3>;
+    const auto only = [](const Parts& p, int mix) { return Parts{mix & 1 ? p[0] : "", mix & 2 ? p[1] : "", mix & 4 ? p[2] : ""}; };
+    std::array<std::map<Parts, const Change*>, 8> closest;
+    for (const Change* c : gone)
+        for (int mix = 0; mix < 8; ++mix) {
+            const Change*& most = closest[size_t(mix)][only(parts(c->old_path), mix)];
+            if (!most || c->removed > most->removed) most = c;
+        }
     for (const Arrival& a : arrived) {
         Item& it = rep.items[a.item];
-        // The closest one has the same ending, then the same name, then the same folder.
-        const auto own = parts(it.path);
         const Change* best = nullptr;
-        std::pair<int, long> most{-1, 0};
-        for (size_t k = 0; k < gone.size(); ++k) {
-            const auto& p = gone_parts[k];
-            const std::pair<int, long> alike{(p[2] == own[2]) * 4 + (p[1] == own[1]) * 2 + (p[0] == own[0]), gone[k]->removed};
-            if (alike > most) most = alike, best = gone[k];
+        for (int mix = 7; !best; --mix) {
+            const auto& list = closest[size_t(mix)];
+            if (const auto found = list.find(only(parts(it.path), mix)); found != list.end()) best = found->second, it.likeness = mix;
         }
         it.notice = true;
-        it.likeness = most.first;
         it.proof += ", and this change ";
         if (gone.size() > 1) it.proof += verb + std::to_string(gone.size()) + " open files, among them " + best->old_path;
         else it.proof += best->status == 'R' ? "moves " + best->old_path + " to " + best->new_path : "removes " + best->old_path;
