@@ -1,5 +1,20 @@
 # Changes
 
+## 0.10.0
+
+- An SVG file is in the report, because the page draws it as a picture and shows no
+  lines. The same goes for text with the name of another picture or of a PDF file.
+- New errors: a zero byte that turns a text file into a binary one, and a move to the
+  name of a picture or a PDF file.
+- A mark on an SVG file is no error, because the page draws the file with and without
+  it.
+- Photoshop files are in the report, the page does not show them. BMP, ICO and WebP
+  pictures are not, the page does.
+- An empty file that is deleted is not in the report.
+- [docs/json-report.md](docs/json-report.md) describes the JSON report.
+- The tests need less than half as many calls of git and run in three parts side by
+  side.
+
 ## 0.9.2
 
 - In a shallow clone git can find a merge base that is too old, and the report could
