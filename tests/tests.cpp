@@ -963,6 +963,9 @@ static void rules() {
         check(bool(rsu::generated_by_path(p)) == want, "path rule for " + rsu::visible(p));
     check(rsu::has_content_rule("ppport.h\nx") && content("ppport.h\nx", "1\n2\n3\n4\n5\n6\n7\n8\nAutomatically created by Devel::PPPort\n10\n"), "ppport.h and a line break");
 
+    const std::string shown = rsu::visible(rsu::generated_by_content("a.go", "// Code generated " + std::string("\xE6\x89\x8B") + row(1, 178) + std::string("\xE6\x89\x8B") + "\n").text);
+    check(shown.size() == 199 && shown.find("\\x") == std::string::npos, "a long line is not cut inside a letter, got " + shown);
+
     // Pull request #30: 80 letters of two bytes or 50 of three were open, 160 of one byte were closed.
     auto letters = [](const std::string& c, int n) {
         std::string line = "// ", all;
