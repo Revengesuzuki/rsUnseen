@@ -1,5 +1,18 @@
 # Changes
 
+## 0.13.0
+
+- The report lists a moved file that became executable, or no longer is. The page shows
+  no mode for it and can say "File renamed without changes."
+- It lists new symbolic links and those with a new target. The page prints the target like
+  the line of a text file, and only an icon in the file tree tells the difference.
+- It lists Git LFS pointers. The page prints the pointer and not the content of the file.
+- A submodule that only got a new name was "moved from" a commit to the same commit. The
+  report now says that it is still there.
+- The JSON report has two new kinds, `symlink` and `lfs`.
+- 432 more checks in the tests, for the words of every reason, the options and the calls of
+  git.
+
 ## 0.12.1
 
 - A name such as `:bug:/x.js` is no longer drawn as an emoji in the job summary.
