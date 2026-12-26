@@ -26,8 +26,9 @@ the page can look different without an account.
 | #32 | text in files that the page may draw, zero bytes, Git LFS | 6 of 21 |
 | #33 | text in files with 35 endings | 19 of 40 |
 | #34 | real pictures, and marks on pictures | 12 of 13 |
+| #36 | errors on a drawn and on a binary file, red crosses at both | 2 of 4 |
 
-The last three count a file as closed when the page draws it or says "Binary file not
+The last four count a file as closed when the page draws it or says "Binary file not
 shown."
 
 They were made against the branch `lab-base`, which stays for the next ones. #33 was

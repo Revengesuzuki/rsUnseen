@@ -2,6 +2,25 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## How long the tests take, 0.10.0
+
+Nearly all of the time went into starting git, and Windows needs longer for it than the
+other systems. Each small repository was built with four calls for a commit
+and one for every file, and every scan looked at the repository again. Now one
+`git fast-import` writes all commits of a scan, one look is enough for each
+repository, and ctest runs three parts side by side. No check was dropped.
+
+| On Windows Server 2022, GitHub Actions | 0.9.2 | 0.10.0 |
+| --- | --- | --- |
+| Checks | 573 | 646 |
+| Programs that the tests start | 3,700 | 1,600 |
+| Tests | 3 min 20 s | 1 min 10 s |
+| Whole job | 5 min 6 s | 2 min 37 s |
+
+The time of the tests with 0.9.2 comes from a run a few minutes before that version, with
+25 failed checks. CMake no longer looks for a thread library with Visual Studio, and
+its step took 13 s instead of 69 s.
+
 ## Unusual repositories, 0.9.2
 
 A small repository with one error was read in 12 other ways on Linux, and the report
