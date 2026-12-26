@@ -1,5 +1,13 @@
 # Changes
 
+## 0.12.1
+
+- A name such as `:bug:/x.js` is no longer drawn as an emoji in the job summary.
+- The job summary stays below 1 MiB with very long file names. A name of 300,000
+  bytes made it larger, and GitHub drops such a summary.
+- Three times as many checks in the tests, most of them for the rules of generated files and
+  for the readers of lock files.
+
 ## 0.12.0
 
 - Notice for a new SVG or PDF file that has half of the words of a removed file with

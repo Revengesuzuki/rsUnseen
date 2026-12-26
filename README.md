@@ -49,12 +49,13 @@ jobs:
 
 The list goes to the job summary, and an error makes the check fail. On the pull
 request page the closed file gets a red cross in the file tree, and the error
-stands below the line in `.gitattributes` that closed it. GitHub keeps ten errors,
-the job summary shows up to 100 and the job log all of them. The action compiles
-rsUnseen first and needs no token.
+stands below the line in `.gitattributes` that closed it. The page leaves out the red cross
+when the name of the file has letters like `ü`. GitHub keeps ten errors, the job summary
+shows up to 100 and the job log all of them. The action compiles rsUnseen first and needs
+no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.12.0`.
+`Revengesuzuki/rsUnseen@v0.12.1`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
