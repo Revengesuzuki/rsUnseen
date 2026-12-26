@@ -1,0 +1,29 @@
+U+2800 a⠀b
+U+3000 a　b
+U+00A0 a b
+U+2003 a b
+U+E000 ab
+U+E100 ab
+U+F8FF ab
+U+F0000 a󰀀b
+U+FFFFD a󿿽b
+U+10FFFD a􏿽b
+U+FFFE a￾b
+U+FFFF a￿b
+U+1FFFE a🿾b
+U+E1000 a󡀀b
+U+13430 a𓐰b
+U+1343F a𓐿b
+U+0600 a؀b
+U+070F a܏b
+U+110BD a𑂽b
+U+16FE4 a𖿤b
+U+11D45 a𑵅b
+U+1DAA0 a𝪠b
+U+0378 a͸b
+U+2D7F a⵿b
+U+0F0C a༌b
+U+180A a᠊b
+U+1CBB0 a𜮰b
+U+303F a〿b
+U+31EF a㇯b
