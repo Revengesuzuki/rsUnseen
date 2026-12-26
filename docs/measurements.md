@@ -2,6 +2,47 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## More lock files, 0.9.0
+
+### Plan
+
+Written on 26 December 2026, before any file of the new set was downloaded.
+
+The reader of 0.8.0 did not know all lock files that the tools write. In 405 of them,
+from the newest source archives of the first 2,500 projects on a list of 15,000
+Python packages, it did not know 9. Eight of those have no packages in them or come
+from the first PDM. The ninth is a single sentence, a file for a test. Lock files
+written with pnpm 7 to 12 showed three more gaps: top level keys of older versions,
+a project without workspaces, and messages of deprecated packages that take several
+lines. 0.9.0 reads all of these but the sentence.
+
+The change was made with these files, so a new set has to show how good it is:
+
+- Python packages: places 2,501 to 7,500 of the same list, dated 1 December 2026. The
+  SHA-256 of the file starts with d502e93071852666. All lock files in the newest
+  source archive count, the same content only once. A package is left out if its
+  project is in [measured-projects.txt](measured-projects.txt).
+- pnpm: 100 projects with five dependencies each, locked with pnpm 7, 8, 9, 10 and
+  12. The dependencies are the first 500 names of a public list of 23,003 common npm
+  packages, sorted by the SHA-256 of the name. The SHA-256 of its archive starts with
+  c1430f49ef92ae6d. Every second project has a `neverBuiltDependencies` list.
+- Every file goes through the reader of 0.8.0 and the new one. A file that only the
+  old one knows is a failure.
+- Every file that only the new one knows is read, and so is every file that it does
+  not know. If a file that holds anything but a lock file is taken for one, the rule
+  failed.
+- The reader does not change after the first result. If it has to, the new version
+  needs another set.
+
+For the other side, one source file from each of 210 packages of the new set gets
+hidden. It is deleted, and its lines in reverse order arrive under the name
+`pnpm-lock.yaml`, then as the message of a deprecated package in a real
+`pnpm-lock.yaml`, then as the same message with every line encoded. The first two
+have to give a notice or an error every time. The third will not.
+
+This says nothing about how many honest changes get a notice. The numbers for that
+are below, made with 0.8.0.
+
 ## Real lock files, 0.8.0
 
 ### Plan
