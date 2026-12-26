@@ -1,0 +1,5 @@
+{
+"type": "Feature",
+"properties": {"name": "TEXTMARK"},
+"geometry": {"type": "Point", "coordinates": [29.0, 41.0]}
+}
