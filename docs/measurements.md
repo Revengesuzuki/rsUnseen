@@ -2,6 +2,89 @@
 
 25 and 26 December 2026. The tables name the version they were made with.
 
+## Files that had no part in the rule, 0.12.0
+
+The files below made the rule of 0.11.0, so another set had to try it. It comes from the
+same machine: pictures and PDF files inside of archives, and binary files with other
+endings, none with the content of a file from the first set. This was written before they
+were collected: no error, and at most one file in 1,000 with a notice that has nothing to
+do with a removed file. Each change removed 300 other text files.
+
+| | Half A, 0.11.0 | Half B, 0.12.0 |
+| --- | --- | --- |
+| Files | 11,871 | 11,538 |
+| Of them SVG | 4,375 | 4,131 |
+| Removed files with three to nine words | 0 | 271 |
+| Errors | 0 | 0 |
+| Notices, a removed file had the same ending | 1 | 7 |
+| Other notices | 3 | 8 |
+
+Both halves passed. The first row of notices is meant to be that way, and all eight are
+test files for the encoding of text. The other eleven are `.pak` files, translated texts
+of a browser, which have half of the words of some removed file. It is still one machine,
+and no change that somebody merged.
+
+## Small files inside an SVG file, 0.12.0
+
+0.11.0 looked for the words of a removed file only if it had ten or more, because
+`width`, `fill` and `path` are in nearly every SVG file. A program inside an SVG file can
+only stand outside of the tags, though. 310 removed files with three to nine words
+against the 22,802 SVG files of the first set, 7,068,620 pairs:
+
+| Words that count | Pairs with half of them |
+| --- | --- |
+| All | 2,821 |
+| Outside of the tags | 88 |
+| The same without the first line, `<?xml ... ?>` | 0 |
+
+The 88 come from one file, with the word `version`. For PDF files that are text it was
+one pair of 79,050, so all of their words count. For other binary files it was 652 of
+17,050 pairs. There the limit stays at ten, and so does it for a removed file with one or
+two words.
+
+## Time and memory, 0.12.0
+
+On Linux with two processors and git 2.43. The memory is the most that rsUnseen or git
+used.
+
+| Change | 0.11.0 | 0.12.0 | Memory |
+| --- | --- | --- | --- |
+| 20,000 changed files | | 0.6 s | 26 MB |
+| 100,000 changed files | | 2.0 s | 111 MB |
+| One line more in a text file of 90 MB | | 2.4 s | 411 MB |
+| 20,000 files closed by one mark | | 1.2 s | 51 MB |
+| 100 new pictures of 5 MB | | 1.3 s | 486 MB |
+| 2,900 removed files, 2,900 new SVG files | 154.5 s | 2.5 s | 81 MB |
+| 2,900 text files get a zero byte | 52.9 s | 0.5 s | 16 MB |
+| New SVG file with 1.7 million `<!DOCTYPE a>` | stopped after 6 minutes | 0.5 s | 56 MB |
+| Six other files of 20 MB made to be slow | | up to 0.8 s | 140 MB |
+
+0.11.0 started git once for each file, and compared every new file with every removed one.
+
+One object at a time was then removed, cut in half or emptied in a small repository. The
+program ended with exit code 2 and named the object, or gave the right report where git
+found the content in the working folder. The one exception was `.gitattributes`: git
+passes over a missing one, and 0.11.0 did not notice. 0.12.0 does.
+
+1,500 random changes gave the same report as before these changes to the program, apart
+from the errors that are gone on purpose.
+
+The workflow of the README ran once in #40, with the branch of 0.12.0 in place of `main`.
+The error and the two notices were written into the pull request before the run, and it
+reported these three and nothing else. It took 22 s.
+
+## Rules broken on purpose, 0.12.0
+
+A program changed the rules of 0.11.0 and 0.12.0 in one place at a time, a comparison, a
+number, a condition or a word, and ran the tests. Of the first 204 changes the tests of
+0.11.0 missed 55, most of them in the checks for real pictures and Git LFS pointers. They
+got 131 new checks. In the last run 518 changes were tried and 15 stayed unnoticed.
+Those 15 were read, and none of them can change a report: they read a file that nobody
+asks about, or compare with a value that cannot occur.
+
+The code that reads files in portions of 64 MB and leaves out those above 512 MB is not
+part of this. Its limits have no test, because that would need files of that size.
+
 ## Files with the name of a picture, 0.11.0
 
 0.10.0 gave a notice only for new files that are closed as generated. A rewritten file

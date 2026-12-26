@@ -259,25 +259,31 @@ bool plain_lock_file(sv path, sv data) {
     return false;
 }
 
-RemovedFiles::RemovedFiles(const std::vector<std::pair<sv, sv>>& files) {
-    for (const auto& [path, data] : files) {
-        std::string name;
-        for (char c : path.substr(path.rfind('/') + 1)) name += c >= 'A' && c <= 'Z' ? char(c + 32) : c;
-        lock_ = lock_ || name.find("lock") != std::string::npos || name.ends_with(".sum") || name.ends_with(".resolved");
-        other_bytes_ = other_bytes_ || !utf8(data);
-        std::set<sv>& own = words_.emplace_back();
-        each_word(data, [&](sv w) { own.insert(w); });
-        all_.insert(own.begin(), own.end());
+void RemovedFiles::add(sv path, sv data) {
+    std::string name;
+    for (char c : path.substr(path.rfind('/') + 1)) name += c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+    lock_ = lock_ || name.find("lock") != std::string::npos || name.ends_with(".sum") || name.ends_with(".resolved");
+    other_bytes_ = other_bytes_ || !utf8(data);
+    std::set<sv> own;
+    each_word(data, [&](sv w) { own.insert(w); });
+    for (sv w : own) {
+        auto it = files_.find(w);
+        if (it == files_.end()) it = files_.emplace(w, std::vector<size_t>()).first;
+        it->second.push_back(sizes_.size());
     }
+    sizes_.push_back(own.size());
 }
 
 bool RemovedFiles::words_in(sv data, size_t least) const {
-    std::set<sv> now;
-    each_word(data, [&](sv w) { if (all_.count(w)) now.insert(w); });
-    return std::any_of(words_.begin(), words_.end(), [&](const std::set<sv>& before) {
-        const auto kept = std::count_if(before.begin(), before.end(), [&](sv w) { return now.count(w) > 0; });
-        return before.size() >= least && size_t(kept) * 2 >= before.size();
+    std::set<const std::vector<size_t>*> found;
+    each_word(data, [&](sv w) {
+        if (const auto it = files_.find(w); it != files_.end()) found.insert(&it->second);
     });
+    std::vector<size_t> kept(sizes_.size());
+    for (const auto* files : found)
+        for (size_t f : *files)
+            if (++kept[f] * 2 >= sizes_[f] && sizes_[f] >= least) return true;
+    return false;
 }
 
 }  // namespace rsu

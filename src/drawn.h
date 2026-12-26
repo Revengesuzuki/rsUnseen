@@ -21,6 +21,10 @@ bool is_pointer(std::string_view data);
 // says, or is a Git LFS pointer.
 bool fits_name(std::string_view path, std::string_view data);
 
+// The parts of an SVG file that are no tags: comments, text and instructions.
+// The first line of an XML file does not count.
+std::string outside_tags(std::string_view data);
+
 // False when so many control characters are in it that nobody wrote it by hand.
 bool is_mostly_text(std::string_view data);
 

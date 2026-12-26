@@ -1,5 +1,18 @@
 # Changes
 
+## 0.12.0
+
+- Notice for a new SVG or PDF file that has half of the words of a removed file with
+  three to nine words. In an SVG file only comments, text and instructions count.
+- Large changes take seconds. With 2,900 removed files and as many new SVG files it was
+  two and a half minutes, and with 2,900 text files that get a zero byte almost one.
+- An SVG file with a million `<!DOCTYPE>` tags no longer keeps the program busy for
+  minutes.
+- Exit code 2 when a `.gitattributes` file is missing in a damaged repository. Git says
+  nothing about it, and the marks in that file were lost without a word.
+- No error when a file with the name of a picture or a PDF file moves to a name that the
+  page closes. It was not open before.
+
 ## 0.11.0
 
 - A binary file with the name of a picture is in the report when the page cannot draw

@@ -203,17 +203,22 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
     return list;
 }
 
-std::multimap<std::string, std::string> Git::files_with(const std::string& commit, const std::set<std::string>& ids) const {
-    std::multimap<std::string, std::string> out;
+void Git::each_file(const std::string& commit, const std::function<void(const std::string& id, const std::string& path)>& found) const {
     const std::string text = call({"ls-tree", "-r", "-z", "--full-tree", commit}, "", "list the files");
     for (sv s = text; !s.empty();) {
         // 100644 blob <id><tab><path>
         const sv line = field(s);
         const size_t tab = line.find('\t'), id = line.rfind(' ', tab) + 1;
         if (tab == sv::npos || id == 0) throw CheckError("git printed something unexpected");
-        const std::string found(line.substr(id, tab - id));
-        if (line.substr(0, 3) == "100" && ids.count(found)) out.emplace(found, line.substr(tab + 1));
+        if (line.substr(0, 3) == "100") found(std::string(line.substr(id, tab - id)), std::string(line.substr(tab + 1)));
     }
+}
+
+std::multimap<std::string, std::string> Git::files_with(const std::string& commit, const std::set<std::string>& ids) const {
+    std::multimap<std::string, std::string> out;
+    each_file(commit, [&](const std::string& id, const std::string& path) {
+        if (ids.count(id)) out.emplace(id, path);
+    });
     return out;
 }
 
@@ -229,6 +234,16 @@ std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vec
                 throw CheckError("info/attributes uses " + macro + " on this machine only, remove it first");
         }
     }
+    // Git passes over a .gitattributes file that a damaged repository has lost, and
+    // the marks in it would be missing. Reading them here ends with an error.
+    std::set<std::string> folders{""}, ids;
+    for (const std::string& p : paths)
+        for (size_t end = p.find('/'); end != std::string::npos; end = p.find('/', end + 1)) folders.insert(p.substr(0, end + 1));
+    each_file(commit, [&](const std::string& id, const std::string& path) {
+        const size_t name = path.rfind('/') + 1;
+        if (path.substr(name) == ".gitattributes" && folders.count(path.substr(0, name))) ids.insert(id);
+    });
+    each(ids, [](const std::string&, const std::string&) {});
     return ask({"--attr-source=" + commit}, paths);
 }
 
@@ -334,7 +349,7 @@ void Git::each(const std::set<std::string>& ids, const std::function<void(const 
     if (ids.empty()) return;
     std::string input;
     for (const auto& id : ids) input += id + "\n";
-    std::istringstream sizes(call({"cat-file", "--batch-check=%(objectsize)"}, input, "read the files"));
+    std::istringstream sizes(call({"cat-file", "--batch-check=%(objecttype) %(objectsize)"}, input, "read the files"));
     std::vector<std::string> some;
     unsigned long long sum = 0;
     const auto next = [&] {
@@ -344,7 +359,7 @@ void Git::each(const std::set<std::string>& ids, const std::function<void(const 
     };
     for (const auto& id : ids) {
         unsigned long long size = 0;
-        if (std::string line; !std::getline(sizes, line) || std::sscanf(line.c_str(), "%llu", &size) != 1)
+        if (std::string line; !std::getline(sizes, line) || std::sscanf(line.c_str(), "blob %llu", &size) != 1)
             throw CheckError("could not read file " + id);
         if (size > kBigFile) continue;
         some.push_back(id);

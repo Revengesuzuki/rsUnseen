@@ -22,7 +22,7 @@ bool svg(sv d) {
         else if (starts("<?")) end = d.find("?>");
         else if (starts("<!DOCTYPE")) {
             end = d.find('>');
-            if (d.find('[') < end) end = d.find('>', d.find("]"));  // it can define entities, each with a > of its own
+            if (d.substr(0, end).find('[') != sv::npos) end = d.find('>', d.find("]"));  // it can define entities, each with a > of its own
         } else break;
         if (end == sv::npos) return false;
         d.remove_prefix(d.find('>', end) + 1);
@@ -82,6 +82,20 @@ bool fits_name(sv path, sv data) {
         case Form::Lines: break;
     }
     return true;
+}
+
+std::string outside_tags(sv d) {
+    std::string out;
+    while (!d.empty()) {
+        const auto starts = [&](sv s) { return d.substr(0, s.size()) == s; };
+        const bool tag = starts("<") && !starts("<!--") && (!starts("<?") || starts("<?xml ")) && !starts("<![CDATA[");
+        const sv stop = starts("<!--") ? "-->" : starts("<?") ? "?>" : starts("<![CDATA[") ? "]]>" : tag ? ">" : "<";
+        const size_t end = std::min(d.find(stop, 1), d.size());
+        if (!tag) out += d.substr(0, end);
+        out += ' ';
+        d.remove_prefix(stop == "<" ? end : std::min(end + stop.size(), d.size()));
+    }
+    return out;
 }
 
 bool is_mostly_text(sv data) {
