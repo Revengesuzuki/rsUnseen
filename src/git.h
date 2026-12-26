@@ -4,6 +4,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace rsu {
@@ -28,6 +29,9 @@ struct Change {
     bool binary = false;
 };
 
+// Git looks for a zero byte in this part of a file only.
+bool is_binary(std::string_view data);
+
 enum class Mark { None, Generated, NotGenerated };
 
 class Git {
@@ -51,6 +55,9 @@ public:
                                              std::set<std::string> paths, size_t limit) const;
 
     std::map<std::string, std::string> blobs(const std::vector<std::string>& ids) const;
+
+    // Those of the files that are text to git and not empty.
+    std::set<std::string> texts(const std::vector<std::string>& ids) const;
 
 private:
     std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
