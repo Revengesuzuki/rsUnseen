@@ -23,6 +23,7 @@ const Group kGroups[] = {
     {Kind::Large, Shown::Closed, "Too large for the page"},
     {Kind::Large, Shown::MayClose, "Closed as large, unless the page loads the file on its own"},
     {Kind::Binary, Shown::Closed, "Binary, no content shown"},
+    {Kind::Picture, Shown::Partly, "Drawn as a picture, changed lines not shown"},
     {Kind::Submodule, Shown::Partly, "Submodules, changed lines not shown"},
     {Kind::Executable, Shown::Partly, "New executable files, mode not shown"},
     {Kind::FileType, Shown::Partly, "Symbolic links, old content not shown"},

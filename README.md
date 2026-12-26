@@ -2,9 +2,10 @@
 
 A pull request page on GitHub does not show everything that changes. For some
 files it prints a "Load Diff" button instead of the change, for example when it
-takes them for generated code or when the diff is long. It does not tell you that
-a new file is executable, and it stops after 3,000 files. You can approve all of
-that without having seen it.
+takes them for generated code or when the diff is long. It draws an SVG file as a
+picture and keeps the changed lines behind a button. It does not tell you that a
+new file is executable, and it stops after 3,000 files. You can approve all of that
+without having seen it.
 
 rsUnseen compares the same two commits with git and lists what the page left out:
 
@@ -49,14 +50,15 @@ jobs:
 The list goes to the job summary, and an error makes the check fail. On the pull
 request page the closed file gets a red cross in the file tree, and the error
 stands below the line in `.gitattributes` that closed it. GitHub keeps ten errors,
-the job summary has the rest. The action compiles rsUnseen first and needs no token.
+the job summary shows up to 100 and the job log all of them. The action compiles rsUnseen first and needs no token.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
 
 ## Run it yourself
 
-You need git 2.41 or newer, CMake 3.20 and a C++20 compiler.
+You need git 2.41, CMake 3.20 and a C++20 compiler, or newer ones. The oldest git it
+was tested with is 2.43.
 
 ```
 git clone https://github.com/Revengesuzuki/rsUnseen
@@ -69,8 +71,9 @@ build/rsunseen --repo path/to/project main feature
 With Visual Studio the program is `build\Release\rsunseen.exe`. `main` and
 `feature` are any two commits or branches of the project.
 
-`--help` lists the options. `--format json` is for scripts, and `--all` prints
-every file where the report stops after 20.
+`--help` lists the options. `--format json` is for scripts, see
+[docs/json-report.md](docs/json-report.md), and `--all` prints every file where the
+report stops after 20.
 
 ## What is an error
 
@@ -84,13 +87,18 @@ web/*.js linguist-generated
 The page then shows no change in `web/config.js`. A `// Code generated` line at
 the top of a Go file does the same without `.gitattributes`.
 
-This is the only error, and the exit code is 1. Most of the time somebody is
+A zero byte in the text of `web/config.js` is an error too. The page then says "Binary
+file not shown", and Node.js still runs the file. So is a move to a name like
+`config.pdf` or `config.svg`.
+
+These are the only errors, and the exit code is 1. Most of the time somebody is
 marking build output and means no harm. Put the mark in a pull request of its own,
 merge it first, and the check passes.
 
 There is no error when the old version of the file already said at its top that
 it is generated, or when the file moves into `vendor/` and the same pull request
-adds its Go module to `go.mod`.
+adds its Go module to `go.mod`. A Git LFS pointer that becomes the real file is no
+error either.
 
 ## What is a notice
 
@@ -107,7 +115,8 @@ one and no removed file was a lock file or has half of its words in it. Somebody
 still encode a change and put it into a real lock file. The report lists the file,
 but without a notice.
 
-Exit code 2 means that something could not be checked. The reason is on stderr.
+Exit code 2 means that something could not be checked, for example because a shallow
+clone has too little history. The reason is on stderr.
 
 ## How far to trust it
 
@@ -116,8 +125,8 @@ December 2026. [docs/display-rules.md](docs/display-rules.md) has the results. I
 GitHub changes the page, rsUnseen is wrong until it is updated, and
 [docs/page-check.md](docs/page-check.md) is the list to find that out.
 
-Long diffs are reported as "may be closed". Whether the page draws them depends on
-the size of the window and on scrolling.
+A long diff is listed as closed "unless the page loads the file on its own". That
+depends on the size of the window and on scrolling.
 
 Version 0.8.0 was tried on 25,542 merged changes from 130 public projects. Four got
 an error. One marks test output, and three are JavaScript files written by hand that
@@ -127,6 +136,10 @@ closed file had nothing to do with the removed ones.
 Version 0.9.0 only recognizes more lock files. It was tried on 1,071 of them, from
 source archives or written with pnpm, and recognized all but two. The changes above
 were not run again.
+
+The errors for zero bytes and moves to another kind of name are new in 0.10.0. They
+were tried on small repositories made for it, so nobody knows how many honest changes
+get one.
 
 With 0.5.0, the report was compared with what the page itself says about 797 files.
 One was different, and that is fixed.

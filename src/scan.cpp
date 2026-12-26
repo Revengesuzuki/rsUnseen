@@ -16,18 +16,21 @@ const std::string kSubmodule = "160000", kSymlink = "120000", kExecutable = "100
 
 bool is_file(const std::string& mode) { return mode == "100644" || mode == "100755" || mode == "100664"; }
 
-// Formats the GitHub docs list as rendered pictures. SVG is text to git.
-bool is_picture(const std::string& path) {
+// What the page does with a file goes by the ending of its name.
+enum class Form { Lines, Picture, Tiff, Never };
+
+Form form(const std::string& path) {
     std::string e;
     for (size_t i = path.rfind('.'); i != std::string::npos && i < path.size(); ++i)
         e += path[i] >= 'A' && path[i] <= 'Z' ? char(path[i] + 32) : path[i];
-    for (const char* p : {".png", ".jpg", ".jpeg", ".gif", ".psd"})
-        if (e == p) return true;
-    return false;
+    for (const char* p : {".svg", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp"})
+        if (e == p) return Form::Picture;
+    if (e == ".tif" || e == ".tiff") return Form::Tiff;  // a picture to the page, but Chrome cannot draw it
+    return e == ".pdf" ? Form::Never : Form::Lines;
 }
 
-// Git looks for a zero byte in the same part of a file.
-bool is_binary(const std::string& data) { return std::string_view(data).substr(0, 8000).find('\0') != std::string_view::npos; }
+// Git LFS keeps such a text in place of a file, and the page prints it.
+bool is_pointer(const std::string& data) { return data.rfind("version https://git-lfs.github.com/spec/", 0) == 0; }
 
 struct Side {
     bool generated = false;
@@ -150,7 +153,7 @@ std::array<std::string_view, 3> parts(std::string_view p) {
 void name_marks(const Git& git, const std::vector<Change>& changes, const std::map<std::string, Mark>& marks, Report& rep) {
     std::map<std::string, Item*> open;
     for (Item& i : rep.items)
-        if (i.hidden_here && marks.at(i.path) == Mark::Generated) open[i.path] = &i;
+        if (i.hidden_here && i.kind == Kind::Generated && marks.at(i.path) == Mark::Generated) open[i.path] = &i;
     std::vector<const Change*> files;
     for (const Change& c : changes)
         if (is_file(c.new_mode) && (c.new_path == ".gitattributes" || c.new_path.ends_with("/.gitattributes"))) files.push_back(&c);
@@ -194,6 +197,7 @@ const char* name(Kind k) {
         case Kind::Generated: return "generated";
         case Kind::Large: return "large";
         case Kind::Binary: return "binary";
+        case Kind::Picture: return "picture";
         case Kind::Deleted: return "deleted";
         case Kind::Submodule: return "submodule";
         case Kind::Executable: return "executable";
@@ -251,6 +255,12 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         return it == blobs.end() ? nullptr : &it->second;
     };
 
+    // Git says that a change is binary, but not whether the old file was.
+    std::set<std::string> maybe_text;
+    for (const Change& c : changes)
+        if (c.binary && is_file(c.old_mode) && is_file(c.new_mode) && form(c.old_path) == Form::Lines) maybe_text.insert(c.old_id);
+    const std::set<std::string> old_texts = git.texts({maybe_text.begin(), maybe_text.end()});
+
     const NewGoModules modules(git, changes, new_marks);
 
     // The page lists folders before files and ignores case.
@@ -288,7 +298,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
                 "file " + std::to_string(at + 1) + " of " + std::to_string(changes.size()) + ", the page stops after 3,000");
             if (c.old_mode == kNone && is_file(c.new_mode) && !c.binary && c.lines) arrived.push_back({rep.items.size() - 1, &c});
             // Only the question whether the change closed the file itself is left.
-            if (c.binary || !is_file(c.old_mode) || !is_file(c.new_mode)) continue;
+            if (!is_file(c.old_mode) || !is_file(c.new_mode)) continue;
         }
         if (c.old_mode == kSubmodule || c.new_mode == kSubmodule) {
             auto id = [](const std::string& s) { return s.substr(0, 10); };
@@ -300,7 +310,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             continue;
         }
         if (c.new_mode == kNone) {
-            add(Kind::Deleted, Shown::Closed, "the page says the file was deleted and keeps its content closed");
+            if (c.binary || c.lines) add(Kind::Deleted, Shown::Closed, "the page says the file was deleted and keeps its content closed");
             continue;
         }
         if (c.old_mode != kNone && (c.old_mode == kSymlink) != (c.new_mode == kSymlink))
@@ -312,11 +322,22 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             add(Kind::Executable, Shown::Partly, "new file with mode 100755, the page does not show the mode");
 
         if (c.old_id == c.new_id || !is_file(c.new_mode)) continue;
-        if (c.binary) {
-            if (!is_picture(c.new_path)) add(Kind::Binary, Shown::Closed, "binary file, the page shows no content");
+        if (!c.binary && c.lines == 0) continue;  // empty file
+        const Form look = form(c.new_path);
+        if (c.binary || look != Form::Lines) {
+            bool hidden_here = c.binary ? old_texts.count(c.old_id) > 0 : is_file(c.old_mode) && form(c.old_path) == Form::Lines;
+            if (hidden_here) {
+                const std::string old = git.blobs({c.old_id}).at(c.old_id);
+                hidden_here = !is_pointer(old) && !says_generated(old) && !side(c.old_path, old_marks.at(c.old_path), &old).generated;
+            }
+            if (!hidden_here && (!listed || (c.binary && look == Form::Picture))) continue;
+            Item& it = !c.binary && look != Form::Never ? add(Kind::Picture, Shown::Partly, "the page draws it as a picture, its lines come after a click")
+                       : c.binary                       ? add(Kind::Binary, Shown::Closed, "binary file, the page shows no content")
+                                                        : add(Kind::Binary, Shown::Closed, "text with the name of a PDF file, the page shows no content");
+            it.hidden_here = hidden_here;
+            if (hidden_here) it.proof += ", and that was not so before this change";
             continue;
         }
-        if (c.lines == 0) continue;  // empty file
 
         const Side now = side(c.new_path, new_marks.at(c.new_path), data(c.new_id));
         const std::string size = std::to_string(c.lines) + " diff lines, " + std::to_string(c.bytes) + " bytes";
@@ -358,7 +379,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     std::set<std::string> gone_ids;
     for (const Change& c : changes) {
         const bool moved = c.status == 'R' && is_file(c.new_mode);
-        if (!is_file(c.old_mode) || c.binary || (!moved && (is_file(c.new_mode) || !c.removed))) continue;
+        if (!is_file(c.old_mode) || c.binary || form(c.old_path) != Form::Lines || (!moved && (is_file(c.new_mode) || !c.removed))) continue;
         gone.push_back(&c);
         // Git prints no diff for a file that only moved, so nothing is known about its content yet.
         if (moved || needs(c.old_path, old_marks.at(c.old_path))) gone_ids.insert(c.old_id);

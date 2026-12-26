@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Fifteen pull requests made for the purpose held 260
+(`/pull/<number>/changes`). Eighteen pull requests made for the purpose held 334
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -127,6 +127,30 @@ and a CR went through. These are the limits of `gitattributesLineLength` in
 `git fsck`. A push was not tried. Git skips such a line, and so does rsUnseen, for
 a repository that has one from earlier. The page was not seen with one.
 
+## Pictures, PDF files and binary files
+
+#32, #33 and #34 have 74 files for this. The ending of the name decides, in upper or
+lower case:
+
+| Case | Page |
+| --- | --- |
+| Real `.svg`, `.png`, `.jpg`, `.gif`, `.bmp`, `.ico` or `.webp` | drawn as a picture |
+| Changed `.svg` | both pictures side by side, the lines only after a click on `<>` |
+| `.svg` with a mark, a generated name or 502 lines | drawn as a picture |
+| Text in `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`, `.ico`, `.tif`, `.tiff` or `.webp` | "Invalid image source." |
+| Real `.tif` | the same in Chrome |
+| `.pdf`, a real one or text | "Binary file not shown." |
+| Real `.psd` | "Binary file not shown." |
+| Text in `.psd`, `.ai`, `.avif`, `.eps`, `.heic`, `.svgz`, `.tga`, `.zip`, `.exe`, `.docx` and 13 others | open |
+| Text in `.stl`, `.geojson`, `.csv`, `.ipynb`, `.md` or `.mmd` | open |
+| Text file that gets a zero byte in the first 8,000, or loses its only one | "Binary file not shown." |
+| Zero byte after more than 8,000 bytes | open |
+| Text file saved again as UTF-16 | "Binary file not shown." |
+| Zero byte in a file with a generated name | "Binary file not shown." |
+| Git LFS pointer | open, the page prints the pointer |
+| Line with 15,000 letters | open, to the last letter |
+| Line ends that are only CR, or bytes that are not UTF-8 | open |
+
 ## Git attributes that do nothing here
 
 `-diff`, `binary` and `diff=binary` on a text file: the page stayed open in all
@@ -201,7 +225,6 @@ groups the files: the same file was drawn when it was loaded in another group.
 | Case | Page |
 | --- | --- |
 | Binary file | "Binary file not shown." |
-| PNG image | shown as a picture |
 | Deleted file | closed behind "Load Diff" |
 | Submodule | the two commit names, the names of the changed files with their line counts, or only how many there are. Never the lines |
 | Submodule with `ignore = all` in `.gitmodules` | shown, although git leaves it out |
@@ -213,8 +236,8 @@ repository on GitHub. The same pull request had `ignore = all`. In the data of
 the page for 21 other submodules the names were there for 1 to 26 changed files.
 For 224 to 2,966 there was only the number.
 
-JPEG, GIF and PSD are treated as pictures because GitHub's documentation lists
-them. Only PNG was looked at.
+Nobody has looked at a new symbolic link or at a file that becomes a submodule. The
+upload page of GitHub cannot make them.
 
 ## Errors of a workflow
 
