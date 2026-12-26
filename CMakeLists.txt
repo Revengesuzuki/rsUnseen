@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(rsUnseen VERSION 0.9.1 LANGUAGES CXX)
+project(rsUnseen VERSION 0.9.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,6 +17,9 @@ target_link_libraries(rsunseen_core PUBLIC Threads::Threads)
 add_executable(rsunseen src/main.cpp)
 target_link_libraries(rsunseen PRIVATE rsunseen_core)
 target_compile_definitions(rsunseen PRIVATE RSUNSEEN_VERSION="${PROJECT_VERSION}")
+if(MSVC)
+  target_sources(rsunseen PRIVATE src/utf8.manifest)
+endif()
 
 foreach(t rsunseen_core rsunseen)
   if(MSVC)

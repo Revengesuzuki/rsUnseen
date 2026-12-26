@@ -1,5 +1,18 @@
 # Changes
 
+## 0.9.2
+
+- In a shallow clone git can find a merge base that is too old, and the report could
+  miss an error. rsUnseen now stops with exit code 2 when the clone ends between the
+  two commits.
+- Windows: a junction to a subfolder of the project works, and so does a path with
+  letters that the code page of the machine does not have.
+- More invisible characters in file names are printed as codes, and so are bytes that
+  are not UTF-8.
+- The job summary no longer draws a formula when a line of a file has `` $`x`$ ``
+  in it, and stays below the 1 MiB where GitHub drops it.
+- The rules for names treat a line break in a name as Linguist does.
+
 ## 0.9.1
 
 - In a subfolder of the project, or with `--repo` on one, the report looked up
