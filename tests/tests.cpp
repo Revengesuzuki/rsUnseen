@@ -401,6 +401,8 @@ static void known_before() {
     auto shrunk = [&](const std::string& before, const std::string& after) { return said(repo.scan({{"a.js", {before}}}, {{"a.js", {after}}}))["a.js"]; };
     check(shrunk(rows(7000, 80) + sign, rows(3000, 80, 7) + sign) == quiet, "the old source map line came after 512,000 bytes");
     check(shrunk(rows(7000, 80), rows(3000, 80, 7) + sign) == error, "the source map line is new");
+    const std::string late = repo.scan({{"a.js", {rows(7000, 80) + sign}}}, {{"a.js", {rows(3000, 80, 7) + sign}}}).items.at(0).proof;
+    check(late.ends_with(sign.substr(0, sign.size() - 1) + ", it said so before this change, but after the 512,000 bytes that GitHub reads"), "the reason for it, got " + late);
     check(shrunk(rows(7000, 80) + std::string(900000, 'x') + "\n", rows(3000, 80, 7) + sign) == error, "a long line after 512,000 bytes is no sign");
 
     const std::string code = "package otel\n\nvar a = 1\nvar b = 2\nvar c = 3\nvar d = 4\n", path = "vendor/example.org/log/otel/log.go";
@@ -419,6 +421,35 @@ static void known_before() {
     check(moved({{"vendor/modules.txt", {list2}}}, {{"vendor/modules.txt", {list2 + "# x v1\nx\n"}}}) == error, "the package was there before");
     check(moved({{"go.mod", {mod2}}}, {{"go.mod", {mod2 + "// x\n"}}}) == error, "the module was there before");
     check(moved({}, {{".gitattributes", {"go.mod linguist-generated\n"}}}) == error, "go.mod is closed as well");
+    const std::string package = "example.org/log/otel";
+    const auto old_list = [&](const std::string& s) { return moved({{"vendor/modules.txt", {s}}}, {}); };
+    check(old_list(package + "\n" + list) == error, "the package was in the first line");
+    check(old_list(list2.substr(0, list2.size() - 1)) == error, "the package was in a last line without its end");
+    check(old_list(list + package + "\r\n") == error, "the package was in a line that ends in CRLF");
+    check(old_list(list + package + "2\n" + package + "\n") == error, "the package came after one that starts like it");
+    check(old_list(list + package + "/x\nx/" + package + "\n") == quiet, "only longer names were there");
+    const auto new_module = [&](const std::string& entry, const std::string& need) { return moved({}, {{"vendor/modules.txt", {list + entry}}, {"go.mod", {mod + need}}}); };
+    check(new_module("# " + package + " v1.0.0\n" + package + "\n", "require " + package + " v1.0.0\n") == quiet, "the module is one package");
+    check(new_module("# example.org/log v1.2.0\r\n" + package + "\r\n", "require example.org/log v1.2.0\r\n") == quiet, "lines that end in CRLF");
+    check(new_module("# example.org/other v1.2.0\n" + package + "\n", "require example.org/other v1.2.0\n") == error, "the package is not part of the module above it");
+    check(new_module(package + "\n", "require example.org/log v1.2.0\n") == error, "no module stands above the package");
+    check(new_module("# example.org/log v1.2.0\n" + package + "\n", "// example.org/log is good\n") == error, "go.mod only talks about the module");
+    check(moved({{"go.mod", {mod + "// example.org/log is good\n"}}}, {}) == quiet, "the old go.mod only talked about the module");
+    {
+        Tree a{{"log.go", {code + "var e = 5\n"}}, {"vendor/modules.txt", {list}}}, b{{path, {code + "var e = 6\n"}}, {"go.mod", {mod2}}, {"vendor/modules.txt", {list2}}};
+        check(said(repo.scan(a, b))[path] == error, "there was no go.mod before");
+        Tree deep_a, deep_b;
+        a["go.mod"] = {mod};
+        std::string why;
+        for (const rsu::Item& i : repo.scan(a, b).items)
+            if (i.path == path) why = i.proof;
+        check(why.ends_with(", go.mod adds the module example.org/log in this change"), "the reason for it, got " + why);
+        for (const auto& [p, f] : a) deep_a["cmd/x/" + p] = f;
+        for (const auto& [p, f] : b) deep_b["cmd/x/" + p] = f;
+        check(said(repo.scan(deep_a, deep_b))["cmd/x/" + path] == quiet, "a module in a subfolder");
+        deep_b["cmd/x/go.mod"] = {mod};
+        check(said(repo.scan(deep_a, deep_b))["cmd/x/" + path] == error, "a module in a subfolder that does not name it");
+    }
 }
 
 // A file is deleted and a rewritten one arrives closed. Not an error, but the
@@ -853,6 +884,14 @@ static void own_settings() {
     };
     user_sets("diff.renameLimit", "1");
     expect(repo.scan(a, b), moved, "diff.renameLimit");
+    // Git stops looking for moved files when there are more of them than the limit.
+    Tree before, after = mark;
+    std::map<std::string, std::string> all;
+    for (int i = 100; i < 250; ++i) {
+        const std::string n = std::to_string(i), text = n + std::string(60, char('a' + i % 26)) + "\n" + n + "\n" + n + "\n";
+        before[n + ".txt"] = {text}, after[n + ".gen"] = {text + "1\n"}, all[n + ".gen"] = "generated closed*";
+    }
+    expect(repo.scan(before, after), all, "150 moved files");
     user_sets("core.bigFileThreshold", "100");
     expect(repo.scan({{"a.gen", {rows(30, 20)}}}, {{"a.gen", {rows(30, 20, 6)}}, {".gitattributes", mark.at(".gitattributes")}}), {{"a.gen", "generated closed*"}},
            "core.bigFileThreshold");
@@ -886,6 +925,7 @@ static void size_limits() {
               std::to_string(s.lines) + " lines, " + std::to_string(s.bytes) + " bytes, " + std::to_string(s.files) + " files");
     check(!rsu::too_large(3383, 157831, 2) && !rsu::too_large(20000, 180000, 1), "two files are loaded one by one");
     check(rsu::too_large(20001, 180000, 1), "over 20,000 lines is always closed");
+    check(!rsu::too_large(1000, 0, 3) && rsu::too_large(1001, 0, 3) && !rsu::too_large(0, 17142, 7) && rsu::too_large(0, 17143, 7), "3,000 lines and 120,000 bytes for all files together");
 }
 
 static void links() {
@@ -899,6 +939,152 @@ static void links() {
     auto r = repo.scan(a, b);
     expect(r, {{"to_link", kind}, {"short", kind}, {"long", kind + ", large may be closed"}}, "links in a longer list");
     check(rsu::text_report(r, true).find("to_link  +1 -500") != std::string::npos, "the lines a link replaced are counted");
+}
+
+// Changes that the page shows, but not all of what they are. Public pull requests and #44 showed what it leaves out.
+static void half_shown() {
+    Repo repo("half");
+    const auto proofs = [&](const Tree& a, const Tree& b) {
+        std::string s;
+        for (const rsu::Item& i : repo.scan(a, b).items) s += i.path + " " + name(i.kind) + " " + name(i.shown) + ": " + i.proof + "\n";
+        return s;
+    };
+    const auto same = [&](const Tree& a, const Tree& b, const std::string& want, const std::string& title) {
+        const std::string got = proofs(a, b);
+        check(got == want, title + " should be\n" + want + "got\n" + got);
+    };
+    const std::string script = rows(30, 20), edited = script + "x\n", c1(40, '1'), c2(40, '2');
+    const auto mode = [](const std::string& path, const std::string& from, const std::string& to) { return path + " executable partly shown: moved file, its mode changed from " + from + " to " + to + " and the page does not show that\n"; };
+
+    // "File renamed without changes."
+    same({{"a.sh", {script}}}, {{"b.sh", {script, "100755"}}}, mode("b.sh", "100644", "100755"), "a moved file that can be run now");
+    same({{"a.sh", {script}}}, {{"b.sh", {edited, "100755"}}}, mode("b.sh", "100644", "100755"), "a moved and edited file that can be run now");
+    same({{"a.sh", {script, "100755"}}}, {{"b.sh", {script}}}, mode("b.sh", "100755", "100644"), "a moved file that can no longer be run");
+    same({{"a.sh", {script, "100755"}}}, {{"b.sh", {edited, "100755"}}}, "", "a moved file with its old mode");
+    same({{"a.sh", {script}}}, {{"b.sh", {edited}}}, "", "a moved file that is no program");
+    same({{"a.sh", {script}}}, {{"a.sh", {edited, "100755"}}}, "", "the page shows a new mode when the name stays");
+    same({{"a.sh", {script}}}, {{"b.sh", {script, "120000"}}}, "a.sh deleted closed: the page says the file was deleted and keeps its content closed\nb.sh symlink partly shown: new symbolic link, only an icon in the file tree says so\n", "a link takes the content of a file");
+
+    // The name of the file it points to looks like a text file with one line.
+    same({{"a", {"x", "120000"}}, {"c", {"x", "120000"}}, {"d", {"x", "120000"}}, {"f", {"1\n"}}}, {{"a", {"y", "120000"}}, {"b", {"../../x", "120000"}}, {"c", {"x", "120000"}}, {"e", {"x", "120000"}}, {"f", {"2\n"}}},
+         "a symlink partly shown: symbolic link with a new target, only an icon in the file tree says that it is one\nb symlink partly shown: new symbolic link, only an icon in the file tree says so\n", "links");
+
+    // Three lines about a file that is somewhere else.
+    const auto pointer = [](char id, const std::string& more = "") { return "version https://git-lfs.github.com/spec/v1\n" + more + "oid sha256:" + std::string(64, id) + "\nsize 5\n"; };
+    const std::string lfs = " lfs partly shown: Git LFS pointer, the page shows it and not the content of the file\n";
+    std::string longest;
+    for (int i = 0; i < 9; ++i) longest += "ext-" + std::to_string(i) + "-x sha256:" + std::string(64, 'b') + "\n";
+    same({{"a.bin", {pointer('1')}}, {"b.js", {script}}, {"d.bin", {pointer('1')}}, {"e.bin", {pointer('1')}}, {"f.bin", {pointer('1')}}},
+         {{"a.bin", {pointer('2')}}, {"b.js", {pointer('3')}}, {"c.bin", {pointer('4', longest)}}, {"d.bin", {script}}, {"f.bin", {pointer('1') + "x\n"}}, {"g.bin", {pointer('1')}}},
+         "a.bin" + lfs + "b.js" + lfs + "c.bin" + lfs, "Git LFS pointers, one for a file that was text before");
+    same({}, {{"a.bin", {pointer('1', longest + "ext-9-x sha256:" + std::string(64, 'b') + "\n")}}}, "a.bin" + lfs, "a pointer with all ten extensions");
+    const auto sized = [&](size_t size) { return pointer('1', "ext-0-" + std::string(size - pointer('1').size() - 79, 'x') + " sha256:" + std::string(64, 'b') + "\n"); };
+    check(sized(1023).size() == 1023 && sized(1024).size() == 1024, "the sizes of the next pointers");
+    same({}, {{"a.bin", {sized(1023)}}, {"b.bin", {sized(1024)}}}, "a.bin" + lfs, "Git LFS takes no pointer of 1,024 bytes");
+    same({}, {{"a.png", {pointer('1')}}, {"b.pdf", {pointer('1')}}, {"c.sh", {pointer('1'), "100755"}}, {"d.lock", {pointer('1')}}, {".gitattributes", {"d.lock linguist-generated\n"}}},
+         "a.png picture partly shown: the page draws it as a picture, its lines come after a click\n"
+         "b.pdf binary closed: text with the name of a PDF file, the page shows no content\n"
+         "c.sh executable partly shown: new file with mode 100755, the page does not show the mode\nc.sh" + lfs +
+             "d.lock" + lfs + "d.lock generated closed: linguist-generated is set for it in .gitattributes\n", "pointers that have something else as well");
+
+    // For a submodule under a new name the page says "updated from 0000000".
+    same({{"a", {c1, "160000"}}}, {{"b", {c1, "160000"}}}, "b submodule partly shown: moved here and still at 1111111111, the page says that it was updated\n", "a submodule with a new name");
+    same({{"a", {c1, "160000"}}}, {{"a", {c2, "160000"}}}, "a submodule partly shown: moved from 1111111111 to 2222222222, the page does not show the changed lines\n", "a submodule at another commit");
+}
+
+// Every reason in the report, word for word, and the cases next to each rule.
+static void reasons() {
+    Repo repo("reasons");
+    const auto list = [&](const Tree& a, const Tree& b) {
+        std::string s;
+        for (const rsu::Item& i : repo.scan(a, b).items)
+            s += i.path + (i.hidden_here ? " ERROR " : i.notice ? " NOTICE " : " ") + std::to_string(i.line) + ": " + i.proof + "\n";
+        return s;
+    };
+    const auto same = [&](const Tree& a, const Tree& b, const std::string& want, const std::string& title) {
+        const std::string got = list(a, b);
+        check(got == want, title + ": the report should be\n" + want + "got\n" + got);
+    };
+    const std::string now = ", and that was not so before this change\n", c1 = "1234567890" + std::string(30, 'a'), c2 = "2345678901" + std::string(30, 'b'), go = "package x\n\nvar a = ", deleted = " 1: the page says the file was deleted and keeps its content closed\n";
+    same({{"a.go", {go + "1\n"}}, {"b.html", {"<p>\n"}}, {"c.go", {go + "1\n"}}, {"package-lock.json", {"1\n"}}},
+         {{"a.go", {"// Code generated by x\n" + go + "2\n"}}, {"b.html", {"<p>\n<meta name=generator content=groff>\n"}}, {"c.go", {"//\n//\n// Code generated by x\n" + go + "2\n"}}, {"package-lock.json", {"2\n"}}},
+         "a.go ERROR 1: GitHub detects it as generated (Go generated header), line 1: // Code generated by x" + now + "b.html ERROR 1: GitHub detects it as generated (HTML generator tag)" + now +
+             "c.go ERROR 3: GitHub detects it as generated (Go generated header), line 3: // Code generated by x" + now + "package-lock.json 1: GitHub detects it as generated (lock file): package-lock.json\n",
+         "generated files");
+    same({{"a", {c1, "160000"}}, {"link", {"x", "120000"}}, {"to_file", {"x", "120000"}}, {"to_link", {"1\n"}}}, {{"b", {c2, "160000"}}, {"to_file", {"1\n"}}, {"to_link", {"x", "120000"}}},
+         "a 1: submodule removed, it was at 1234567890\nb 1: new submodule at 2345678901\nlink" + deleted +
+             "to_file 1: a symbolic link became a file, the page does not show where the link pointed and may call the file deleted\n"
+             "to_link 1: a file became a symbolic link, the page does not show the content it had\n",
+         "links and submodules");
+    same({{"a.png", {pictures.at("png")}}, {"b.bin", {"\0"s}}, {"c", {""}}}, {}, "a.png" + deleted + "b.bin" + deleted, "deleted files");
+    same({}, {{"a.gen", {""}}, {".gitattributes", {"*.gen linguist-generated\n"}}}, "", "a new empty file with a mark");
+    const std::string wide = std::string(400, 'x') + ";\n";  // more than 110 letters for each line
+    same({{"a.js", {wide + "1\n"}}}, {{"a.js", {wide + "2\n"}}}, "a.js 1: GitHub detects it as generated (minified file): average line is 134 characters\n", "a file that was minified before");
+
+    // Lines and bytes of long diffs.
+    const std::string size = " diff lines, ", first = ", but it is the first file on the page, which usually opens\n";
+    same({}, {{"a", {rows(19999, 2)}}}, "", "20,000 diff lines");
+    same({}, {{"a", {rows(20000, 2)}}}, "a 1: 20001" + size + "80020 bytes, over the limit of 20,000 lines\n", "20,001 diff lines");
+    const std::string big = rows(1200, 2), long_diff = " 1: 1201" + size + "4819 bytes";
+    const auto opens = [&](const std::string& top, const std::string& other, const std::string& third) {
+        const std::map<std::string, std::string> all{{top, first}, {other, "\n"}, {third, "\n"}};
+        std::string want;
+        for (const auto& [p, end] : all) want += p + long_diff + end;
+        same({}, {{top, {big}}, {other, {big}}, {third, {big}}}, want, top + " is the first file on the page");
+    };
+    opens("a/x", "b", "c"), opens("b/x", "a", "c"), opens("c/x", "a", "b"), opens("B/x", "a", "c"), opens("_/x", "A/x", "z"), opens("_/x", "Z/x", "z"), opens("B/z", "c/a", "d"), opens("a", "b", "c");
+
+    // What the first lines of the old file say about it. One change holds them all, because every call of git takes time.
+    std::vector<std::pair<std::string, bool>> tops{
+        {"/* x\ngenerated, do not edit\n*/\n", true}, {"/* x */\ngenerated, do not edit\n", false}, {"// x\ngenerated, do not edit\n", false},
+        {"#include generated, do not edit\n", false}, {"#includx generated, do not edit\n", true}, {"# generate, do not edit\n", false}, {"# do not edit\n", false},
+        {"# in this autogenerated file\n", false}, {"# 1234567autogenerated\n", true}, {"# in this autogenerated file, autogenerated\n", true}};
+    for (const std::string s : {"//", "#", "/*", "*", "<!--", "--", ";", "%"}) tops.push_back({s + " generated, do not \r\n \t" + s + " edit\r\n", true});
+    for (const std::string s : {"/ ", "- ", "<!- ", "", "'"}) tops.push_back({s + "generated, do not edit\n", false});
+    std::string above;
+    for (int i = 0; i < 19; ++i) above += "#\n";
+    tops.push_back({above + "# generated, do not edit\n", true}), tops.push_back({above + "#\n# generated, do not edit\n", false});
+    for (const std::string s : {"do not edit", "don't edit", "do not modify", "not be edited", "automatically generated", "auto-generated", "autogenerated", "code generated by", "file is generated by", "file was generated by", "@generated"})
+        tops.push_back({"# generated " + s + "\n", true}), tops.push_back({"# generated " + s.substr(0, s.size() - 1) + "\n", false}), tops.push_back({"# generated " + s.substr(1) + "\n", false});
+    Tree old, edited;
+    std::string want;
+    for (size_t i = 0; i < tops.size(); ++i) {
+        const std::string name = std::to_string(100 + i);
+        old[name] = {tops[i].first + "1\n"}, edited[name] = {tops[i].first + "2\n"};
+        want += name + (tops[i].second ? " 1: linguist-generated is set for it in x, its header said that it is generated before this change\n" : " ERROR 1: linguist-generated is set for it in x, and that was not so before this change\n");
+    }
+    edited[".gitattributes"] = {"1* linguist-generated\n"};
+    std::string got = list(old, edited);
+    for (const std::string s : {".gitattributes, line 1", ".gitattributes"})
+        for (size_t p = got.find(s); p != std::string::npos; p = got.find(s, p)) got.replace(p, s.size(), "x");
+    check(got == want, "what the old headers say should be\n" + want + "got\n" + got);
+
+    // The line that closed a file, when more than one .gitattributes file marks it.
+    const std::string set = "linguist-generated is set for it in ";
+    same({{"a/f", {"1\n"}}, {"a/.gitattributes", {"f -linguist-generated\n"}}}, {{"a/f", {"2\n"}}, {".gitattributes", {"#\na/f linguist-generated\n"}}},
+         "a/.gitattributes" + deleted + "a/f ERROR 1: " + set + ".gitattributes, line 2" + now, "one of them was deleted");
+    same({{"a/f", {"1\n"}}}, {{"a/f", {"2\n"}}, {"a/.gitattributes", {"#\nf linguist-generated\n"}}, {".gitattributes", {"a/f linguist-generated\n"}}}, "a/f ERROR 1: " + set + "a/.gitattributes, line 2" + now, "the closest one counts");
+    Tree before, after;
+    for (const std::string d : {"a/", "b/"})
+        for (const std::string f : {"1", "2", "3", "4"}) before[d + f] = {"1\n"}, after[d + f] = {"2\n"}, after[d + ".gitattributes"].content += f + " linguist-generated\n";
+    const auto marked = repo.scan(before, after);
+    check(marked.items.size() == 8 && std::count_if(marked.items.begin(), marked.items.end(), [](const rsu::Item& i) { return i.mark_line > 0; }) == 5, "five lines are named, also from two files");
+
+    // Notices.
+    const std::string gen = "z.gen.js", mark = "*.gen.js linguist-generated\n", closed = " NOTICE 1: " + set + ".gitattributes, and this change ", code = "one two three four five six seven eight nine ten\n", back = "ten nine eight seven six five four three two one\n\0"s;
+    same({{"a.js", {"1\n"}}}, {{gen, {"2\n"}}, {".gitattributes", {mark}}}, "a.js" + deleted + gen + closed + "removes a.js\n", "one removed file");
+    same({{"a.js", {rows(9, 20)}}, {"b.js", {rows(8, 20)}}}, {{"c.js", {rows(9, 20)}}, {"d.js", {rows(8, 20)}}, {gen, {"2\n"}}, {".gitattributes", {mark}}}, gen + closed + "moves 2 open files, among them a.js\n", "two moved files");
+    same({{"a.css", {"1\n"}}, {"b.css", {"1\n"}}, {"c.css", {"1\n"}}}, {{gen, {"2\n"}}, {".gitattributes", {mark}}}, "a.css" + deleted + "b.css" + deleted + "c.css" + deleted + gen + closed + "removes 3 open files, among them a.css\n", "the first of equal files");
+    same({{"p/.a.js", {"1\n"}}, {"q/.b.js", {rows(9, 20)}}}, {{"r/.a.gen.js", {"2\n"}}, {".gitattributes", {mark}}}, "p/.a.js" + deleted + "q/.b.js" + deleted + "r/.a.gen.js" + closed + "removes 2 open files, among them p/.a.js\n", "names that start with a dot");
+    const std::string binary = " NOTICE 1: binary file, the page shows no content, and this change removes ", unseen = " 1: binary file, the page shows no content\n";
+    same({{"a.js", {code}}}, {{"b.dat", {back}}}, "a.js" + deleted + "b.dat" + binary + "a.js\n", "a binary file with ten words");
+    same({{"a.js", {code.substr(4)}}}, {{"b.dat", {back}}}, "a.js" + deleted + "b.dat" + unseen, "a binary file with nine words");
+    same({{"a.js", {"one two three\n"}}}, {{"b.pdf", {"%PDF- one two three\n"}}}, "a.js" + deleted + "b.pdf NOTICE 1: text with the name of a PDF file, the page shows no content, and this change removes a.js\n", "a PDF file with three words");
+    same({{"a", {code}}, {"b/.js", {code}}}, {{"c", {"\0"s}}, {"d.js", {"\0"s}}}, "a" + deleted + "b/.js" + deleted + "c" + unseen + "d.js" + unseen, "files without an ending");
+    same({{"a.js", {code}}}, {{"s.png", {back}}, {gen, {"2\n"}}, {".gitattributes", {mark}}}, "a.js" + deleted + "s.png" + binary + "a.js\n" + gen + closed + "removes a.js\n", "a binary and a marked file");
+    const auto last = repo.scan({{"a.css", {"1\n"}}}, {{"x.gen.js", {"2\n"}}, {"y.gen.js", {"3\n"}}, {".gitattributes", {mark}}});
+    const auto two = last.notices();
+    check(two.size() == 2 && two[0]->path == "x.gen.js", "notices of the same kind keep their order");
 }
 
 // What the limits of the page are compared with. Every line counts with its line end and the sign in
@@ -924,15 +1110,17 @@ static void sizes() {
 
 static void past_the_limit() {
     Repo repo("many");
-    Tree a{{"z.txt", {"1\n"}}, {"z.gen", {"1\n"}}}, b{{"z.txt", {"2\n"}}, {"z.gen", {"2\n"}}, {"zz.sh", {"x\n", "100755"}}};
+    const std::string known = "// Code generated by x\n\n";
+    Tree a{{"z.txt", {"1\n"}}, {"z.gen", {"1\n"}}, {"z.go", {known + "1\n"}}}, b{{"z.txt", {"2\n"}}, {"z.gen", {"2\n"}}, {"z.go", {known + "2\n"}}, {"zz.sh", {"x\n", "100755"}}};
     for (int i = 0; i < 2999; ++i) b["f" + std::to_string(i)] = {"1\n"};
     b[".gitattributes"] = {"*.gen linguist-generated\n"};
     auto r = repo.scan(a, b);
-    expect(r, {{"z.gen", "past-limit closed, generated closed*"}, {"z.txt", "past-limit closed"}, {"zz.sh", "past-limit closed"}},
+    expect(r, {{"z.gen", "past-limit closed, generated closed*"}, {"z.go", "past-limit closed"}, {"z.txt", "past-limit closed"}, {"zz.sh", "past-limit closed"}},
            "more than 3,000 files");
-    check(rsu::text_report(r, false).find("first 3,000 files. This pull request has 3003.") != std::string::npos, "the report says so");
-    b.erase("f0"), b.erase("f1"), b.erase("f2");
-    expect(repo.scan(a, b), {{"z.gen", "generated closed*"}, {"zz.sh", "executable partly shown"}}, "3,000 files");
+    check(r.items.back().path == "zz.sh" && r.items.back().proof == "file 3004 of 3004, the page stops after 3,000", "the number of the file, got " + r.items.back().proof);
+    check(rsu::text_report(r, false).find("first 3,000 files. This pull request has 3004.") != std::string::npos, "the report says so");
+    b.erase("f0"), b.erase("f1"), b.erase("f2"), b.erase("f3");
+    expect(repo.scan(a, b), {{"z.gen", "generated closed*"}, {"z.go", "generated closed"}, {"zz.sh", "executable partly shown"}}, "3,000 files");
 
     // A rewritten file can also hide behind 3,000 others. No mark is needed there.
     auto notices = [&](const Tree& before, const Tree& after) {
@@ -1151,6 +1339,143 @@ static void program(const std::string& exe) {
     check(local("a -gen\n", macro) == 2, "local use of a macro that is switched off is refused");
     check(rsu::run_process({exe, "--repo", d + "/sub", base, macro}).status == 2, "local marks are found from a subfolder");
     check(local("a filter=lfs -text\n", macro) == 0, "other local attributes are fine");
+}
+
+// Starting another program, with more text in both directions than a pipe holds.
+static void processes() {
+    const auto is = [](const rsu::ProcessResult& r, int status, const std::string& out, const std::string& err, const std::string& title) {
+        check(r.status == status && r.out == out && r.err == err, title + ", got " + std::to_string(r.status) + ", " + std::to_string(r.out.size()) + " bytes and " + r.err.substr(0, 200));
+    };
+    const std::string much = rows(40000, 80);
+    is(rsu::run_process({"git", "stripspace"}, much), 0, much, "", "3 MB through another program");
+    const auto missing = rsu::run_process({"rsunseen-no-such-program"});
+#ifdef _WIN32
+    check(missing.status != 0 && missing.err == "cannot start rsunseen-no-such-program", "a program that is not there, got " + missing.err);
+#else
+    check(missing.status != 0 && missing.err == "cannot start rsunseen-no-such-program: No such file or directory", "a program that is not there, got " + missing.err);
+    is(rsu::run_process({"sh", "-c", "echo out; echo \"$1\" >&2; exit 7", "sh", "a  \"b\""}), 7, "out\n", "a  \"b\"\n", "both outputs and the exit code");
+    is(rsu::run_process({"sh", "-c", "cat >&2"}, much), 0, "", much, "3 MB of errors");
+    is(rsu::run_process({"true"}, much), 0, "", "", "a program that does not read");
+    is(rsu::run_process({"sh", "-c", "kill -9 $$"}), 137, "", "", "a program that gets killed");
+    is(rsu::run_process({"sh", "-c", "kill -PIPE $$; echo more"}), 141, "", "", "a broken pipe ends the other program as usual");
+#endif
+#ifdef __linux__
+    const auto open = [] { return std::distance(fs::directory_iterator("/proc/self/fd"), fs::directory_iterator()); };
+    const auto before = open();
+    rsu::run_process({"true"}), rsu::run_process({"rsunseen-no-such-program"});
+    check(open() == before, "no pipe stays open");
+#endif
+}
+
+// What stops a check, and what is left behind.
+static void stops() {
+    Repo repo("stops");
+    const auto why = [](const std::function<void()>& f) -> std::string {
+        try {
+            return f(), "";
+        } catch (const rsu::CheckError& e) {
+            return e.what();
+        }
+    };
+    const auto is = [](const std::string& got, const std::string& want) { check(got == want, "the reason should be " + want + ", got " + got); };
+    const std::string one = repo.commit({{"a", {"1\n"}}}), other = repo.commit({{"b", {"1\n"}}});
+    const rsu::Git git(repo.dir.string());
+    is(why([&] { git.commit("nope"); }), "could not find commit nope");
+    is(why([&] { git.commit("-x"); }), "\"-x\" is not a commit name");
+    is(why([&] { git.merge_base(one, other); }), "could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)");
+    is(why([&] { git.each_file(std::string(40, '1'), [](const std::string&, const std::string&) {}); }).substr(0, 27), "could not list the files: f");
+    is(why([&] { rsu::Git((repo.dir / "nope").string()); }).substr(0, 32), "could not read the repository: f");
+    check(rsu::is_binary(std::string(7999, 'x') + '\0') && !rsu::is_binary(std::string(8000, 'x') + '\0'), "a zero byte counts in the first 8,000");
+
+    const fs::path file = repo.dir / ".git" / "info" / "attributes";
+    fs::create_directories(file.parent_path());
+    const auto local = [&](const std::string& text) { std::ofstream(file, std::ios::binary) << text; };
+    for (const std::string s : {"a linguist-generated", "a -linguist-generated", "a !linguist-generated", "a linguist-generated=true"}) {
+        local(s + "\n");
+        const std::string got = why([&] { rsu::Git(repo.dir.string()); }), end = " sets linguist-generated on this machine only, remove it first";
+        check(got.ends_with(end) && got.find("attributes sets") != std::string::npos, s + " in info/attributes, got " + got);
+    }
+    local("a gen\n");
+    const std::string macro = repo.commit({{"a", {"1\n"}}, {".gitattributes", {" [attr]gen linguist-generated\n"}}});
+    is(why([&] { rsu::Git(repo.dir.string()).marks(macro, {"a"}); }), "info/attributes uses gen on this machine only, remove it first");
+    fs::remove(file);
+
+    // Git gets the end of a .gitattributes file from a file of its own.
+    const std::string usual = fs::temp_directory_path().string();
+    const fs::path own = repo.dir / "tmp";
+    fs::create_directories(own);
+    for (const char* key : {"TMPDIR", "TMP"}) set_env(key, own.string());
+    const auto marked = repo.scan({{"a", {"1\n"}}}, {{"a", {"2\n"}}, {".gitattributes", {"a linguist-generated\n"}}});
+    const bool used = fs::equivalent(fs::temp_directory_path(), own);
+    for (const char* key : {"TMPDIR", "TMP"}) set_env(key, usual);
+    check(used && marked.items.at(0).mark_line == 1 && fs::is_empty(own), "no file stays in the folder for temporary files");
+
+#ifndef _WIN32
+    // Another git first in PATH, which only says that it has another version.
+    const std::string path = std::getenv("PATH");
+    std::string real = rsu::run_process({"sh", "-c", "command -v git"}).out;
+    real.pop_back();
+    fs::create_directories(repo.dir / "bin");
+    std::ofstream(repo.dir / "bin" / "git") << "#!/bin/sh\n[ \"$1\" = --version ] || exec " << real << " \"$@\"\necho \"$RSUNSEEN_TEST_GIT\"\n[ -n \"$RSUNSEEN_TEST_GIT\" ] || echo broken >&2 && [ -n \"$RSUNSEEN_TEST_GIT\" ]\n";
+    fs::permissions(repo.dir / "bin" / "git", fs::perms::owner_all);
+    set_env("PATH", (repo.dir / "bin").string() + ":" + path);
+    const auto version = [&](const std::string& s) { return set_env("RSUNSEEN_TEST_GIT", s), why([&] { rsu::Git(repo.dir.string()); }); };
+    for (const std::string s : {"git version 2.41.0", "git version 2.43.0.windows.1", "git version 3.0.0", "git version 2.39.5 (Apple Git-154)", "git version 2.40.9", "git version 1.50.0", "git version x"}) {
+        const bool good = s.find(" 2.4") != std::string::npos ? s.find("2.40") == std::string::npos : s.find(" 3.") != std::string::npos;
+        is(version(s), good ? "" : "git 2.41 or newer is needed, this is \"" + s + "\"");
+    }
+    is(version(""), "git is not available: broken");
+    set_env("PATH", path);
+#endif
+}
+
+static void options(const std::string& exe) {
+    Repo repo("options");
+    const std::string d = repo.dir.string();
+    const auto run = [&](std::vector<std::string> a) {
+        a.insert(a.begin(), exe);
+        rsu::ProcessResult r = rsu::run_process(a);
+        std::erase(r.err, '\r');  // Windows writes one in front of every line end
+        return r;
+    };
+    const auto shows = [](const rsu::ProcessResult& r, int status, const std::string& out, const std::string& err, const std::string& title) {
+        check(r.status == status && r.out == out && r.err == err, title + ", got " + std::to_string(r.status) + "\n" + r.out + r.err);
+    };
+    Tree a, b{{".gitattributes", {"*.js linguist-generated\n"}}};
+    for (int i = 10; i < 31; ++i) a[std::to_string(i) + ".js"] = {"// @generated\n1\n"}, b[std::to_string(i) + ".js"] = {"// @generated\n2\n"};
+    a["x.js"] = {"1\n"}, b["x.js"] = {"2\n"};
+    const std::string base = repo.commit(a), head = repo.commit(b, base), same = repo.commit(a, base);
+
+    const auto help = run({"--help"});
+    check(help.status == 0 && help.err.empty() && help.out.rfind("usage: rsunseen [options] <base> <head>\n\nLists the changes", 0) == 0, "--help, got\n" + help.out);
+    for (const char* s : {"\nkeeps closed.", "\n  --repo <dir> ", "\n  --format <name> ", "\n  --all ", "\n  --direct ", "\n  --version ", "\n  --help ", "\nexit code: 0 ", "\n           1 a file", "\n           2 the check"})
+        check(help.out.find(s) != std::string::npos, "--help has a line that starts with "s + s);
+    shows(run({"-h"}), 0, help.out, "", "-h"), shows(run({}), 2, "", help.out, "no commits"), shows(run({base, head, head}), 2, "", help.out, "three commits");
+    const auto version = run({"--version"});
+    check(version.status == 0 && version.out.rfind("rsunseen ", 0) == 0 && version.out.ends_with(" (Linguist rules "s + rsu::kLinguistVersion + ")\n"), "--version, got " + version.out);
+    shows(run({"-x", base, head}), 2, "", "rsunseen: unknown or incomplete option -x\n", "an option that does not exist");
+    shows(run({base, head, "--repo"}), 2, "", "rsunseen: unknown or incomplete option --repo\n", "an option without its value");
+    shows(run({"--format", "xml", base, head}), 2, "", "rsunseen: unknown format xml\n", "an unknown format");
+    shows(run({"--repo", d, "", head}), 2, "", "rsunseen: \"\" is not a commit name\n", "an empty name");
+
+    const auto text = run({"--repo", d, base, head}), all = run({"--repo", d, "--all", base, head}), page = run({"--repo", d, "--format", "github", base, head});
+    check(text.status == 1 && text.out.find("\n  and 1 more, use --all to list them\n") != std::string::npos && text.out.find("30.js") == std::string::npos, "20 files, got\n" + text.out);
+    check(all.status == 1 && all.out.find("use --all") == std::string::npos && all.out.find("30.js") != std::string::npos, "--all, got\n" + all.out);
+    check(page.status == 1 && page.out.find("\n" + all.out) != std::string::npos && page.out.find("::\n::error file=.gitattributes,line=1,") != std::string::npos, "the job log has every file and the errors, got\n" + page.out);
+    shows(run({"--repo", d, "--format", "text", base, same}), 0, "rsUnseen: " + base.substr(0, 10) + ".." + same.substr(0, 10) + "\nNo files changed.\n", "", "a change without files");
+    const fs::path here = fs::current_path();
+    fs::current_path(repo.dir);
+    const auto inside = rsu::run_process({fs::absolute(here / exe).string(), base, head});
+    fs::current_path(here);
+    shows(inside, 1, text.out, "", "the current folder is the repository");
+    set_env("GITHUB_STEP_SUMMARY", d);
+    const auto lost = run({"--repo", d, "--format", "github", base, head});
+    set_env("GITHUB_STEP_SUMMARY", "");
+    check(lost.status == 2 && lost.err == "rsunseen: could not write the job summary\n", "a job summary that cannot be written, got " + lost.err);
+#ifdef __linux__
+    const auto full = rsu::run_process({"sh", "-c", "\"$0\" \"$@\" > /dev/full", exe, "--repo", d, base, head});
+    shows(full, 2, "", "rsunseen: could not write the report\n", "a full disk");
+#endif
 }
 
 // A repository can be reached through a linked folder, be a worktree or a
@@ -1462,6 +1787,9 @@ static void generated_text() {
                           "xname=generator content=groff", "name=generator content=''", "name=generator content='orgmode'", "name=generator content='org-mode'", "name=generator content='org modes'", "name=generator content='org'", "name=generator contentx=groff",
                           "name=generator content=groff content='x'", "abcd=generator content=groff", "name:generator content=groff", "name=generator content='orx mode'", "name=generator content='org modx'"})
         meta(a, false);
+    // Ruby's strip takes zero bytes and spaces away from both ends. Further in, a zero byte belongs to the word next to it.
+    for (const std::string& s : {"\0name=generator content=groff"s, "\0\t\0 \0name=generator content=groff"s, "content=groff name=generator\0"s, "content=groff name=generator \0\t\0"s, "content=groff name=generator\0 /"s, "content=groff name=generator\0 "s, "content=groff name=generator\0/"s}) meta(s, true);
+    for (const std::string& s : {"content=groff x\0name=generator"s, "content=groff name=generator\0 x"s, "content=groff name=generator//"s}) meta(s, false);
     for (const std::string w : {"jlatex2html", "latex2html", "groff", "makeinfo", "texi2html", "ronn"})
         meta("name=generator content=" + w, true), meta("name=generator content=" + w + ":", true), meta("name=generator content=" + w + "_", false), meta("name=generator content=" + gone(w), false);
     const std::string tag = "<meta name=generator content=groff>";
@@ -1525,23 +1853,25 @@ static void reports() {
     std::vector<rsu::Item> all{item(Kind::PastLimit, Shown::Closed, "a", 1, 2, "p1"), item(Kind::Deleted, Shown::Closed, "b", 0, 0, "p2"), item(Kind::FileType, Shown::Partly, "c", 1, 0, "p3"),
                                item(Kind::Executable, Shown::Partly, "d", 0, 0, "p4"), item(Kind::Submodule, Shown::Partly, "e", 1, 1, "p5"), item(Kind::Picture, Shown::Partly, "f", 0, 3, "p6"),
                                item(Kind::Binary, Shown::Closed, "g", 1, 1, "p7"), item(Kind::Large, Shown::MayClose, "h", 1, 1, "p8"), item(Kind::Large, Shown::Closed, "i", 1, 1, "p9"),
-                               item(Kind::Generated, Shown::Closed, "j", 1, 1, "p10")};
+                               item(Kind::Generated, Shown::Closed, "j", 1, 1, "p10"), item(Kind::Symlink, Shown::Partly, "k", 1, 0, "p11"), item(Kind::Lfs, Shown::Partly, "l", 2, 2, "p12")};
     all[9].old_path = "old\n";
-    same(rsu::text_report(report(all, 11), false),
-         top + "10 of 11 changed files have" + unseen +
+    same(rsu::text_report(report(all, 13), false),
+         top + "12 of 13 changed files have" + unseen +
              "\nClosed as generated: 1\n  j  +1 -1\n      renamed from old\\x0a\n      p10\n"
              "\nToo large for the page: 1\n  i  +1 -1\n      p9\n"
              "\nClosed as large, unless the page loads the file on its own: 1\n  h  +1 -1\n      p8\n"
              "\nBinary, no content shown: 1\n  g\n      p7\n"
              "\nDrawn as a picture, changed lines not shown: 1\n  f  +0 -3\n      p6\n"
              "\nSubmodules, changed lines not shown: 1\n  e\n      p5\n"
-             "\nNew executable files, mode not shown: 1\n  d\n      p4\n"
-             "\nSymbolic links, old content not shown: 1\n  c  +1 -0\n      p3\n"
+             "\nGit LFS, content not shown: 1\n  l  +2 -2\n      p12\n"
+             "\nFile modes not shown: 1\n  d\n      p4\n"
+             "\nSymbolic links, shown like text files: 1\n  k  +1 -0\n      p11\n"
+             "\nChanged into a symbolic link or back, old content not shown: 1\n  c  +1 -0\n      p3\n"
              "\nDeleted, old content closed: 1\n  b  +0 -0\n      p2\n"
              "\nPast the 3,000 files the page lists: 1\n  a  +1 -2\n      p1\n",
          "every group");
-    const std::string json = rsu::json_report(report(all, 11));
-    for (const char* kind : {"past-limit\", \"shown\": \"closed", "deleted\", \"shown\": \"closed", "file-type\", \"shown\": \"partly shown", "submodule\", \"shown\": \"partly shown", "picture\", \"shown\": \"partly shown",
+    const std::string json = rsu::json_report(report(all, 13));
+    for (const char* kind : {"past-limit\", \"shown\": \"closed", "deleted\", \"shown\": \"closed", "file-type\", \"shown\": \"partly shown", "submodule\", \"shown\": \"partly shown", "symlink\", \"shown\": \"partly shown", "lfs\", \"shown\": \"partly shown", "picture\", \"shown\": \"partly shown",
                              "binary\", \"shown\": \"closed", "large\", \"shown\": \"may be closed", "large\", \"shown\": \"closed"})
         check(json.find("\"kind\": \""s + kind + "\"") != std::string::npos, "json has the kind "s + kind);
     const std::string table = "\n| File | Change | Why |\n| --- | --- | --- |\n";
@@ -1748,8 +2078,8 @@ int main(int argc, char** argv) {
     // Each part takes about as long as the others, so that ctest can run them side by side.
     const std::vector<std::vector<std::function<void()>>> parts{
         {lock_files},
-        {known_before, rewritten, hide_and_change, [&] { program(exe); }},
-        {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, sizes, past_the_limit,
+        {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }},
+        {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, reasons, sizes, processes, stops, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }}};
     for (size_t i = 0; i < parts.size(); ++i)
         if (part.empty() || part == std::to_string(i + 1))

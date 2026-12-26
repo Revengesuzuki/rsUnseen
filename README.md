@@ -4,7 +4,8 @@ A pull request page on GitHub does not show everything that changes. For some
 files it prints a "Load Diff" button instead of the change, for example when it
 takes them for generated code or when the diff is long. It draws an SVG file as a
 picture and keeps the changed lines behind a button. It does not tell you that a
-new file is executable, and it stops after 3,000 files. You can approve all of that
+new file is executable. For a file that moved and became executable it says "File
+renamed without changes." And it stops after 3,000 files. You can approve all of that
 without having seen it.
 
 rsUnseen compares the same two commits with git and lists what the page left out:
@@ -22,7 +23,7 @@ Closed as generated: 1
   package-lock.json  +1 -1
       GitHub detects it as generated (lock file): package-lock.json
 
-New executable files, mode not shown: 1
+File modes not shown: 1
   tools/run.sh  +2 -0
       new file with mode 100755, the page does not show the mode
 ```
@@ -55,7 +56,7 @@ shows up to 100 and the job log all of them. The action compiles rsUnseen first 
 no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.12.1`.
+`Revengesuzuki/rsUnseen@v0.13.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -107,6 +108,10 @@ These are the only errors, and the exit code is 1. Most of the time somebody is
 marking build output and means no harm. Put the mark in a pull request of its own,
 merge it first, and the check passes.
 
+A few things are in the list and never an error: a Git LFS pointer, because the page
+prints the pointer and not the file, a symbolic link, because it looks like a text file
+with one line, and the mode of a new or moved file.
+
 There is no error when the old version of the file already said at its top that
 it is generated, or when the file moves into `vendor/` and the same pull request
 adds its Go module to `go.mod`. A Git LFS pointer that becomes the real file is no
@@ -154,7 +159,8 @@ How often an honest change gets an error or a notice:
   the page closes because their lines are long. 28 got a notice, and in 24 of them the
   closed file had nothing to do with the removed ones.
 - Newer rules were not tried on merged changes. For the errors of 0.10.0, a zero byte
-  or a move to another kind of name, there is no number at all.
+  or a move to another kind of name, there is no number at all, and neither is there for
+  how long the lists of 0.13.0 get.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
   were installed on a Linux machine and had no part in making the rule. 11 of them got
   a notice without a reason, all of them translated texts of a browser.

@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Pull requests made for the purpose, 21 in all, held 356
+(`/pull/<number>/changes`). Pull requests made for the purpose, 22 in all, held 368
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -129,7 +129,7 @@ a repository that has one from earlier. The page was not seen with one.
 
 ## Pictures, PDF files and binary files
 
-#32, #33, #34 and #38 have 87 files for this. The ending of the name decides, in upper or
+#32, #33, #34 and #38 have 87 files for this, #44 two more. The ending of the name decides, in upper or
 lower case:
 
 | Case | Page |
@@ -152,6 +152,8 @@ lower case:
 | Text file saved again as UTF-16 | "Binary file not shown." |
 | Zero byte in a file with a generated name | "Binary file not shown." |
 | Git LFS pointer in `.js` or `.zip` | open, the page prints the pointer |
+| The same in `.bin`, with the file behind it on GitHub | the same, in a public pull request |
+| Text in `.go` that becomes a pointer, or a pointer with a new sum (#44) | open, old lines and new pointer |
 | Git LFS pointer in `.png` or `.svg`, without the file behind it | "Invalid image source.", the pointer after a click on `<>` |
 | Git LFS pointer in `.pdf` | "Binary file not shown." |
 | Line with 15,000 letters | open, to the last letter |
@@ -226,6 +228,44 @@ Four public pull requests with 35 such files were looked at, 13 of them turned
 into links, and all of them followed this. The third row depends on how the page
 groups the files: the same file was drawn when it was loaded in another group.
 
+Three more had 70 new links and four with a new target, and ten of them were opened. Each
+looked like a text file with one line, the target, and a sign for the missing line end. The
+header had no mode and did not say that it is a link. Most were called `.svg` and were not
+drawn. The one difference is in the file tree, where a link has another icon.
+
+## Moved files
+
+#44 has four of them, made with the upload page and the editor of GitHub. The page and git
+agreed on what counts as moved, with 51 and 99 in 100 on one side and 45 on the other.
+
+| Change | Page |
+| --- | --- |
+| Only another name | both names, and "File renamed without changes." |
+| One line of 500 changed | both names and the changed line |
+| 45 of 100 lines changed | both names, closed for its size like any other file |
+| 55 of 100 lines changed | a deleted file and a new one |
+| Mode 100755 instead of 100644, no line changed | both names, and "File renamed without changes." The mode is not shown |
+| The same with a new first line | both names and the line. The mode is not shown |
+
+The upload page cannot change a mode. The last two rows are three files in two public pull
+requests. Nobody has looked at a moved file that is no longer executable.
+
+## Characters that take no room
+
+#44 has five files for this. For direction marks (U+202E and U+2066) the page has a warning
+above the file, a button to show them and a sign at the line. It says nothing about the
+others:
+
+| In a `.js` file | Page |
+| --- | --- |
+| 14 variation selectors (U+E0118 to U+E0163) between two quotes | `""` |
+| Six tag letters (U+E0064 to U+E006E) at the end of a comment | nothing after the comment |
+| Zero width space (U+200B) in the name of a variable | looks like the same name without it |
+| Hangul filler (U+3164) as the name of a variable | an empty place |
+
+Such a text can hold a program that a short line next to it runs. rsUnseen does not look for
+these characters in the lines of a file yet.
+
 ## Everything else
 
 | Case | Page |
@@ -234,7 +274,8 @@ groups the files: the same file was drawn when it was loaded in another group.
 | Deleted file | closed behind "Load Diff" |
 | Submodule | the two commit names, the names of the changed files with their line counts, or only how many there are. Never the lines |
 | Submodule with `ignore = all` in `.gitmodules` | shown, although git leaves it out |
-| Mode change on an existing file | shown in the file header |
+| Submodule with a new name at the same commit | both names, and "updated from 0000000 to" the commit it was at before |
+| Mode change on a file that keeps its name | shown in the file header, also next to changed lines |
 | New file with mode 100755 | the mode is not shown |
 
 The file names were seen in a public pull request whose submodule is a public
@@ -242,8 +283,8 @@ repository on GitHub. The same pull request had `ignore = all`. In the data of
 the page for 21 other submodules the names were there for 1 to 26 changed files.
 For 224 to 2,966 there was only the number.
 
-Nobody has looked at a new symbolic link or at a file that becomes a submodule. The
-upload page of GitHub cannot make them.
+Nobody has looked at a file that becomes a submodule. The upload page of GitHub cannot make
+one.
 
 ## Errors of a workflow
 

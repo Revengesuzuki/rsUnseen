@@ -23,7 +23,6 @@ constexpr const char* kNothing = "NUL";
 constexpr const char* kNothing = "/dev/null";
 #endif
 
-constexpr unsigned long long kBigFile = 512ull << 20;  // anything larger is binary to git, core.bigFileThreshold
 
 std::string first_line(const std::string& s) { return s.substr(0, s.find_first_of("\r\n")); }
 
@@ -345,7 +344,8 @@ std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& id
     return out;
 }
 
-void Git::each(const std::set<std::string>& ids, const std::function<void(const std::string& id, const std::string& data)>& read) const {
+void Git::each(const std::set<std::string>& ids, const std::function<void(const std::string& id, const std::string& data)>& read,
+               unsigned long long largest) const {
     if (ids.empty()) return;
     std::string input;
     for (const auto& id : ids) input += id + "\n";
@@ -361,7 +361,7 @@ void Git::each(const std::set<std::string>& ids, const std::function<void(const 
         unsigned long long size = 0;
         if (std::string line; !std::getline(sizes, line) || std::sscanf(line.c_str(), "blob %llu", &size) != 1)
             throw CheckError("could not read file " + id);
-        if (size > kBigFile) continue;
+        if (size > largest) continue;
         some.push_back(id);
         if ((sum += size) > 64000000) next();
     }

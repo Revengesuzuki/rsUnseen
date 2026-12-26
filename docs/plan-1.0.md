@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 26 December 2026 for 0.12.1. New features end on 20 January 2027. After
+Written on 26 December 2026 for 0.13.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -19,15 +19,23 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] Follow the README on an empty folder, and run its workflow with 0.12.0.
 - [x] Break the older rules the same way, and try long and odd names in errors and in the job
       summary, see #42.
+- [x] Look for changes that the page shows, but not as what they are: modes, links, submodules,
+      Git LFS pointers and moved files, see #44 and [display-rules.md](display-rules.md).
+- [x] Break the files that were left, `src/scan.cpp`, `src/main.cpp`, `src/command.cpp` and the
+      rest of `src/git.cpp`, the same way.
+- [ ] List added lines with characters that take no room and that the page does not warn
+      about, see #44. Emoji and the letters of some languages need some of them, so try the
+      rule on files that had no part in making it.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
 ## Not possible so far
 
-- How many honest changes get the errors of 0.10.0 and the notices of 0.11.0 and 0.12.0. That needs public
+- How many honest changes get the errors of 0.10.0 and the notices of 0.11.0 and 0.12.0,
+  and how long the lists of 0.13.0 get. That needs public
   repositories on a computer, and there is no permission to download them.
-- What the page shows for a new symbolic link, a file that becomes a submodule and a
-  `.gitattributes` that is a link. A push can make these, the upload page cannot.
+- What the page shows for a file that becomes a submodule, a moved file that is no longer
+  executable and a `.gitattributes` that is a link. A push can make these, the upload page cannot.
 - git 2.41 and 2.42. The program accepts them, but 2.43 is the oldest one at hand.
 
 ## Decided

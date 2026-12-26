@@ -25,8 +25,10 @@ const Group kGroups[] = {
     {Kind::Binary, Shown::Closed, "Binary, no content shown"},
     {Kind::Picture, Shown::Partly, "Drawn as a picture, changed lines not shown"},
     {Kind::Submodule, Shown::Partly, "Submodules, changed lines not shown"},
-    {Kind::Executable, Shown::Partly, "New executable files, mode not shown"},
-    {Kind::FileType, Shown::Partly, "Symbolic links, old content not shown"},
+    {Kind::Lfs, Shown::Partly, "Git LFS, content not shown"},
+    {Kind::Executable, Shown::Partly, "File modes not shown"},
+    {Kind::Symlink, Shown::Partly, "Symbolic links, shown like text files"},
+    {Kind::FileType, Shown::Partly, "Changed into a symbolic link or back, old content not shown"},
     {Kind::Deleted, Shown::Closed, "Deleted, old content closed"},
     {Kind::PastLimit, Shown::Closed, "Past the 3,000 files the page lists"},
 };
