@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 27 December 2026 for 0.18.1. New features end on 20 January 2027. After
+Written on 27 December 2026 for 0.18.2. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -39,14 +39,13 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] Break the code of 0.18.0 and the lines around it. The tests notice 451 of 535 changes, 21 of them
       with new checks, and the other 84 were read, see [measurements.md](measurements.md).
 - [x] Follow the README with 0.18.0 again, on repositories made for most of its sentences.
+- [x] Try the present rules on merged changes of projects that were not used before, see
+      [measurements.md](measurements.md).
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
 ## Not possible so far
 
-- How many honest changes get the errors of 0.10.0 and the notices of 0.11.0 and 0.12.0,
-  and how long the lists of 0.13.0 and later versions get. That needs public
-  repositories on a computer, and there is no permission to download them.
 - What the page shows for a file that becomes a submodule, a moved file that is no longer
   executable, a `.gitattributes` that is a link, a link whose target has a character that
   takes no room, and a file name in GB18030. A push can make these, the upload page cannot.

@@ -61,7 +61,7 @@ shows up to 100 and the job log all of them. The action compiles rsUnseen first 
 no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.18.1`.
+`Revengesuzuki/rsUnseen@v0.18.2`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -181,9 +181,9 @@ How often an honest change gets an error or a notice:
   an error. One marks test output, and three are JavaScript files written by hand that
   the page closes because their lines are long. 28 got a notice, and in 24 of them the
   closed file had nothing to do with the removed ones.
-- Newer rules were not tried on merged changes. For the errors of 0.10.0, a zero byte
-  or a move to another kind of name, there is no number at all, and neither is there for
-  how long the lists of 0.13.0 and later versions get.
+- 6,600 merged changes of 33 other projects were read with 0.18.1. None got an error. 8 got a notice, and
+  in 6 of them the closed file had nothing to do with the removed ones. 846 more had something else in
+  the list.
 - 0.15.0 listed 125 of 76,206 text files that were installed on a Linux machine and had no part
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.18.2
+
+- When two commits have no common history, the message says so. It asked for more history as in a shallow clone, also when
+  the clone had all of it.
+
 ## 0.18.1
 
 - An error names the line in `.gitattributes` also when `TMPDIR` is a folder that does not exist or takes
