@@ -1167,12 +1167,41 @@ static void characters() {
     };
     ad("const a = \"\xAD\xAD\xAD\";\n", true, "three bytes AD in ASCII");
     ad("\xAD", true, "the byte AD alone in a line");
-    ad("const a = \"\xAD\"; // \xE9\n", false, "the byte AD and a letter of one byte");
+    ad("const a = \"\xAD\"; // \xE9\n", true, "the byte AD and a letter of one byte");
     ad("\xB0\xAD\n", false, "a letter of two bytes that ends with AD");
     ad("\xC2\xAD\n\xFF\n", true, "U+00AD in UTF-8");
     ad("// \xAC\n", false, "another byte");
+    // In code the page also finds other encodings with letters of one byte, and EUC-KR (#53).
+    const auto repeat = [](const std::string& s, int n) {
+        std::string all;
+        while (n--) all += s;
+        return all;
+    };
+    const auto after = [&](const std::string& text, const std::string& last, bool listed, const std::string& title) {
+        const std::string row = std::to_string(std::count(text.begin(), text.end(), '\n') + 1);
+        same({}, {{"a.js", {text + last}}}, listed ? one("a.js", row, "the file is not in UTF-8, line " + row + " may have characters that the page does not show") : "", title);
+    };
+    const std::string french = repeat("// modifi\xE9 apr\xE8s la premi\xE8re, v\xE9rifi\xE9 \xE0 l'\xE9t\xE9\n", 3), russian = repeat("// \xDD\xF2\xEE \xF4\xE0\xE9\xEB \xED\xE5 \xED\xE0\xE9\xE4\xE5\xED\n", 5);
+    const std::string word = "a = \"\xE9x\xADy\";\n", inside = "a = \"\xEF\xF0\xE8\xAD\xEC\xE5\xF0\";\n", filler = "a = \"x\xA4\xD4y\";\n", soft = "a = \"x\xA1\xA9y\";\n";
+    const std::string hangul = repeat("// \xC0\xCC \xC6\xC4\xC0\xCF\xC0\xBA \xC7\xC1\xB7\xCE\xB1\xD7\xB7\xA5\xC0\xC7\n", 5), kana = repeat("// \xA4\xB3\xA4\xCE\xA5\xD5\xA5\xA1\xA4\xCF\n", 5), big5 = repeat("// \xB3\x6F\xAD\xD3\xC0\xC9\xAE\xD7 \xAD\x6E\n", 5);
+    after("", word, true, "a letter in the same line of a short file");
+    after(french, word, true, "a letter in the same line below French text");
+    after(russian, inside, true, "the byte AD inside of a Russian word");
+    after(hangul, filler, true, "U+3164 in EUC-KR");
+    after(hangul, soft, true, "U+00AD in EUC-KR");
+    after(kana, filler, false, "the same bytes are a letter in EUC-JP");
+    after(kana, soft, false, "and a question mark");
+    after(big5, "", false, "the byte AD is a part of letters in Big5");
+    after(hangul, "a = \"\xC0\xAD\";\n", false, "and in EUC-KR");
+    after("", filler, false, "one letter of two bytes says nothing about Korean");
+    after(french, "a = \"\xE9\";\n", false, "French text without the byte AD");
+    same({{"a.js", {french + word + rows(9, 20)}}}, {{"a.js", {french + word + rows(9, 20) + "x\n"}}}, "", "the byte AD was there before");
+    same({}, {{"a.js", {french + word + "\xAD\n" + inside + zero + "\n"}}}, one("a.js", "4", "the file is not in UTF-8, 4 lines may have characters that the page does not show, the first is line 4"), "both kinds of lines, the unsure one first");
+    same({}, {{"a.js", {french + "\xAD\n" + word}}}, one("a.js", "4", "the file is not in UTF-8, 2 lines may have characters that the page does not show, the first is line 4"), "both kinds of lines, the unsure one last");
     same({}, {{"a.txt", {"1\n\xAD\n" + chinese + gb_zero + "\n" + zero + "\n"}}}, one("a.txt", "2", "the file is not in UTF-8, 3 lines may have characters that the page does not show, the first is line 2"), "three encodings in one file");
     check(rsu::may_hide("\xAD") && !rsu::may_hide("") && !rsu::may_hide("a") && !rsu::may_hide(zero) && rsu::may_hide(chinese + gb_zero) && !rsu::may_hide("\x84\x31\x95\x33" "a", true) && rsu::may_hide("\x84\x31\x95\x33" "a"), "lines that are not in UTF-8");
+    same({}, {{chinese + gb_zero + ".js", {"1\n"}}}, one(rsu::visible(chinese + gb_zero + ".js"), "1", "its name is not in UTF-8 and may have characters that the page does not show"), "a name in GB18030");
+    same({}, {{chinese + ".js", {"1\n"}}}, "", "a name in GB18030 without such a character");
     check(rsu::is_utf8("") && rsu::is_utf8("a\n" + zero + hidden) && !rsu::is_utf8("a\xFF") && !rsu::is_utf8("\xC3") && !rsu::is_utf8("\xE2\x80") && !rsu::is_utf8(zero + "\x80" + zero), "what is UTF-8");
     // A part of a longer text ends where it ends, whatever comes after it.
     const std::string_view longer = "\x7F\xE2\x80\x8B";
@@ -1621,6 +1650,33 @@ static void stops() {
         is(version(s), good ? "" : "git 2.41 or newer is needed, this is \"" + s + "\"");
     }
     is(version(""), "git is not available: broken");
+
+    // The same with one answer that is cut off or wrong.
+    set_env("RSUNSEEN_TEST_ASK", "nothing asks this");
+    std::ofstream(repo.dir / "bin" / "git") << "#!/bin/sh\ncase \"$*\" in *\"$RSUNSEEN_TEST_ASK\"*) printf \"$RSUNSEEN_TEST_GIT\"; exit 0;; esac\nexec " << real << " \"$@\"\n";
+    const auto broken = [&](const std::string& ask, const std::string& answer, const std::function<void()>& f) { return set_env("RSUNSEEN_TEST_ASK", ask), set_env("RSUNSEEN_TEST_GIT", answer), why(f); };
+    const auto open = [&] { rsu::Git(repo.dir.string()); };
+    const auto open_folder = [&] { rsu::Git((repo.dir / "tmp").string()); };
+    const std::string third = repo.commit({{"b", {"x y z\n"}}});
+    const auto changes = [&] { git.changes(one, third); };
+    const auto files = [&] { git.each_file(one, [](const std::string&, const std::string&) {}); };
+    const std::string unexpected = "git printed something unexpected", id = repo.git({"rev-parse", one + ":a"}), unread = "could not read file " + id;
+    const auto blob = [&] { git.blobs({id}); };
+    is(broken("nothing asks this", "", [&] { open(), open_folder(), changes(), files(), blob(); }), "");
+    for (const std::string s : {"", "\\n"}) {
+        is(broken("--git-path", s, open), unexpected);
+        is(broken("--show-toplevel", s, open_folder), unexpected);
+    }
+    for (const std::string s : {"x", ":100644", "x\\0", ":100644 100644 1 1\\0a\\0", ":100644 100644 1 1 M\\0", ":100644 100644 1 1 R100\\0a\\0"}) is(broken("--raw", s, changes), unexpected);
+    for (const std::string s : {"", "diff --git a/a b/a\\n", "diff --git a/a b/a\\ndiff --git a/b b/b\\ndiff --git a/c b/c\\n"}) is(broken(" -p ", s, changes), "the diff does not match the list of changes");
+    for (const std::string s : {"100644", "100644 blob 1\\0", "a\\t\\0"}) is(broken("ls-tree", s, files), unexpected);
+    for (const std::string& s : std::vector<std::string>{"", id, id + " missing\\n", id + " blob 3\\n1\\n", id + " blob 18446744073709551615\\n1\\n\\n", id + " tree 2\\n1\\n\\n", "1" + id.substr(1) + "x blob 2\\n1\\n\\n"}) is(broken("cat-file", s, blob), unread);
+    is(broken("--git-path", "x\\n", open), "");
+    is(broken("cat-file", id + " blob 2\\n1\\n", blob), "");
+    is(broken("--batch-check", "", [&] { git.each({id}, [](const std::string&, const std::string&) {}); }), unread);
+    is(broken("check-attr", "a\\0linguist-generated\\0", [&] { git.marks(one, {"a"}); }), unexpected);
+    is(broken("check-attr", "b\\0linguist-generated\\0set\\0", [&] { git.marks(one, {"a"}); }), "git gave no attributes for a");
+    is(broken("check-attr", "", [&] { git.marks(one, {"a"}); }), "git gave no attributes for a");
     set_env("PATH", path);
 #endif
 }
