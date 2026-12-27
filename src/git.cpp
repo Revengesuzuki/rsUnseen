@@ -151,12 +151,12 @@ std::string Git::commit(const std::string& name) const {
 }
 
 std::string Git::merge_base(const std::string& a, const std::string& b, size_t* count) const {
-    const char* what = "find the merge base (a shallow clone needs more history, for example fetch-depth: 0)";
+    const bool shallow = first_line(call({"rev-parse", "--is-shallow-repository"}, "", "read the repository")) == "true";
+    const char* what = shallow ? "find the merge base (a shallow clone needs more history, for example fetch-depth: 0)" : "find a commit that is in the history of both";
     const std::string all = call({"merge-base", "--all", a, b}, "", what), base = first_line(all);
     if (count) *count = size_t(std::count(all.begin(), all.end(), '\n'));
     // A commit whose parents are missing can hide a newer merge base than the one that git found.
-    if (first_line(call({"rev-parse", "--is-shallow-repository"}, "", "read the repository")) == "true" &&
-        !call({"rev-list", "--max-parents=0", a, b, "^" + base}, "", what).empty())
+    if (shallow && !call({"rev-list", "--max-parents=0", a, b, "^" + base}, "", what).empty())
         throw CheckError(std::string("could not ") + what);
     return base;
 }
