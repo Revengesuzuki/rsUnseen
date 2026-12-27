@@ -2,7 +2,7 @@
 
 GitHub documents only part of this. The rest was read from real pages on 25 and
 26 December 2026, signed in, on the current "Files changed" page
-(`/pull/<number>/changes`). Pull requests made for the purpose, 25 in all, held 422
+(`/pull/<number>/changes`). Pull requests made for the purpose, 26 in all, held 494
 files, each built to test one rule. Public pull requests filled the gaps.
 
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
@@ -297,26 +297,43 @@ that is full of such letters or of emoji, one character after each of them.
 
 ## Files that are not in UTF-8
 
-The page guesses the encoding. #49 has 20 short files and #51 has 16:
+The page guesses the encoding, and the ending of the name plays a part in it. #49, #51 and #53 have
+108 files for this, with up to 121 lines.
 
-| File | Page |
+In `.txt` files, and in one with the unknown ending `.zzz`:
+
+| Text | Page |
 | --- | --- |
-| GBK or GB18030, Chinese text | read as what it is. A zero width space and variation selectors in GB18030 leave no trace, also when one byte is wrong and shown as `�` |
-| Twelve lines of ASCII with one Chinese word or none, and such characters in GB18030 | read as Windows-1252, so there is something to see, as `6¤7` and the like |
-| Twelve lines of ASCII with one or 14 bytes AD | read as Windows-1252, where AD is U+00AD. It leaves no trace |
-| The same byte in a file with one line, or below text in Latin-1, Windows-1251 or UTF-8 | `�` |
-| ASCII with three variation selectors in UTF-8, and one byte or 20 lines that are Latin-1 | read as Windows-1252, so the selectors are there to see, as `ó „˜` and the like |
-| Turkish or Russian text in UTF-8 with a zero width space, and one byte that is not UTF-8 | read as UTF-8. The byte is `�`, the space leaves no trace |
-| Shift JIS, EUC-JP, EUC-KR, Big5, Windows-1251, Windows-1255, Windows-1256, IBM866, Latin-1 | read as UTF-8, with `�` for most letters |
+| Chinese in GBK or GB18030 | read as what it is. A zero width space and variation selectors in GB18030 leave no trace, also when one byte is wrong and shown as `�` |
+| Turkish or Russian in UTF-8 with a zero width space, and one byte that is not UTF-8 | read as UTF-8. The byte is `�`, the space leaves no trace |
+| Shift JIS, EUC-JP, EUC-KR, Big5, Windows-1250 to 1256, ISO 8859-1, 8859-5 and 8859-8, KOI8-R, IBM866 | read as UTF-8, with `�` for most letters |
 | Two bytes of Shift JIS or EUC-JP that are U+034F or U+00AD in UTF-8 | read as UTF-8, and the character leaves no trace |
 
-A longer text can give another guess, and rsUnseen does not guess. It reads each added line as
-UTF-8 and, if that fails, as GB18030, and it looks for a line that has the byte AD and is ASCII
-otherwise. For a file that is not in UTF-8 it only says that the line may have such a character.
+In code. All of this was seen in `.js` files, and the first two rows also in `.c`, `.html`, `.php` and `.py`
+files. For the second one there were `.cs`, `.csv`, `.java`, `.rb` and `.sh` files too:
 
-Three things are not found: the byte AD in a line with other letters of one byte, a character that
-only another encoding has, such as U+200C in Windows-1256, and characters in a file name in GB18030.
-The upload page cannot make such a name, so nobody has seen what the page does with it.
+| Text | Page |
+| --- | --- |
+| 60 lines of French in Latin-1 | read as Windows-1252, where the byte AD is U+00AD and leaves no trace |
+| ASCII with few other letters, with one Chinese word, or with variation selectors in UTF-8 and a wrong byte | read as Windows-1252 as well. Characters of UTF-8 or GB18030 are there to see, as `ó „˜`, `6¤7` and the like |
+| Windows-1250, 1251 and 1254, tried with Polish, Russian and Turkish | read as what it is, and the byte AD leaves no trace |
+| GB18030 (also `.c`) | read as what it is, and a zero width space leaves no trace |
+| EUC-KR | read as what it is, and U+3164 is an empty place |
+| Big5, Shift JIS and KOI8-R | read as what it is. The byte AD is a letter, a part of one or a line there |
+| Hebrew in Windows-1255 | `�` for all letters |
+| Persian in Windows-1256 | read as Windows-1255. The byte of U+200C is a control character there, a box |
+
+rsUnseen does not guess like this. It reads each added line as UTF-8 and, if it finds nothing, as GB18030.
+It looks for a line that has the byte AD and is ASCII otherwise. Where the file has at most ten other letters, or
+bytes like text in Windows-1250 to 1254, the byte AD counts in every line, and where it has bytes like Korean, U+3164 and U+00AD
+in EUC-KR do. For a file that is not in UTF-8 the report only says that a line may have such a character.
+
+Two things are not found. In a file with few other letters, the byte AD right behind one of them can be
+the second half of a Chinese letter. And FD and FE are direction marks in Windows-1255, but letters
+in Turkish and Russian text.
+
+A file name is read as UTF-8 and as GB18030. The upload page cannot make a name in GB18030, so nobody
+has seen what the page does with it.
 
 ## Everything else
 
