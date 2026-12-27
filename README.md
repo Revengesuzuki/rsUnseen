@@ -61,7 +61,7 @@ shows up to 100 and the job log all of them. The action compiles rsUnseen first 
 no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.17.0`.
+`Revengesuzuki/rsUnseen@v0.18.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -90,6 +90,10 @@ cd path/to/project
 git fetch origin refs/pull/13/head
 path/to/rsUnseen/build/rsunseen origin/main FETCH_HEAD
 ```
+
+When `main` and the branch were merged into each other, there can be two commits to compare with,
+and the page does not always take the one that git finds first. rsUnseen prints a line about it.
+The action does not have this problem, GitHub gives it the commit.
 
 `--help` lists the options. `--format json` is for scripts, see
 [docs/json-report.md](docs/json-report.md), and `--all` prints every file where the
@@ -154,7 +158,8 @@ still encode a change and put it into a real lock file. The report lists the fil
 but without a notice.
 
 Exit code 2 means that something could not be checked, for example because a shallow
-clone has too little history. The reason is on stderr.
+clone has too little history, or because `.git/info/attributes` of your clone has `diff`, `binary` or
+`linguist-generated` in it. The reason is on stderr.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
