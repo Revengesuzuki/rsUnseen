@@ -25,7 +25,6 @@ struct Side {
 };
 
 const std::string kMarked = "linguist-generated is set for it in ";
-constexpr size_t kFewWords = 10;  // many files have half of so few words by chance
 constexpr size_t kVeryFewWords = 3;  // in a PDF file, and in an SVG file outside of its tags
 constexpr long kPointerLines = 13;  // of a Git LFS pointer with ten extensions, the most it can have
 constexpr unsigned long long kPointerBytes = 1023;  // the most that Git LFS allows
@@ -408,10 +407,11 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
                 c.old_mode == kNone ? "new symbolic link, only an icon in the file tree says so"
                                     : "symbolic link with a new target, only an icon in the file tree says that it is one");
         if (c.old_mode == kNone && c.new_mode == kExecutable)
-            add(Kind::Executable, Shown::Partly, "new file with mode 100755, the page does not show the mode");
+            add(Kind::Executable, Shown::Partly, "new file that is executable (mode 100755), the page does not say so");
         if (c.status == 'R' && (c.old_mode == kExecutable) != (c.new_mode == kExecutable))
             add(Kind::Executable, Shown::Partly,
-                "moved file, its mode changed from " + c.old_mode + " to " + c.new_mode + " and the page does not show that");
+                "moved file that " + std::string(c.new_mode == kExecutable ? "became" : "is no longer") + " executable (mode " + c.new_mode + ", it was " + c.old_mode +
+                    "), the page does not say so");
 
         if (c.new_mode == kSymlink) list_characters();  // the page prints the target like a line of text
         if (c.old_id == c.new_id || !is_file(c.new_mode)) continue;
@@ -516,28 +516,39 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     // A real lock file holds no program, so it can only take the place of another
     // lock file or of data that is still in it. The same goes for a file that starts
     // like its name says, and for a binary file with an ending that no removed file had.
+    // Any other generated file has to have words of a removed one.
     std::set<std::string_view> endings;
     for (const Change* c : gone) endings.insert(parts(c->old_path)[2]);
     endings.erase("");
     const auto maybe_lock = [&](const Arrival& a) { return rep.items[a.item].kind == Kind::Generated && lock_file_name(a.file->new_path); };
     std::multimap<std::string, const Change*> ask;
-    for (const Arrival& a : arrived)
-        if (a.maybe_plain || maybe_lock(a)) ask.emplace(a.file->new_id, a.file);
+    std::map<const Change*, std::vector<const Change*>> sources;  // of a new file, the removed ones that it has words of
+    for (const Arrival& a : arrived) {
+        const bool generated = rep.items[a.item].kind == Kind::Generated;
+        if (generated && !maybe_lock(a)) sources[a.file];
+        if (a.maybe_plain || generated) ask.emplace(a.file->new_id, a.file);
+    }
     for (const Change* c : drawn_texts) ask.emplace(c->new_id, c);
     if (!ask.empty()) {
         std::set<std::string> new_ids, old_ids;
         for (const auto& [id, file] : ask) new_ids.insert(id);
-        std::map<std::string, std::vector<std::string>> old_names;
-        for (const Change* c : gone) old_ids.insert(c->old_id), old_names[c->old_id].push_back(c->old_path);
+        std::map<std::string, std::vector<const Change*>> old_files;
+        for (const Change* c : gone) old_ids.insert(c->old_id), old_files[c->old_id].push_back(c);
         RemovedFiles removed;
+        std::vector<const Change*> order;
         git.each(old_ids, [&](const std::string& id, const std::string& old) {
-            for (const auto& path : old_names[id]) removed.add(path, old);
+            for (const Change* c : old_files[id]) removed.add(c->old_path, old), order.push_back(c);
         });
         std::set<const Change*> plain;
         git.each(new_ids, [&](const std::string& id, const std::string& now) {
             const auto [first, last] = ask.equal_range(id);
             for (auto it = first; it != last; ++it) {
                 const std::string& path = it->second->new_path;
+                if (const auto from = sources.find(it->second); from != sources.end()) {
+                    for (size_t f : removed.sources(path, now)) from->second.push_back(order[f]);
+                    if (from->second.empty()) plain.insert(it->second);
+                    continue;
+                }
                 const bool lock = lock_file_name(path) && !it->second->binary;
                 const Form look = form(path);
                 const auto has_words = [&] {
@@ -573,13 +584,20 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     for (const Arrival& a : arrived) {
         Item& it = rep.items[a.item];
         const Change* best = nullptr;
+        const Parts own = parts(it.path);
+        if (const auto from = sources.find(a.file); from != sources.end())
+            for (const Change* c : from->second) {
+                const Parts p = parts(c->old_path);
+                const int mix = (p[0] == own[0]) + 2 * (p[1] == own[1]) + 4 * (p[2] == own[2]);
+                if (!best || mix > it.likeness || (mix == it.likeness && c->removed > best->removed)) best = c, it.likeness = mix;
+            }
         for (int mix = 7; !best; --mix) {
             const auto& list = closest[size_t(mix)];
-            if (const auto found = list.find(only(parts(it.path), mix)); found != list.end()) best = found->second, it.likeness = mix;
+            if (const auto found = list.find(only(own, mix)); found != list.end()) best = found->second, it.likeness = mix;
         }
         it.notice = true;
         it.proof += ", and this change ";
-        if (gone.size() > 1) it.proof += verb + std::to_string(gone.size()) + " open files, among them " + best->old_path;
+        if (gone.size() > 1) it.proof += verb + std::to_string(gone.size()) + " open files. The most similar is " + best->old_path;
         else it.proof += best->status == 'R' ? "moves " + best->old_path + " to " + best->new_path : "removes " + best->old_path;
     }
     return rep;
