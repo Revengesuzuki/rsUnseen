@@ -566,6 +566,15 @@ static void rewritten() {
     check(instead("x.png", pointer).empty() && instead("x.svg", pointer).empty() && instead("x.pdf", pointer).empty(), "a Git LFS pointer");
     check(instead("x.png", pointer + "limit()\n") == "x.png" + because, "something below a Git LFS pointer");
     for (const auto& [e, start] : pictures) check(instead("x." + e, start + zero).empty(), "a real picture, " + e);
+    // The page draws these too, or says that it cannot.
+    for (const auto& [e, start] : pictures) {
+        check(instead("x." + e, start + changed) == "x." + e + because, "a program below the start of a picture, " + e);
+        check(instead("x." + e, start + rows(5, 60)).empty() && instead("x." + e, start + changed + std::string(100, '\0')).empty(), "a picture with other text or few of it, " + e);
+    }
+    const auto inside = repo.scan({{"web/config.js", {code}}}, {{"x.gif", {pictures.at("gif") + changed}}, {"a.gif", {pictures.at("gif") + rows(5, 60)}}, {"y.gif", {pictures.at("gif") + "limit"}}});
+    check(inside.unseen_files == 2 && inside.items.size() == 2 && inside.items.back().kind == rsu::Kind::Picture && inside.items.back().old_path.empty() &&
+              inside.items.back().proof == "the page draws it as a picture and does not show the text in it, and" + because.substr(0, because.size() - 1), "only the picture with the program is listed");
+    check(repo.scan({}, {{"x.gif", {pictures.at("gif") + changed}}}).items.empty(), "nothing was removed, and the page draws the file");
     check(named({{"web/config.js", {code}}, {"x.svg", {icon}}}, {{"x.svg", {changed}}}).empty(), "the file with the name of a picture is not new");
     check(named({{"Cargo.lock", {"a\n"}}, {"b.txt", {"\xE9t\xE9 long text\n"}}, {"c.js", {code}}}, {{"x.svg", {icon}}}).empty(), "a lock file and a file that is not UTF-8 are removed");
 
@@ -1628,6 +1637,7 @@ static void stops() {
     is(why([&] { git.commit("nope"); }), "could not find commit nope");
     is(why([&] { git.commit("-x"); }), "\"-x\" is not a commit name");
     is(why([&] { git.merge_base(one, other); }), "could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)");
+    is(git.merge_base(one, repo.commit({{"a", {"2\n"}}}, one)), one);
     is(why([&] { git.each_file(std::string(40, '1'), [](const std::string&, const std::string&) {}); }).substr(0, 27), "could not list the files: f");
     is(why([&] { rsu::Git((repo.dir / "nope").string()); }).substr(0, 32), "could not read the repository: f");
     check(rsu::is_binary(std::string(7999, 'x') + '\0') && !rsu::is_binary(std::string(8000, 'x') + '\0'), "a zero byte counts in the first 8,000");
@@ -1655,6 +1665,8 @@ static void stops() {
     local("a gen\n");
     const std::string macro = repo.commit({{"a", {"1\n"}}, {".gitattributes", {" [attr]gen linguist-generated\n"}}});
     is(why([&] { rsu::Git(repo.dir.string()).marks(macro, {"a"}); }), "info/attributes uses gen on this machine only, remove it first");
+    local("a merge=ours\n");
+    is(why([&] { rsu::Git(repo.dir.string()).marks(repo.commit({{"a", {"1\n"}}, {".gitattributes", {"b c\n[attr]gen linguist-generated\n"}}}), {"a"}); }), "");
     fs::remove(file);
 
     // Git gets the end of a .gitattributes file from a file of its own.
@@ -1662,10 +1674,24 @@ static void stops() {
     const fs::path own = repo.dir / "tmp";
     fs::create_directories(own);
     for (const char* key : {"TMPDIR", "TMP"}) set_env(key, own.string());
-    const auto marked = repo.scan({{"a", {"1\n"}}}, {{"a", {"2\n"}}, {".gitattributes", {"a linguist-generated\n"}}});
-    const bool used = fs::equivalent(fs::temp_directory_path(), own);
+    const auto line = [&] { return repo.scan({{"a", {"1\n"}}}, {{"a", {"2\n"}}, {".gitattributes", {"b text\na linguist-generated\n"}}}).items.at(0).mark_line; };
+    const bool used = fs::equivalent(fs::temp_directory_path(), own) && line() == 2;
+    check(used && fs::is_empty(own), "no file stays in the folder for temporary files");
+    // The folder can be missing or a file, and git runs in another folder than this program.
+    const fs::path relative = "rsunseen-test-relative";
+    fs::create_directories(relative);
+    for (const std::string& folder : {(repo.dir / "nope").string(), (repo.dir / ".git" / "HEAD").string(), relative.string(),
+#ifdef __linux__
+                                      "/proc"s,  // a folder that takes no files, not even from root
+#endif
+         }) {
+        for (const char* key : {"TMPDIR", "TMP"}) set_env(key, folder);
+        const size_t got = line();
+        check(got == 2, "the line of a mark when temporary files go to " + folder + ", got " + std::to_string(got));
+    }
+    check(fs::is_empty(relative), "no file stays in a relative folder");
+    fs::remove_all(relative);
     for (const char* key : {"TMPDIR", "TMP"}) set_env(key, usual);
-    check(used && marked.items.at(0).mark_line == 1 && fs::is_empty(own), "no file stays in the folder for temporary files");
 
 #ifndef _WIN32
     // Another git first in PATH, which only says that it has another version.
@@ -1704,6 +1730,10 @@ static void stops() {
     for (const std::string s : {"100644", "100644 blob 1\\0", "a\\t\\0"}) is(broken("ls-tree", s, files), unexpected);
     for (const std::string& s : std::vector<std::string>{"", id, id + " missing\\n", id + " blob 3\\n1\\n", id + " blob 18446744073709551615\\n1\\n\\n", id + " tree 2\\n1\\n\\n", "1" + id.substr(1) + "x blob 2\\n1\\n\\n"}) is(broken("cat-file", s, blob), unread);
     is(broken("--git-path", "x\\n", open), "");
+    // The end of a .gitattributes file goes to the usual folder when there is one.
+    set_env("TMPDIR", own.string());
+    is(broken("core.attributesFile=" + own.string(), "", [&] { repo.scan({{"a", {"1\n"}}}, {{"a", {"2\n"}}, {".gitattributes", {"a linguist-generated\n"}}}); }), "git gave no attributes for a");
+    set_env("TMPDIR", usual);
     is(broken("cat-file", id + " blob 2\\n1\\n", blob), "");
     is(broken("--batch-check", "", [&] { git.each({id}, [](const std::string&, const std::string&) {}); }), unread);
     is(broken("check-attr", "a\\0linguist-generated\\0", [&] { git.marks(one, {"a"}); }), unexpected);
@@ -1798,6 +1828,8 @@ static void places(const std::string& exe) {
     fs::create_directory_symlink(repo.dir / "sub", link);
 #endif
     same(link, "through a linked folder");
+    repo.git({"clone", "-q", "--bare", repo.dir.generic_string(), (other.dir / "bare").generic_string()});
+    same(other.dir / "bare", "in a bare repository");
     local_marks(link, repo.dir / ".git" / "info", "through a linked folder");
     fs::remove(link);
 
@@ -1831,7 +1863,7 @@ static void places(const std::string& exe) {
     check(compare(ours, merged).status == 1, "the file is closed by the change");
     shallow(first);
     const auto r = compare(ours, merged);
-    check(r.status == 2 && r.err.find("fetch-depth: 0") != std::string::npos, "a shallow clone without the merge base, got " + std::to_string(r.status) + "\n" + r.out + r.err);
+    check(r.status == 2 && r.err.rfind("rsunseen: could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)", 0) == 0, "a shallow clone without the merge base, got " + std::to_string(r.status) + "\n" + r.out + r.err);
     shallow(mark);
     check(compare(ours, first).status == 1, "a shallow clone that starts at the merge base");
 }
@@ -1887,7 +1919,8 @@ static void only_commits(const std::string& exe) {
     const std::string main = step("main", {before}, 1), feature = step("feature", {before}, 2);
     const std::string main2 = step("main 2", {main, feature}, 3), feature2 = step("feature 2", {feature, main}, 4);
     auto r = run(main2, feature2);
-    check(r.status == 0 && r.err.find("2 merge bases, and this starts from " + feature.substr(0, 10)) != std::string::npos && r.out.find(feature.substr(0, 10)) != std::string::npos,
+    std::erase(r.err, '\r');  // Windows writes one in front of every line end
+    check(r.status == 0 && r.err == "rsunseen: these commits have 2 merge bases, and this starts from " + feature.substr(0, 10) + ". The page of a pull request that is older than one of them can start from another one and list other files.\n" && r.out.find(feature.substr(0, 10)) != std::string::npos,
           "two merge bases, got " + r.out + r.err);
     check(rsu::run_process({exe, "--repo", d, "--format", "github", main2, feature2}).err.empty() && rsu::run_process({exe, "--repo", d, "--direct", main2, feature2}).err.empty() &&
               run(main2, feature).err.empty(),
