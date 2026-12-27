@@ -1,0 +1,24 @@
+const limit = 10;
+const name = "x";
+module.exports = { limit, name };
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+Le café est déjà fermé.
+Il a été impossible de lire le réglage.
+const a = "x­y";
