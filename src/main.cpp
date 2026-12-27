@@ -37,6 +37,19 @@ int fail(const std::string& why) {
     return 2;
 }
 
+void set_env(const char* name, const char* value) {
+#ifdef _WIN32
+    _putenv_s(name, value);  // an empty value removes it
+#else
+    if (*value) setenv(name, value, 1);
+    else unsetenv(name);
+#endif
+}
+
+// Git takes a file from the working folder when the index says that it is the one of the commit. With
+// other line ends or Git LFS it holds something else there. Without an index git reads only commits.
+constexpr const char* kNowhere = "/rsunseen/does/not/exist";
+
 void print(const std::string& s) { std::fwrite(s.data(), 1, s.size(), stdout); }
 
 }  // namespace
@@ -44,12 +57,13 @@ void print(const std::string& s) { std::fwrite(s.data(), 1, s.size(), stdout); }
 int main(int argc, char** argv) {
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
-    _putenv_s("GIT_ATTR_NOSYSTEM", "1");
-    _putenv_s("GIT_DIFF_OPTS", "");
-#else
-    setenv("GIT_ATTR_NOSYSTEM", "1", 1);
-    unsetenv("GIT_DIFF_OPTS");
 #endif
+    set_env("GIT_ATTR_NOSYSTEM", "1");
+    set_env("GIT_DIFF_OPTS", "");
+    // Replaced objects and grafts are on this machine only.
+    set_env("GIT_NO_REPLACE_OBJECTS", "1");
+    set_env("GIT_GRAFT_FILE", kNowhere);
+    set_env("GIT_INDEX_FILE", kNowhere);
     std::string repo = ".", format = "text";
     bool all = false, direct = false;
     std::vector<std::string> names;
@@ -71,7 +85,14 @@ int main(int argc, char** argv) {
         const rsu::Git git(repo);
         std::string base = git.commit(names[0]);
         const std::string head = git.commit(names[1]);
-        if (!direct) base = git.merge_base(base, head);
+        if (!direct) {
+            size_t count = 0;
+            base = git.merge_base(base, head, &count);
+            // The action gets the commit that the page starts from out of the event.
+            if (count > 1 && format != "github")
+                std::fprintf(stderr, "rsunseen: these commits have %zu merge bases, and this starts from %s. The page of a pull request that is older than "
+                                     "one of them can start from another one and list other files.\n", count, base.substr(0, 10).c_str());
+        }
         const rsu::Report r = rsu::scan(git, base, head);
 
         if (format == "json") {

@@ -94,16 +94,27 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
         dir_ = path_line(call({"rev-parse", "--show-toplevel"}, "", "read the repository"));
     }
 
-    // Local attribute files would answer for this machine only.
+    // Local attribute files would answer for this machine only. No option of git turns this one off.
     const std::string local = path_line(call({"rev-parse", "--path-format=absolute", "--git-path", "info/attributes"}, "", "read the repository"));
     const std::filesystem::path file(local);
     std::ifstream in(file, std::ios::binary);
-    for (std::string word; in >> word;) {
-        word.erase(0, word.find_first_not_of("-!"));
-        local_words_.insert(word.substr(0, word.find('=')));
+    for (std::string line; std::getline(in, line);) {
+        std::istringstream words(line);
+        std::string word;
+        words >> word;  // the pattern, or a macro
+        if (word.empty() || word[0] == '#') continue;
+        if (word.rfind("[attr]", 0) == 0) local_words_.insert(word.substr(6));
+        while (words >> word) {
+            word.erase(0, word.find_first_not_of("-!"));
+            local_words_.insert(word.substr(0, word.find('=')));
+        }
     }
-    if (local_words_.count("linguist-generated"))
-        throw CheckError(file.string() + " sets linguist-generated on this machine only, remove it first");
+    for (const char* word : {"linguist-generated", "diff", "binary"})
+        if (local_words_.count(word)) throw CheckError(file.string() + " sets " + word + " on this machine only, remove it first");
+
+    // The text behind the @@ of a hunk counts for the size of a diff, and nothing puts this one back to its default.
+    if (run_process({"git", "-C", dir_, "config", "--get-regexp", "^diff\\.default\\.x?funcname$"}).status == 0)
+        throw CheckError("the settings of git have diff.default.funcname or diff.default.xfuncname, remove it first");
 }
 
 std::string Git::call(std::vector<std::string> args, const std::string& input, const char* what) const {
@@ -112,7 +123,7 @@ std::string Git::call(std::vector<std::string> args, const std::string& input, c
     // The two limits are the defaults of git. Lower ones turn files into binary ones and moved files into new ones.
     std::vector<std::string> all{"git", "-C", dir_, "-c", std::string("core.attributesFile=") + kNothing,
                                  "-c", "core.ignoreCase=false", "-c", "diff.suppressBlankEmpty=false",
-                                 "-c", "core.bigFileThreshold=512m", "-c", "diff.renameLimit=1000"};
+                                 "-c", "core.bigFileThreshold=512m", "-c", "diff.renameLimit=1000", "-c", "diff.default.binary=auto"};
     all.insert(all.end(), args.begin(), args.end());
     ProcessResult r = run_process(all, input);
     if (r.status != 0) {
@@ -127,9 +138,10 @@ std::string Git::commit(const std::string& name) const {
     return first_line(call({"rev-parse", "--verify", "--quiet", name + "^{commit}"}, "", ("find commit " + name).c_str()));
 }
 
-std::string Git::merge_base(const std::string& a, const std::string& b) const {
+std::string Git::merge_base(const std::string& a, const std::string& b, size_t* count) const {
     const char* what = "find the merge base (a shallow clone needs more history, for example fetch-depth: 0)";
-    const std::string base = first_line(call({"merge-base", a, b}, "", what));
+    const std::string all = call({"merge-base", "--all", a, b}, "", what), base = first_line(all);
+    if (count) *count = size_t(std::count(all.begin(), all.end(), '\n'));
     // A commit whose parents are missing can hide a newer merge base than the one that git found.
     if (first_line(call({"rev-parse", "--is-shallow-repository"}, "", "read the repository")) == "true" &&
         !call({"rev-list", "--max-parents=0", a, b, "^" + base}, "", what).empty())
@@ -138,7 +150,9 @@ std::string Git::merge_base(const std::string& a, const std::string& b) const {
 }
 
 std::vector<Change> Git::changes(const std::string& base, const std::string& head) const {
-    const std::string raw = call({"diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", "--ignore-submodules=none", base, head}, "", "list the changes");
+    // Renames depend on whether a file counts as binary, so the list needs the same attributes as the diff below.
+    // GitHub ignores -diff and binary, and both use an empty tree.
+    const std::string raw = call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", "--ignore-submodules=none", base, head}, "", "list the changes");
     std::vector<Change> list;
     for (sv s = raw; !s.empty();) {
         sv info = field(s);
@@ -164,11 +178,9 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
         list.push_back(std::move(c));
     }
 
-    // GitHub ignores -diff and binary attributes, so the sizes are taken with
-    // an empty attribute tree.
     const std::string patch =
         call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-p", "-M", "-U3", "--inter-hunk-context=0",
-              "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers",
+              "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--indent-heuristic",
               "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", base, head},
              "", "read the diff");
 
