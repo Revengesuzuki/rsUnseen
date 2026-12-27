@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 27 December 2026 for 0.15.0. New features end on 20 January 2027. After
+Written on 27 December 2026 for 0.16.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -27,6 +27,7 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
       about, see #46. Emoji and the letters of some languages need some of them, so try the
       rule on files that had no part in making it.
 - [x] Name no character in a file that is not in UTF-8, see #49.
+- [x] Find such characters in GB18030, see #51.
 - [x] Follow the README on an empty folder with 0.15.0, and try the two steps of the action.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
@@ -34,10 +35,11 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 ## Not possible so far
 
 - How many honest changes get the errors of 0.10.0 and the notices of 0.11.0 and 0.12.0,
-  and how long the lists of 0.13.0 and 0.14.0 get. That needs public
+  and how long the lists of 0.13.0 and later versions get. That needs public
   repositories on a computer, and there is no permission to download them.
 - What the page shows for a file that becomes a submodule, a moved file that is no longer
-  executable and a `.gitattributes` that is a link. A push can make these, the upload page cannot.
+  executable, a `.gitattributes` that is a link, a link whose target has a character that
+  takes no room, and a file name in GB18030. A push can make these, the upload page cannot.
 - git 2.41 and 2.42. The program accepts them, but 2.43 is the oldest one at hand.
 
 ## Decided

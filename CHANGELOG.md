@@ -1,5 +1,13 @@
 # Changes
 
+## 0.16.0
+
+- The report lists added lines with a zero width space, a variation selector or another such
+  character in GB18030. The page reads that encoding and does not show them.
+- It lists added lines that are ASCII apart from the byte AD. The page can take that byte for
+  U+00AD, which leaves no trace.
+- It looks for these characters in the target of a new or changed symbolic link too.
+
 ## 0.15.0
 
 - In a file that is not in UTF-8 the report no longer names characters that the page does not

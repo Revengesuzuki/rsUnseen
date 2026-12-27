@@ -293,7 +293,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
 
     std::set<std::string> maybe_other, other_encoding;
     for (const Change& c : changes)
-        if (c.hidden) maybe_other.insert(c.new_id);
+        if (c.hidden_lines) maybe_other.insert(c.new_id);
     git.each(maybe_other, [&](const std::string& id, const std::string& text) {
         if (!is_utf8(text)) other_encoding.insert(id);
     });
@@ -353,6 +353,16 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         };
         // Git and the page use the same order here.
         const bool listed = at < kMaxFiles;
+        const auto list_characters = [&] {
+            if (!listed || !c.hidden_lines) return;
+            const std::string line = "line " + std::to_string(c.hidden_line), lines = std::to_string(c.hidden_lines) + " lines";
+            const bool one = c.hidden_lines == 1;
+            add(Kind::Characters, Shown::Partly,
+                other_encoding.count(c.new_id) ? "the file is not in UTF-8, " + (one ? line + kMayHide : lines + kMayHide + ", the first is " + line)
+                : one                          ? line + " " + has_hidden(c.hidden, c.hidden_first)
+                                               : lines + " have" + has_hidden(c.hidden, c.hidden_first).substr(3) + " in " + line)
+                .line = c.hidden_line;
+        };
         if (!listed) {
             add(Kind::PastLimit, Shown::Closed,
                 "file " + std::to_string(at + 1) + " of " + std::to_string(changes.size()) + ", the page stops after 3,000");
@@ -393,6 +403,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             add(Kind::Executable, Shown::Partly,
                 "moved file, its mode changed from " + c.old_mode + " to " + c.new_mode + " and the page does not show that");
 
+        if (c.new_mode == kSymlink) list_characters();  // the page prints the target like a line of text
         if (c.old_id == c.new_id || !is_file(c.new_mode)) continue;
         if (!c.binary && c.lines == 0) continue;  // empty file
         const Form look = form(c.new_path);
@@ -416,15 +427,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
 
         if (listed && pointers.count(c.new_id))
             add(Kind::Lfs, Shown::Partly, "Git LFS pointer, the page shows it and not the content of the file");
-        if (listed && c.hidden) {
-            const std::string line = "line " + std::to_string(c.hidden_line), lines = std::to_string(c.hidden_lines) + " lines";
-            const bool one = c.hidden_lines == 1;
-            add(Kind::Characters, Shown::Partly,
-                other_encoding.count(c.new_id) ? "the file is not in UTF-8, " + (one ? line + kMayHide : lines + kMayHide + ", the first is " + line)
-                : one                          ? line + " " + has_hidden(c.hidden, c.hidden_first)
-                                               : lines + " have" + has_hidden(c.hidden, c.hidden_first).substr(3) + " in " + line)
-                .line = c.hidden_line;
-        }
+        list_characters();
         const Side now = side(c.new_path, new_marks.at(c.new_path), data(c.new_id));
         const std::string size = std::to_string(c.lines) + " diff lines, " + std::to_string(c.bytes) + " bytes";
         if (now.generated) {

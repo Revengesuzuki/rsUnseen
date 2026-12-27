@@ -1073,6 +1073,45 @@ static void characters() {
     check(found("a\xE2\x80") == "" && found("\xE2\x80 \xE2\x80\x8B") == "3:U+200B" && found("\xF3\xA0") == "" && found("\xA9" + text_of({0xFE0F})) == "1:U+FE0F" && found("\xF3" + text_of({0xFE0F})) == "1:U+FE0F", "bytes that are not UTF-8");
     check(found("a\r").empty() && found("a\r\r").empty() && found("\r").empty(), "line ends");
 
+    // The same rule for text in GB18030. The code of a character with four bytes counts up through all that have no shorter one.
+    for (const auto& [bytes, want] : std::vector<std::pair<std::string, unsigned>>{
+             {"\x81\x30\x81\x30", 0x80}, {"\x81\x30\x84\x37", 0xA5}, {"\x81\x30\x84\x38", 0xA9}, {"\x81\x30\xC4\x34", 0x325}, {"\x81\x30\xC4\x35", 0x34F}, {"\x81\x30\xD2\x39", 0x3DF},
+             {"\x81\x30\xD3\x30", 0x452}, {"\x81\x36\xA6\x34", 0x201C}, {"\x81\x36\xA6\x35", 0x2028}, {"\x81\x36\xA7\x39", 0x2036}, {"\x81\x36\xA8\x30", 0x203C},
+             {"\x81\x36\xB3\x31", 0x20AB}, {"\x81\x36\xB3\x32", 0x20AD}, {"\x81\x36\xC7\x31", 0x2174}, {"\x81\x36\xC7\x32", 0x2194}, {"\x81\x37\xA8\x38", 0x2550},
+             {"\x81\x37\xA8\x39", 0x2643}, {"\x81\x39\xA8\x35", 0x3017}, {"\x81\x39\xA8\x36", 0x312A}, {"\x81\x39\xEE\x38", 0x33E8}, {"\x81\x39\xEE\x39", 0x3400},
+             {"\x82\x35\x8F\x32", 0x4DCB}, {"\x82\x35\x8F\x33", 0x9FA6}, {"\x83\x36\xC7\x38", 0xD7FF}, {"\x83\x36\xC7\x39", 0xE76C}, {"\x84\x30\x81\x30", 0xF857},
+             {"\x84\x30\x81\x31", 0xF900}, {"\x84\x30\x9C\x37", 0xFA14}, {"\x84\x30\x9C\x38", 0xFA2A}, {"\x84\x31\x86\x35", 0xFE37}, {"\x84\x31\x86\x36", 0xFE6C},
+             {"\x84\x31\x95\x34", 0xFF00}, {"\x84\x31\x95\x35", 0xFF5F}, {"\x84\x31\xA2\x33", 0xFFDF}, {"\x84\x31\xA2\x34", 0xFFE6}, {"\x84\x31\xA4\x39", 0xFFFF},
+             {"\x90\x30\x81\x30", 0x10000}, {"\xE3\x32\x9A\x35", 0x10FFFF}, {"\xD3\x36\xB1\x38", 0xE0118}, {"\x81\x36\xA4\x37\x81", 0x200B}, {"\x95\x32\x82\x36", 0x20000}}) {
+        unsigned u = 0;
+        const size_t n = rsu::gb18030_character(bytes, 0, u);
+        check(n == 4 && u == want, rsu::visible(bytes) + " should be " + rsu::code_point(want) + ", got " + rsu::code_point(u));
+    }
+    for (const auto& [bytes, want] : std::vector<std::pair<std::string, size_t>>{
+             {"a\x81\x30\x81", 1}, {"\x7F", 1}, {"\x80\x40", 0}, {"\xFF\x40", 0}, {"\x81", 0}, {"\x81\x3F", 0}, {"\x81\x40", 2}, {"\x81\x7E", 2}, {"\x81\x7F", 0}, {"\x81\x80", 2}, {"\xFE\xFE", 2}, {"\xFE\xFF", 0},
+             {"\x81\x36\xA4", 0}, {"\x81\x2F\x81\x30", 0}, {"\x81\x3A\x81\x30", 0}, {"\x81\x30\x80\x30", 0}, {"\x81\x30\xFF\x30", 0}, {"\x81\x30\xFE\x39", 4}, {"\x81\x30\x81\x2F", 0}, {"\x81\x30\x81\x3A", 0},
+             {"\x84\x31\xA4\x39", 4}, {"\x84\x31\xA5\x30", 0}, {"\x8F\x39\xFE\x39", 0}, {"\xE3\x32\x9A\x36", 0}, {"\xFE\x39\xFE\x39", 0}}) {
+        unsigned u = 0;
+        const size_t n = rsu::gb18030_character(bytes, 0, u);
+        check(n == want && (n || u == static_cast<unsigned char>(bytes[0])), rsu::visible(bytes) + " should have " + std::to_string(want) + " bytes, got " + std::to_string(n));
+    }
+    const auto gb = [](const std::string& line, bool first = false) {
+        std::string s;
+        for (const auto& [at, u] : rsu::not_shown(line, first, rsu::Encoding::Gb18030)) s += (s.empty() ? "" : " ") + std::to_string(at) + ":" + rsu::code_point(u);
+        return s;
+    };
+    const std::string ideographic = "\xD3\x36\xAF\x34", emoji = "\x84\x31\x82\x35", joiner = "\x81\x36\xA4\x39", runner = "\x94\x39\xC3\x33";
+    // U+E0100 belongs to a Chinese character, U+FE0F to a symbol or a letter from U+1000 on, U+200D stands between symbols.
+    for (const std::string c : {"\x81\x40", "\xA0\xFE", "\xAA\x40", "\xAA\xA0", "\xFE\xA0", "\xB0\xA1", "\xF7\xFE", "\xB0\xA0"}) check(gb(c + ideographic).empty(), rsu::visible(c) + " is a Chinese character");
+    for (const std::string c : {"\xA1\x40", "\xA9\xA0", "\xA1\xA1", "\xA9\xFE", "\xAA\xA1", "\xAF\xFE", "\xF8\xA1", "\xFE\xFE"}) check(gb(c + ideographic) == "2:U+E0100", rsu::visible(c) + " is no Chinese character");
+    for (const std::string c : {"\xA1\xE1", "\xA2\xD9", "\xA5\xA2", "\xA8\x49", "\xA8\x4C", "\xA8\xA0", "\xA9\x40", "\xC4\xE3"}) check(gb(c + emoji).empty(), rsu::visible(c) + " can have U+FE0F");
+    for (const std::string c : {"\xA6\xC1", "\xA7\xA1", "\xA8\xA1", "\xA8\xBF", "a"}) check(gb(c + emoji) == std::to_string(c.size()) + ":U+FE0F", rsu::visible(c) + " needs no U+FE0F");
+    for (const std::string c : {"\xA1\xE1", "\xA8\x49"}) check(gb(runner + joiner + c + emoji).empty(), "U+200D before " + rsu::visible(c));
+    for (const std::string c : {"\xA2\xD9", "\xA9\x40", "\xC4\xE3", "\xA6\xC1"}) check(gb(runner + joiner + c) == "4:U+200D", "U+200D before " + rsu::visible(c) + ", which is no symbol");
+    check(gb("\x94\x39\xC8\x32\xD3\x36\xA0\x31\xD3\x36\x9F\x36\xD3\x36\xA1\x37\xD3\x36\xA0\x36\xD3\x36\xA1\x33\xD3\x36\xA2\x35").empty() && gb("\x81\x31\x94\x34\x81\x36\xA4\x38\x81\x31\x84\x36").empty() && gb("1" + emoji + "\x81\x36\xB8\x36").empty(), "a flag, Persian and a keycap in GB18030");
+    check(gb("\x84\x31\x95\x33" "a", true).empty() && gb("\x84\x31\x95\x33" "a") == "0:U+FEFF" && gb("a\x81\x36\xA7\x31") == "" && gb("a\r").empty() && gb("a\rb") == "1:U+000D", "a byte order mark, a direction mark and line ends in GB18030");
+    check(gb("\xFF" + ideographic) == "1:U+E0100" && gb("\xC4" + ideographic).empty(), "bytes that are not GB18030");
+
     // What the report says about them.
     Repo repo("characters");
     const auto proofs = [&](const Tree& a, const Tree& b) {
@@ -1099,6 +1138,10 @@ static void characters() {
     same({{"a.js", {script}}}, {{"b.js", {script + zero + "\n"}}}, one("b.js", "31", "line 31 has U+200B, the page does not show it"), "a moved file");
     same({{"a", {"x", "120000"}}}, {{"a", {zero + "\n"}}}, "a file-type partly shown 1: a symbolic link became a file, the page does not show where the link pointed and may call the file deleted\n" + one("a", "1", "line 1 has U+200B, the page does not show it"), "a link becomes a file");
     same({{"a", {zero + "\n"}}}, {{"a", {"x", "120000"}}}, "a file-type partly shown 1: a file became a symbolic link, the page does not show the content it had\n", "a file becomes a link");
+    const std::string new_link = "a symlink partly shown 1: new symbolic link, only an icon in the file tree says so\n";
+    same({}, {{"a", {"b" + zero, "120000"}}}, new_link + one("a", "1", "line 1 has U+200B, the page does not show it"), "the target of a new link");
+    same({{"a", {"b", "120000"}}}, {{"a", {"b" + zero, "120000"}}}, "a symlink partly shown 1: symbolic link with a new target, only an icon in the file tree says that it is one\n" + one("a", "1", "line 1 has U+200B, the page does not show it"), "a new target");
+    same({{"a", {"b\n"}}}, {{"a", {"b" + zero, "120000"}}}, "a file-type partly shown 1: a file became a symbolic link, the page does not show the content it had\n" + one("a", "1", "line 1 has U+200B, the page does not show it"), "a file becomes a link to an odd name");
     same({}, {{"Cargo.lock", {zero + "\n"}}, {"a.svg", {zero + "\n"}}, {"b.bin", {zero + "\n\0"s}}},
          one("Cargo.lock", "1", "line 1 has U+200B, the page does not show it") + "Cargo.lock generated closed 1: GitHub detects it as generated (lock file): Cargo.lock\n"
              "a.svg picture partly shown 1: the page draws it as a picture, its lines come after a click\nb.bin binary closed 1: binary file, the page shows no content\n", "files that are closed, drawn or binary");
@@ -1111,6 +1154,25 @@ static void characters() {
     same({{"a.js", {"\xFF\n1\n"}}}, {{"a.js", {"1" + zero + "\n"}}}, one("a.js", "1", "line 1 has U+200B, the page does not show it"), "the change removes the wrong byte");
     same({}, {{"a.txt", {korean}}}, "", "nothing in the file looks like such a character");
     same({}, {{"a\x82\xCD\x8F.js", {"1\n"}}}, one("a\\x82\\xcd\\x8f.js", "1", "its name is not in UTF-8 and may have characters that the page does not show"), "a name that is not in UTF-8");
+    // The page reads GB18030 as what it is, and there these characters leave no trace either (#49).
+    const std::string chinese = "\xC4\xE3\xBA\xC3", gb_zero = "\x81\x36\xA4\x37", gb_hidden = "\xD3\x36\xB1\x38\xD3\x36\xB9\x33\xD3\x36\xAF\x34";
+    same({}, {{"a.txt", {chinese + gb_zero + "\n"}}}, one("a.txt", "1", "the file is not in UTF-8, line 1 may have characters that the page does not show"), "U+200B in GB18030");
+    same({}, {{"a.txt", {chinese + "\n\"" + gb_hidden + "\"\n" + gb_zero + "\n"}}}, one("a.txt", "2", "the file is not in UTF-8, 2 lines may have characters that the page does not show, the first is line 2"), "variation selectors in GB18030");
+    same({}, {{"a.txt", {chinese + "\n\xA8\x4A\x84\x31\x82\x35\n"}}}, "", "an arrow that is an emoji in GB18030");
+    same({}, {{"a.txt", {chinese + "\n\xFF\n" + gb_zero + "\n"}}}, one("a.txt", "3", "the file is not in UTF-8, line 3 may have characters that the page does not show"), "one byte that is not GB18030 does not keep a line out of the report");
+    same({}, {{"a.txt", {"\x84\x31\x95\x33" + chinese + "\xD3\x36\xAF\x34\n\x81\x32\xCE\x39" + gb_zero + "\n"}}}, "", "a byte order mark, a Chinese character with a variation selector and a Thai text in GB18030");
+    // In a file that is nearly all ASCII the page takes the byte AD for U+00AD, which leaves no trace (#51).
+    const auto ad = [&](const std::string& text, bool listed, const std::string& title) {
+        same({}, {{"a.txt", {"1\n" + text}}}, listed ? one("a.txt", "2", "the file is not in UTF-8, line 2 may have characters that the page does not show") : "", title);
+    };
+    ad("const a = \"\xAD\xAD\xAD\";\n", true, "three bytes AD in ASCII");
+    ad("\xAD", true, "the byte AD alone in a line");
+    ad("const a = \"\xAD\"; // \xE9\n", false, "the byte AD and a letter of one byte");
+    ad("\xB0\xAD\n", false, "a letter of two bytes that ends with AD");
+    ad("\xC2\xAD\n\xFF\n", true, "U+00AD in UTF-8");
+    ad("// \xAC\n", false, "another byte");
+    same({}, {{"a.txt", {"1\n\xAD\n" + chinese + gb_zero + "\n" + zero + "\n"}}}, one("a.txt", "2", "the file is not in UTF-8, 3 lines may have characters that the page does not show, the first is line 2"), "three encodings in one file");
+    check(rsu::may_hide("\xAD") && !rsu::may_hide("") && !rsu::may_hide("a") && !rsu::may_hide(zero) && rsu::may_hide(chinese + gb_zero) && !rsu::may_hide("\x84\x31\x95\x33" "a", true) && rsu::may_hide("\x84\x31\x95\x33" "a"), "lines that are not in UTF-8");
     check(rsu::is_utf8("") && rsu::is_utf8("a\n" + zero + hidden) && !rsu::is_utf8("a\xFF") && !rsu::is_utf8("\xC3") && !rsu::is_utf8("\xE2\x80") && !rsu::is_utf8(zero + "\x80" + zero), "what is UTF-8");
     // A part of a longer text ends where it ends, whatever comes after it.
     const std::string_view longer = "\x7F\xE2\x80\x8B";
