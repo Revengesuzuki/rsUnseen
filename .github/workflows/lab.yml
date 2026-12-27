@@ -1,0 +1,9 @@
+name: Lab
+on: pull_request
+permissions: {}
+jobs:
+  print:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "base ${{ github.event.pull_request.base.sha }} head ${{ github.event.pull_request.head.sha }} merge ${{ github.sha }} ${{ github.event.action }}"
