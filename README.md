@@ -61,7 +61,7 @@ shows up to 100 and the job log all of them. The action compiles rsUnseen first 
 no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.16.0`.
+`Revengesuzuki/rsUnseen@v0.17.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -110,8 +110,8 @@ The page then shows no change in `web/config.js`. A `// Code generated` line at
 the top of a Go file does the same without `.gitattributes`.
 
 A zero byte in the text of `web/config.js` is an error too. The page then says "Binary
-file not shown", and Node.js still runs the file. So is a move to a name like
-`config.pdf` or `config.svg`, unless the file was a PDF or an SVG file before.
+file not shown", and Node.js still runs the file. So is a change to a file that
+moves to a name like `config.pdf` or `config.svg`, unless it was a PDF or an SVG file before.
 
 These are the only errors, and the exit code is 1. Most of the time somebody is
 marking build output and means no harm. Put the mark in a pull request of its own,
@@ -183,7 +183,7 @@ How often an honest change gets an error or a notice:
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page
   guesses the encoding of such a file, and the report only says that a line may have some.
-  0.16.0 lists one more file of that machine, and it is not in UTF-8 either.
+  Later versions list one more file of that machine, and it is not in UTF-8 either.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
   were installed on a Linux machine and had no part in making the rule. 11 of them got
   a notice without a reason, all of them translated texts of a browser.

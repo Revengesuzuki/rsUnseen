@@ -1,5 +1,14 @@
 # Changes
 
+## 0.17.0
+
+- The byte AD is also found in a line with other letters, when the file looks like text in
+  Windows-1250 to 1254 or has few letters outside of ASCII.
+- In a file that looks like Korean in EUC-KR the report lists lines with U+3164 or U+00AD.
+- It lists file names in GB18030 with a character that takes no room.
+- Exit code 2 when git answers with an empty path, a size that is too large, or the marks of
+  another file. Before, the program could crash or go on with a wrong answer.
+
 ## 0.16.0
 
 - The report lists added lines with a zero width space, a variation selector or another such
