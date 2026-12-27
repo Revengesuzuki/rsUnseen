@@ -2,6 +2,44 @@
 
 25 to 27 December 2026. The tables name the version they were made with.
 
+## Settings again, with files in the folder, 0.18.0
+
+The settings were tried for 0.9.1 with pull requests that nobody had checked out. This time the head commit was in the
+folder, and the change had a moved file, long diffs, a mark, a hidden character and a binary file. Each setting was compared
+with the report without it.
+
+| | Tried | 0.17.0 gave another report | 0.18.0 gives another report | 0.18.0 stops with exit code 2 |
+| --- | --- | --- | --- | --- |
+| Lines in `.gitconfig` | 118 | 4 | 0 | 4 |
+| Environment variables | 73 | 2 | 1 | 5 |
+| Lines in `info/attributes` | 26 | 5 | 0 | 12 |
+| Replaced objects and grafts | 5 | 2 | 0 | 0 |
+| Other `.gitattributes` files in the folder and the index | 7 | 0 | 0 | 0 |
+
+The variable that is left is a `TMPDIR` that does not exist. The error is still there then, but it does not name the line in
+`.gitattributes`. Four of the settings with exit code 2 are `diff.default.funcname`, the same with an `x`, and a
+`core.commentChar` that git refuses. The five variables point to folders without a repository, or git cannot read them.
+
+Two mistakes needed no setting:
+
+- 0.17.0 asked git for the diff without the attributes of the repository. Git then took a file of the head commit from the
+  folder, because the index said that it was the same, and did not notice that `eol=crlf`, `working-tree-encoding` or a
+  filter such as Git LFS had changed it on the way. One new line in a file of 900 came out as 1,802 diff lines, and a UTF-16
+  file as an error. Git trusts the index only for files that are at least a second older, so a small fresh clone was often right.
+- A moved file with `-diff` in `.gitattributes` and other line ends counted as moved in one answer of git and as new in the
+  other. The program ended with exit code 2.
+
+`diff.indentHeuristic` changes how many lines a diff has. In 3,000 random small files with a repeated part it did so 675 times. 0.18.0
+sets it.
+
+One change was then read in 49 places and ways: clones with `--filter=blob:none`, `--filter=tree:0` and
+`--filter=blob:limit=20`, bare, shared, sparse and shallow ones, SHA-256, worktrees, submodules, a submodule in a worktree, and with
+`GIT_DIR` set as in a hook. 30 gave the same report. The other 19 ended with exit code 2 and a reason, 14 of them partial
+clones that cannot reach their server or may not ask it.
+
+The new lines were broken on purpose in 13 ways, and the tests noticed all of them. The tests have 3,245 checks, 19 more than before,
+and 18 of these fail with 0.17.0.
+
 ## Broken answers of git, 0.17.0
 
 A program recorded what git answers for 60 made up changes and gave the answers back with damage:

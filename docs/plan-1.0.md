@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 27 December 2026 for 0.17.0. New features end on 20 January 2027. After
+Written on 27 December 2026 for 0.18.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -31,6 +31,10 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] See how the page guesses the encoding of longer text, see #53.
 - [x] Break the answers of git and the content of files at random, with the sanitizers.
 - [x] Follow the README on an empty folder with 0.17.0, and try its claims and the two steps of the action.
+- [x] Try the settings of git, `info/attributes`, replaced objects and environment variables again, on a
+      repository with a checked out commit, see [measurements.md](measurements.md).
+- [x] See which commit the page starts from when branches were merged into each other, see #55.
+- [x] Partial clones, SHA-256, worktrees, bare repositories and submodules.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 

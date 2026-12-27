@@ -8,6 +8,27 @@ files, each built to test one rule. Public pull requests filled the gaps.
 If GitHub changes the page, this file and `src/scan.cpp` have to follow.
 [page-check.md](page-check.md) is the list to find out.
 
+## Which commits the page compares
+
+#55, #60 and #61 have the same commits in different places. Two branches were merged into each other
+twice, so git finds two merge bases for them.
+
+| Case | Page |
+| --- | --- |
+| The base branch moved on, no new commit in the pull request | the same files as before |
+| The base branch was merged into the pull request | only the files of the pull request |
+| Two merge bases, new pull request (#60 and #61) | starts from the one that `git merge-base` prints first, the newer one |
+| The same commits, pull request opened before the merges (#55) | starts from the older one, and lists `h_pr.txt` where #61 lists `h_base.txt` |
+
+GitHub keeps a base commit for each pull request, and the page starts from the merge base of that commit and the
+head. A workflow gets it as `github.event.pull_request.base.sha`. In #55 it was the tip of the base branch after the
+base had been merged into the pull request, and it stayed the same when the base branch moved on and the pull request got a new
+commit. The action uses it, and with it the report starts where the page does. The merge commit
+that `actions/checkout` checks out is not used.
+
+Outside of a workflow rsUnseen cannot know that commit. It starts where git does and prints a line
+when there is more than one merge base.
+
 ## Generated files
 
 | Case | Page |

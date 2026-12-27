@@ -9,7 +9,7 @@ time was earlier on that day. For 0.10.0, on the same day, the console gave the 
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
 0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new. So did 0.13.0, with #44, and
 0.14.0, with #46. For 0.15.0, on 27 December, only #49 was new,
-for 0.16.0, on the same day, only #51, and for 0.17.0 only #53.
+for 0.16.0, on the same day, only #51, for 0.17.0 only #53, and for 0.18.0 only #55, #60 and #61.
 
 ## 1. Files that should be closed
 
@@ -38,13 +38,17 @@ the page can look different without an account.
 | #49 | text in eleven encodings, some of it with characters that take no room | 0 of 20 |
 | #51 | text in Latin-1, Windows code pages and GB18030, with characters that take no room | 0 of 16 |
 | #53 | longer text in 18 encodings, and the same text with 12 endings | 0 of 72 |
+| #55 | two merge bases, opened before the merges. `h_later.txt` and `h_pr.txt` | 0 of 2 |
+| #60 | the other way around. `h_base.txt` | 0 of 1 |
+| #61 | the commits of #55, opened after the merges. `h_base.txt` and `h_later.txt` | 0 of 2 |
 
 #32 to #40 count a file as closed when the page draws it or says "Binary file not
 shown."
 
 They were made against the branch `lab-base`, which stays for the next ones. #33 was
 made against the branch of #32, #34 against that of #33, #38 and #44 against that of #32, so
-these branches stay as well. Those of #36, #38, #40, #42, #44, #46, #49, #51 and #53 are still there too, the others are
+these branches stay as well. #55, #60 and #61 need `lab-history-base`, `lab-history` and
+`lab-history-copy`. Those of #36, #38, #40, #42, #44, #46, #49, #51 and #53 are still there too, the others are
 deleted. GitHub keeps the commits under `refs/pull/<number>/head`.
 
 Print what rsUnseen expects:
