@@ -55,7 +55,8 @@ public:
     explicit Git(std::string dir);
 
     std::string commit(const std::string& name) const;
-    std::string merge_base(const std::string& a, const std::string& b) const;
+    // Two branches that were merged into each other have more than one. This is the newest.
+    std::string merge_base(const std::string& a, const std::string& b, size_t* count = nullptr) const;
     std::vector<Change> changes(const std::string& base, const std::string& head) const;
 
     // Every file of that commit.
@@ -86,7 +87,7 @@ private:
     std::map<std::string, Mark> ask(std::vector<std::string> options, const std::vector<std::string>& paths) const;
     std::string dir_;
     std::string empty_tree_;
-    std::set<std::string> local_words_;  // attributes named in info/attributes
+    std::set<std::string> local_words_;  // attributes and macros named in info/attributes
 };
 
 }  // namespace rsu

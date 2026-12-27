@@ -1,5 +1,20 @@
 # Changes
 
+## 0.18.0
+
+- When one of the two commits was checked out, git could read a file from the working folder and not
+  from the commit. With `eol=crlf`, `working-tree-encoding` or Git LFS in `.gitattributes` the report then
+  called an open file binary or large, and could give an error for it.
+- No more "the diff does not match the list of changes" for a moved file with other line ends and `-diff`
+  or `binary` in `.gitattributes`.
+- `diff.indentHeuristic` and `diff.default.binary` of the machine no longer change the report, and neither do
+  replaced objects (`git replace`) and grafts, which exist on one machine only.
+- Exit code 2 when `.git/info/attributes` has `diff` or `binary` in it, or a macro with the name of one in the
+  repository, and when `diff.default.xfuncname` is set. Git has no option to turn these off. A comment in that file no
+  longer counts.
+- A line on stderr when two branches were merged into each other. The page can then start from another
+  commit than git does.
+
 ## 0.17.0
 
 - The byte AD is also found in a line with other letters, when the file looks like text in

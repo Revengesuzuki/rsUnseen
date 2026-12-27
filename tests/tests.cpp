@@ -3,6 +3,7 @@
 // usage: rsunseen_tests <path to rsunseen> [part]
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -908,6 +909,25 @@ static void own_settings() {
     const std::string old = repo.commit({{"a.txt", {"\n1\n"}}});
     const auto own = rsu::Git(repo.dir.string()).changes(old, repo.commit({{"a.txt", {"\n2\n"}}}));
     check(own.size() == 1 && own[0].lines == 4 && own[0].bytes == 24 && !own[0].binary, "diff.suppressBlankEmpty, and -diff in a file of the folder");
+    fs::remove(repo.dir / ".gitattributes");
+    // Every diff uses the driver called "default" when its file has no other one.
+    user_sets("diff.default.binary", "true");
+    expect(repo.scan({{"a.txt", {"1\n"}}}, {{"a.txt", {"2\n"}}}), {}, "diff.default.binary");
+    // The same lines at another place in the file, and the context is a line shorter.
+    user_sets("diff.indentHeuristic", "false");
+    const std::string four = "    call();\n    call();\n  a longer line of text\n/* a */\n";
+    const auto slid = rsu::Git(repo.dir.string()).changes(repo.commit({{"a.c", {four}}}), repo.commit({{"a.c", {four + four}}}));
+    check(slid.size() == 1 && slid[0].lines == 9 && slid[0].added == 4, "diff.indentHeuristic");
+    for (const std::string key : {"diff.default.xfuncname", "diff.default.funcname"}) {
+        user_sets(key, "^zzz");
+        std::string why;
+        try {
+            rsu::Git(repo.dir.string());
+        } catch (const rsu::CheckError& e) {
+            why = e.what();
+        }
+        check(why == "the settings of git have diff.default.funcname or diff.default.xfuncname, remove it first", key + ", got " + why);
+    }
     set_env("GIT_CONFIG_COUNT", "0");
 }
 
@@ -1620,6 +1640,18 @@ static void stops() {
         const std::string got = why([&] { rsu::Git(repo.dir.string()); }), end = " sets linguist-generated on this machine only, remove it first";
         check(got.ends_with(end) && got.find("attributes sets") != std::string::npos, s + " in info/attributes, got " + got);
     }
+    for (const std::string s : {"a -diff", "* !diff", "*.pdf diff=pdf", "a text binary", "[attr]x -diff", "[attr]binary text", "# a\na\tdiff"}) {
+        local(s + "\n");
+        const std::string got = why([&] { rsu::Git(repo.dir.string()); }), end = " on this machine only, remove it first";
+        check(got.ends_with(end) && got.find(s.find("binary") == std::string::npos ? "attributes sets diff on" : "attributes sets binary on") != std::string::npos,
+              s + " in info/attributes, got " + got);
+    }
+    local("# a diff linguist-generated\n  # binary\n\ndiff text\nbinary -text\nlinguist-generated merge=ours\n");
+    is(why([&] { rsu::Git(repo.dir.string()); }), "");
+    // The macro of this machine would take the place of the one in the repository.
+    local("[attr]gen text\n");
+    is(why([&] { rsu::Git(repo.dir.string()).marks(repo.commit({{"a", {"1\n"}}, {".gitattributes", {"[attr]gen linguist-generated\n"}}}), {"a"}); }),
+       "info/attributes uses gen on this machine only, remove it first");
     local("a gen\n");
     const std::string macro = repo.commit({{"a", {"1\n"}}, {".gitattributes", {" [attr]gen linguist-generated\n"}}});
     is(why([&] { rsu::Git(repo.dir.string()).marks(macro, {"a"}); }), "info/attributes uses gen on this machine only, remove it first");
@@ -1802,6 +1834,64 @@ static void places(const std::string& exe) {
     check(r.status == 2 && r.err.find("fetch-depth: 0") != std::string::npos, "a shallow clone without the merge base, got " + std::to_string(r.status) + "\n" + r.out + r.err);
     shallow(mark);
     check(compare(ours, first).status == 1, "a shallow clone that starts at the merge base");
+}
+
+// The report is about two commits, not about the folder and the notes of this machine.
+static void only_commits(const std::string& exe) {
+    Repo repo("commits");
+    const std::string d = repo.dir.string();
+    const auto run = [&](const std::string& a, const std::string& b) { return rsu::run_process({exe, "--repo", d, a, b}); };
+    // In the folder two of them have other bytes than in the commit.
+    const std::string set = "*.bat text eol=crlf\n*.u16 text working-tree-encoding=UTF-16LE\n*.txt -diff\n";
+    std::string crlf;
+    for (int i = 0; i < 40; ++i) crlf += row(i, 20) + "\r\n";
+    std::string lf = crlf;
+    std::erase(lf, '\r');
+    const Tree old{{".gitattributes", {set}}, {"a.bat", {rows(900, 20)}}, {"a.u16", {"1\n2\n"}}, {"a.txt", {crlf}}};
+    const std::string before = repo.commit(old);
+    const std::string after = repo.commit({{".gitattributes", {set}}, {"a.bat", {rows(901, 20)}}, {"a.u16", {"1\n3\n"}}, {"b.txt", {lf + "1\n"}}}, before);
+    repo.git({"update-ref", "HEAD", after});
+    repo.git({"reset", "-q", "--hard"});
+    // Git trusts the index only when it is newer than the file.
+    for (const char* name : {"a.bat", "a.u16"}) fs::last_write_time(repo.dir / name, fs::last_write_time(repo.dir / name) - std::chrono::seconds(10));
+    repo.git({"update-index", "-q", "--refresh"});
+    const auto nothing = [&](const std::string& title) {
+        const auto r = run(before, after);
+        check(r.status == 0 && r.out.find("All 3 changed files are open") != std::string::npos, title + ", got " + std::to_string(r.status) + "\n" + r.out + r.err);
+    };
+    nothing("the files in the folder have other line ends");
+    std::ofstream(repo.dir / ".gitattributes", std::ios::binary) << "* -diff\n";
+    nothing("another .gitattributes in the folder");
+
+    const std::string blob = repo.git({"rev-parse", after + ":a.bat"}), other = repo.git({"hash-object", "-w", "--stdin"}, "1\n");
+    repo.git({"replace", blob, other});
+    nothing("a replaced file");
+    repo.git({"replace", "-d", blob});
+    repo.git({"replace", after, repo.commit({{"z", {"1\n"}}}, before)});
+    nothing("a replaced commit");
+    repo.git({"replace", "-d", after});
+    fs::create_directories(repo.dir / ".git" / "info");
+    std::ofstream(repo.dir / ".git" / "info" / "grafts", std::ios::binary) << after << "\n";
+    nothing("a commit that lost its parents on this machine");
+    fs::remove(repo.dir / ".git" / "info" / "grafts");
+
+    // Two branches that were merged into each other, as in pull request #61. git starts from the newer one.
+    const auto step = [&](const std::string& tree, const std::vector<std::string>& parents, int time) {
+        set_env("GIT_COMMITTER_DATE", std::to_string(1700000000 + time) + " +0000");
+        std::vector<std::string> args{"commit-tree", repo.commit(old, before) + "^{tree}", "-m", tree};
+        for (const std::string& p : parents) args.insert(args.end(), {"-p", p});
+        const std::string id = repo.git(args);
+        set_env("GIT_COMMITTER_DATE", "");
+        return id;
+    };
+    const std::string main = step("main", {before}, 1), feature = step("feature", {before}, 2);
+    const std::string main2 = step("main 2", {main, feature}, 3), feature2 = step("feature 2", {feature, main}, 4);
+    auto r = run(main2, feature2);
+    check(r.status == 0 && r.err.find("2 merge bases, and this starts from " + feature.substr(0, 10)) != std::string::npos && r.out.find(feature.substr(0, 10)) != std::string::npos,
+          "two merge bases, got " + r.out + r.err);
+    check(rsu::run_process({exe, "--repo", d, "--format", "github", main2, feature2}).err.empty() && rsu::run_process({exe, "--repo", d, "--direct", main2, feature2}).err.empty() &&
+              run(main2, feature).err.empty(),
+          "no word about merge bases when it does not matter");
 }
 
 static void rules() {
@@ -2327,7 +2417,7 @@ int main(int argc, char** argv) {
     // Each part takes about as long as the others, so that ctest can run them side by side.
     const std::vector<std::vector<std::function<void()>>> parts{
         {lock_files},
-        {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }},
+        {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }}};
     for (size_t i = 0; i < parts.size(); ++i)
