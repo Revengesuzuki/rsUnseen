@@ -61,7 +61,7 @@ shows up to 100 and the job log all of them. The action compiles rsUnseen first 
 no token.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.18.0`.
+`Revengesuzuki/rsUnseen@v0.18.1`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -132,8 +132,8 @@ Persian or Thai, and the direction marks that the page warns about.
 
 There is no error when the old version of the file already said at its top that
 it is generated, or when the file moves into `vendor/` and the same pull request
-adds its Go module to `go.mod`. A Git LFS pointer that becomes the real file is no
-error either.
+adds its Go module to the `go.mod` and `vendor/modules.txt` that the project had before.
+A Git LFS pointer that becomes the real file is no error either.
 
 ## What is a notice
 

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.18.1
+
+- An error names the line in `.gitattributes` also when `TMPDIR` is a folder that does not exist or takes
+  no files, or a relative path.
+- Notice for a new file that starts like a picture and goes on with the words of a removed file. With a zero
+  byte in it the file was not in the report at all.
+
 ## 0.18.0
 
 - When one of the two commits was checked out, git could read a file from the working folder and not
