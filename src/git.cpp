@@ -28,6 +28,13 @@ constexpr const char* kNothing = "/dev/null";
 
 std::string first_line(const std::string& s) { return s.substr(0, s.find_first_of("\r\n")); }
 
+// A path that git printed, without the line end.
+std::string path_line(std::string s) {
+    if (s.size() < 2) throw CheckError("git printed something unexpected");
+    s.pop_back();
+    return s;
+}
+
 // Cuts the next NUL-terminated field off the front.
 sv field(sv& s) {
     size_t n = s.find('\0');
@@ -84,13 +91,11 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
     // Names for check-attr count from the folder git runs in, so it has to be the top one.
     // Windows takes the .. in "link/.." for the folder that holds the link, so the names have to be full.
     if (!first_line(call({"rev-parse", "--show-cdup"}, "", "read the repository")).empty()) {
-        dir_ = call({"rev-parse", "--show-toplevel"}, "", "read the repository");
-        dir_.pop_back();
+        dir_ = path_line(call({"rev-parse", "--show-toplevel"}, "", "read the repository"));
     }
 
     // Local attribute files would answer for this machine only.
-    std::string local = call({"rev-parse", "--path-format=absolute", "--git-path", "info/attributes"}, "", "read the repository");
-    local.pop_back();
+    const std::string local = path_line(call({"rev-parse", "--path-format=absolute", "--git-path", "info/attributes"}, "", "read the repository"));
     const std::filesystem::path file(local);
     std::ifstream in(file, std::ios::binary);
     for (std::string word; in >> word;) {
@@ -207,6 +212,9 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
                 if (!cur->hidden_lines) cur->hidden_line = row, cur->hidden_first = found.empty() ? 0 : found[0].second;
                 cur->hidden += found.size();
                 ++cur->hidden_lines;
+            } else {
+                for (size_t g = 0; g < kGuesses; ++g)
+                    if (may_hide(line.substr(1), Guess(g)) && !is_utf8(line) && !cur->unsure[g].count++) cur->unsure[g].first = row;
             }
         }
         if (!line.empty() && (line[0] == '+' || line[0] == ' ')) ++row;
@@ -275,8 +283,10 @@ std::map<std::string, Mark> Git::ask(std::vector<std::string> options, const std
     for (const auto& p : paths) input += p, input += '\0';
     options.insert(options.end(), {"check-attr", "-z", "--stdin", "linguist-generated"});
     const std::string text = call(std::move(options), input, "read .gitattributes");
-    for (sv s = text; !s.empty();) {
-        std::string path(field(s));
+    sv s = text;
+    for (const std::string& path : paths) {
+        // Git answers in the order of the questions.
+        if (s.empty() || field(s) != path) throw CheckError("git gave no attributes for " + path);
         field(s);
         sv value = field(s);
         // Linguist takes any value but "false" as yes, even linguist-generated=0.
@@ -284,8 +294,6 @@ std::map<std::string, Mark> Git::ask(std::vector<std::string> options, const std
                     : value == "unset" || value == "false" ? Mark::NotGenerated
                                                               : Mark::Generated;
     }
-    for (const auto& p : paths)
-        if (!out.count(p)) throw CheckError("git gave no attributes for " + p);
     return out;
 }
 
@@ -350,7 +358,7 @@ std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& id
         const std::string head = text.substr(p, n - p);
         unsigned long long size = 0;
         if (head.compare(0, id.size(), id) != 0 || std::sscanf(head.c_str() + id.size(), " blob %llu", &size) != 1 ||
-            n + 1 + size > text.size())
+            size > text.size() - n - 1)
             throw CheckError("could not read file " + id);
         out[id] = text.substr(n + 1, size_t(size));
         p = n + 1 + size_t(size) + 1;
