@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 27 December 2026 for 0.18.0. New features end on 20 January 2027. After
+Written on 27 December 2026 for 0.18.1. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -35,6 +35,10 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
       repository with a checked out commit, see [measurements.md](measurements.md).
 - [x] See which commit the page starts from when branches were merged into each other, see #55.
 - [x] Partial clones, SHA-256, worktrees, bare repositories and submodules.
+- [x] Name the line in `.gitattributes` when `TMPDIR` does not exist.
+- [x] Break the code of 0.18.0 and the lines around it. The tests notice 451 of 535 changes, 21 of them
+      with new checks, and the other 84 were read, see [measurements.md](measurements.md).
+- [x] Follow the README with 0.18.0 again, on repositories made for most of its sentences.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
