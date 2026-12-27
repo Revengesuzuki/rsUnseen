@@ -1863,9 +1863,9 @@ static void places(const std::string& exe) {
     check(compare(ours, merged).status == 1, "the file is closed by the change");
     shallow(first);
     const auto r = compare(ours, merged);
-    check(r.status == 2 && r.err.rfind("rsunseen: could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)", 0) == 0, "a shallow clone without the merge base, got " + std::to_string(r.status) + "\n" + r.out + r.err);
+    check(r.status == 2 && r.err.substr(0, r.err.find_first_of("\r\n")) == "rsunseen: could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)", "a shallow clone without the merge base, got " + std::to_string(r.status) + "\n" + r.out + r.err);
     const auto nothing = compare(ours, first);
-    check(nothing.status == 2 && nothing.err.rfind("rsunseen: could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)", 0) == 0, "a shallow clone without any common commit, got " + nothing.err);
+    check(nothing.status == 2 && nothing.err.substr(0, nothing.err.find_first_of("\r\n")) == "rsunseen: could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)", "a shallow clone without any common commit, got " + nothing.err);
     shallow(mark);
     check(compare(ours, first).status == 1, "a shallow clone that starts at the merge base");
 }
