@@ -2,6 +2,31 @@
 
 25 to 27 December 2026. The tables name the version they were made with.
 
+## The code of 0.18.0 broken on purpose, 0.18.1
+
+One operator, number, word or line at a time was changed in the code of 0.18.0 that asks git, the functions around it
+and the new lines of 0.18.1. 535 of these changes compile.
+
+| | Tried | Unnoticed at first | Unnoticed now |
+| --- | --- | --- | --- |
+| `src/git.cpp` and `src/main.cpp` | 504 | 97 | 81 |
+| `src/scan.cpp`, only the new lines | 31 | 8 | 3 |
+
+The new checks are for a bare repository, for a macro that `info/attributes` does not use, for the words about two merge bases and
+a shallow clone, and for the folder of the temporary file. The 84 that are left were read. Nine change code for Windows,
+which was not compiled here. Four are about the attributes file in the folder where git is installed, and no test can write there. The others
+mostly change the name of the temporary file, a message that never comes, or an option of git that repeats what git does anyway.
+
+The README of 0.18.0 was followed in an empty home folder, with a repository of its own for most sentences. Two did not fit:
+
+- A Go file that moves into `vendor/` is only left alone when `vendor/modules.txt` has the module too. The README says so now.
+- A new file with the first bytes of a picture, a zero byte and the words of a removed file got no notice. It gets one now, and
+  of 774 real pictures of one Linux machine none did, against 300 removed files.
+
+A relative `TMPDIR` lost the line in `.gitattributes` as well, not only one that does not exist. The program now uses
+`/tmp` when it cannot write into the usual folder, and `%LOCALAPPDATA%\Temp` on Windows. When that fails too, the error is still there,
+without the line. The tests have 3,268 checks, 23 more than before, and 11 of these fail with 0.18.0.
+
 ## Settings again, with files in the folder, 0.18.0
 
 The settings were tried for 0.9.1 with pull requests that nobody had checked out. This time the head commit was in the
