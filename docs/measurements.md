@@ -2,6 +2,43 @@
 
 25 to 27 December 2026. The tables name the version they were made with.
 
+## Broken answers of git, 0.17.0
+
+A program recorded what git answers for 60 made up changes and gave the answers back with damage:
+cut off, with bytes changed, moved or missing, with numbers that are too large, or with the answer
+to another question. rsUnseen ran with the address and undefined behavior sanitizers and the checks of the
+standard library. The files got the same treatment, 45 of them, such as lock files, pictures and generated code.
+
+| | Tried | What turned up |
+| --- | --- | --- |
+| Answers of git | 108,000 | an empty answer in place of a path was read outside of its end, and marks for another file ended in the message `map::at` |
+| The same after the changes | 160,000 | nothing. 122,940 ended with exit code 2 and a reason |
+| Files | 6,300,000 | nothing |
+
+A size of 18,446,744,073,709,551,615 bytes was found while reading the code: the sum with it became too small, and
+the file counted as read. Git gives none of these answers unless something is broken. The tests have 30 of them now.
+
+The README was followed in an empty home folder, and more than 30 of its sentences were tried with a small change each. One
+was wrong: a file that only moves to `config.pdf`, without another change, is no error, because nothing is hidden.
+
+## The byte AD between other letters, 0.17.0
+
+#53 showed that the page knows more encodings in code than in `.txt` files, see
+[display-rules.md](display-rules.md). The rule for the byte AD now looks at the whole file:
+
+| Files | How many | Listed by 0.16.0 | More with 0.17.0 |
+| --- | --- | --- | --- |
+| Text files of one Linux machine that are not in UTF-8 | 761 | 62 | 0 |
+| Its text files in UTF-8 with letters outside of ASCII, written again in up to 33 other encodings | 121,532 | 311 | 41 |
+
+None of the 41 is in Windows-1250 to 1258 or ISO 8859. 16 are in Big5, eight in IBM437 and IBM850, the rest in six others. With a
+lower limit for the share of letters from C0 on, 50 in 100 in place of 90, eight files of the first row would be listed, six
+in IBM855 and two in a Thai encoding.
+
+The new lines were broken on purpose in 176 ways that compile, and the tests of these parts noticed 168. Four of the
+other eight have a test now, an older test notices one, and three give the same answer. The tests have 3,226 checks. A new text file of 90 MB takes 1.02 s in place
+of 0.94 s, and one in GB18030 1.24 s in place of 1.09 s.
+
 ## Characters in GB18030 and the byte AD, 0.16.0
 
 0.15.0 read every line as UTF-8 and passed over a zero width space in GB18030. #49 and #51 show

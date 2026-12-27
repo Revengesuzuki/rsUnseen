@@ -291,11 +291,12 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (is_pointer(text)) pointers.insert(id);
     }, kPointerBytes);
 
-    std::set<std::string> maybe_other, other_encoding;
+    std::set<std::string> maybe_other;
+    std::map<std::string, Guess> other_encoding;
     for (const Change& c : changes)
-        if (c.hidden_lines) maybe_other.insert(c.new_id);
+        if (c.hidden_lines || std::any_of(c.unsure.begin(), c.unsure.end(), [](const Change::Lines& l) { return l.count > 0; })) maybe_other.insert(c.new_id);
     git.each(maybe_other, [&](const std::string& id, const std::string& text) {
-        if (!is_utf8(text)) other_encoding.insert(id);
+        if (!is_utf8(text)) other_encoding.emplace(id, guess(text));
     });
 
     // One call of git reads them all. With one for each file 2,900 files took more than a minute.
@@ -354,14 +355,21 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         // Git and the page use the same order here.
         const bool listed = at < kMaxFiles;
         const auto list_characters = [&] {
-            if (!listed || !c.hidden_lines) return;
-            const std::string line = "line " + std::to_string(c.hidden_line), lines = std::to_string(c.hidden_lines) + " lines";
-            const bool one = c.hidden_lines == 1;
+            const auto other = other_encoding.find(c.new_id);
+            size_t count = c.hidden_lines, first = c.hidden_line;
+            if (other != other_encoding.end() && other->second != Guess::Other)
+                if (const Change::Lines& more = c.unsure[size_t(other->second)]; more.count) {
+                    first = count ? std::min(first, more.first) : more.first;
+                    count += more.count;
+                }
+            if (!listed || !count) return;
+            const std::string line = "line " + std::to_string(first), lines = std::to_string(count) + " lines";
+            const bool one = count == 1;
             add(Kind::Characters, Shown::Partly,
-                other_encoding.count(c.new_id) ? "the file is not in UTF-8, " + (one ? line + kMayHide : lines + kMayHide + ", the first is " + line)
+                other != other_encoding.end() ? "the file is not in UTF-8, " + (one ? line + kMayHide : lines + kMayHide + ", the first is " + line)
                 : one                          ? line + " " + has_hidden(c.hidden, c.hidden_first)
                                                : lines + " have" + has_hidden(c.hidden, c.hidden_first).substr(3) + " in " + line)
-                .line = c.hidden_line;
+                .line = first;
         };
         if (!listed) {
             add(Kind::PastLimit, Shown::Closed,
@@ -371,7 +379,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             if (!is_file(c.old_mode) || !is_file(c.new_mode)) continue;
         }
         if (c.old_mode == kNone || c.status == 'R')
-            if (const auto found = not_shown(c.new_path); listed && !found.empty())
+            if (const auto found = not_shown(c.new_path); listed && (!found.empty() || may_hide(c.new_path)))
                 add(Kind::Characters, Shown::Partly,
                     "its name " + (is_utf8(c.new_path) ? has_hidden(found.size(), found[0].second) : "is not in UTF-8 and" + kMayHide));
         if (c.old_mode == kSubmodule || c.new_mode == kSubmodule) {

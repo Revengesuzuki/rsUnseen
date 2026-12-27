@@ -26,6 +26,15 @@ std::vector<std::pair<size_t, unsigned>> not_shown(std::string_view line, bool f
 // GB18030 or, in a line that is ASCII otherwise, as Windows-1252.
 bool may_hide(std::string_view line, bool first = false);
 
+// How the page may read a file that is not in UTF-8 and has bytes that are such a character
+// in one encoding and a part of a letter in another. Few is a file with few other letters.
+enum class Guess { Few, OneByte, Korean, Other };
+constexpr size_t kGuesses = 3;  // without Other
+Guess guess(std::string_view text);
+
+// True when a line of a file like that has one of these bytes.
+bool may_hide(std::string_view line, Guess guess);
+
 // False when a byte belongs to no UTF-8 character.
 bool is_utf8(std::string_view text);
 

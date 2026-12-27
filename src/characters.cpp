@@ -162,6 +162,44 @@ bool may_hide(std::string_view line, bool first) {
     return !not_shown(line, first, Encoding::Gb18030).empty();
 }
 
+Guess guess(std::string_view text) {
+    // Counts the file as if each letter had two bytes. A letter with one byte often has a space or a sign behind it.
+    size_t letters = 0, alone = 0, bytes = 0, upper = 0, hangul = 0, kana = 0;
+    const auto count = [&](unsigned c) {
+        if (c >= 0x80 && c != 0xAD) ++bytes, upper += c >= 0xC0;
+    };
+    for (size_t i = 0; i < text.size(); ++i) {
+        const unsigned a = static_cast<unsigned char>(text[i]), b = i + 1 < text.size() ? static_cast<unsigned char>(text[i + 1]) : 0;
+        if (a < 0x80) continue;
+        ++letters;
+        count(a);
+        if (b < 0x40) { ++alone; continue; }
+        count(b);
+        ++i;
+        hangul += a >= 0xB0 && a <= 0xC8 && b >= 0xA1;
+        kana += (a == 0xA4 || a == 0xA5) && b != 0xD4;
+    }
+    if (letters <= 10) return Guess::Few;
+    // Windows-1250 to 1254 have nearly all letters from C0 on.
+    if (alone * 20 > letters) return upper * 10 >= bytes * 9 ? Guess::OneByte : Guess::Other;
+    return hangul * 2 > letters && kana * 20 < letters ? Guess::Korean : Guess::Other;
+}
+
+bool may_hide(std::string_view line, Guess guess) {
+    if (guess == Guess::OneByte) return line.find('\xAD') != std::string_view::npos;
+    bool letter = false;  // the byte before belongs to one
+    for (size_t i = 0; i < line.size(); ++i) {
+        const bool high = line[i] & 0x80, soft = line[i] == '\xAD';
+        if (guess == Guess::Few) {
+            if (soft && !letter) return true;
+            letter = high && !soft;
+        } else if (guess == Guess::Korean && high) {
+            if (const std::string_view two = line.substr(i++, 2); two == "\xA4\xD4" || two == "\xA1\xA9") return true;  // U+3164, U+00AD
+        }
+    }
+    return false;
+}
+
 bool is_utf8(std::string_view text) {
     unsigned u = 0;
     for (size_t i = 0, n = 0; i < text.size(); i += n)

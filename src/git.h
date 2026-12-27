@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <array>
 #include <functional>
 #include <map>
 #include <set>
@@ -7,6 +8,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "characters.h"
 
 namespace rsu {
 
@@ -34,6 +37,12 @@ struct Change {
     size_t hidden = 0, hidden_lines = 0;
     size_t hidden_line = 0;  // the first line that has one
     unsigned hidden_first = 0;
+
+    // Other lines that may have some if the file is what the guess says.
+    struct Lines {
+        size_t count = 0, first = 0;
+    };
+    std::array<Lines, kGuesses> unsure{};
 };
 
 // Git looks for a zero byte in this part of a file only.

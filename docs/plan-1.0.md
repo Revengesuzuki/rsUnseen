@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 27 December 2026 for 0.16.0. New features end on 20 January 2027. After
+Written on 27 December 2026 for 0.17.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -28,7 +28,9 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
       rule on files that had no part in making it.
 - [x] Name no character in a file that is not in UTF-8, see #49.
 - [x] Find such characters in GB18030, see #51.
-- [x] Follow the README on an empty folder with 0.15.0, and try the two steps of the action.
+- [x] See how the page guesses the encoding of longer text, see #53.
+- [x] Break the answers of git and the content of files at random, with the sanitizers.
+- [x] Follow the README on an empty folder with 0.17.0, and try its claims and the two steps of the action.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
