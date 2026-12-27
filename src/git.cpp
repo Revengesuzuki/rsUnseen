@@ -25,7 +25,6 @@ constexpr const char* kNothing = "NUL";
 constexpr const char* kNothing = "/dev/null";
 #endif
 
-
 std::string first_line(const std::string& s) { return s.substr(0, s.find_first_of("\r\n")); }
 
 // A path that git printed, without the line end.
@@ -46,13 +45,26 @@ sv field(sv& s) {
 
 class TempFile {
 public:
+    // TMPDIR can name a folder that is not there. It can also be a relative one, and git runs in another folder.
     TempFile() {
         std::error_code e;
-        const std::filesystem::path folder = std::filesystem::temp_directory_path(e);
+        std::vector<std::filesystem::path> folders;
+        std::filesystem::path usual = std::filesystem::temp_directory_path(e);
+        if (!e) usual = std::filesystem::absolute(usual, e);
+        if (!e) folders.push_back(usual);
+#ifdef _WIN32
+        if (const char* local = std::getenv("LOCALAPPDATA")) folders.push_back(std::filesystem::path(local) / "Temp");
+#else
+        folders.push_back("/tmp");
+#endif
         std::random_device random;
         std::string name = "rsunseen";
         for (int i = 0; i < 4; ++i) name += "-" + std::to_string(random());
-        if (!e) path_ = folder / name;
+        for (const auto& folder : folders) {
+            path_ = folder / name;
+            if (write("")) return;
+        }
+        path_.clear();
     }
     ~TempFile() {
         std::error_code e;

@@ -270,7 +270,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     };
 
     // Git says that a change is binary, but not whether the old file was.
-    std::set<std::string> maybe_text, maybe_picture, old_texts, pictures;
+    std::set<std::string> maybe_text, maybe_picture, old_texts, pictures, text_pictures;
     for (const Change& c : changes) {
         if (!c.binary || !is_file(c.new_mode)) continue;
         if (is_file(c.old_mode) && form(c.old_path) == Form::Lines) maybe_text.insert(c.old_id);
@@ -281,6 +281,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     });
     git.each(maybe_picture, [&](const std::string& id, const std::string& picture) {
         if (is_picture(picture)) pictures.insert(id);
+        if (is_mostly_text(picture)) text_pictures.insert(id);
     });
 
     // A pointer that changed or is new has few new lines, whatever stood there before.
@@ -344,6 +345,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         bool maybe_plain = false;  // no notice when the content is what the name says
     };
     std::vector<Arrival> arrived;  // new files the page keeps closed or leaves out
+    std::vector<const Change*> drawn_texts;  // new files that start like a picture and go on with text
     for (size_t at = 0; at < changes.size(); ++at) {
         const Change& c = changes[at];
         auto add = [&](Kind k, Shown s, std::string proof) -> Item& {
@@ -423,6 +425,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
                 hidden_here = !old.pointer && !old.says_generated && (c.binary || !old.fits_name) && !old.generated;
             }
             const bool drawn = look == Form::Picture && pictures.count(c.new_id) > 0;
+            if (listed && drawn && c.old_mode == kNone && text_pictures.count(c.new_id)) drawn_texts.push_back(&c);
             if (!hidden_here && (!listed || drawn)) continue;
             Item& it = !c.binary && look != Form::Never ? add(Kind::Picture, Shown::Partly, "the page draws it as a picture, its lines come after a click")
                        : c.binary                       ? add(Kind::Binary, Shown::Closed, "binary file, the page shows no content")
@@ -466,7 +469,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     }
     rep.unseen_files = unseen.size();
     name_marks(git, changes, new_marks, rep);
-    if (arrived.empty()) return rep;
+    if (arrived.empty() && drawn_texts.empty()) return rep;
 
     // Deleting a file and adding a rewritten one that arrives closed hides the
     // change, and git sees two unrelated files. Name the file that went away. When
@@ -520,6 +523,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     std::multimap<std::string, const Change*> ask;
     for (const Arrival& a : arrived)
         if (a.maybe_plain || maybe_lock(a)) ask.emplace(a.file->new_id, a.file);
+    for (const Change* c : drawn_texts) ask.emplace(c->new_id, c);
     if (!ask.empty()) {
         std::set<std::string> new_ids, old_ids;
         for (const auto& [id, file] : ask) new_ids.insert(id);
@@ -546,6 +550,13 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             }
         });
         std::erase_if(arrived, [&](const Arrival& a) { return plain.count(a.file) > 0; });
+        for (const Change* c : drawn_texts) {
+            if (plain.count(c)) continue;
+            arrived.push_back({rep.items.size(), c});
+            unseen.insert(c->new_path);
+            rep.items.push_back({Kind::Picture, Shown::Partly, c->new_path, "", c->added, c->removed, "the page draws it as a picture and does not show the text in it"});
+        }
+        rep.unseen_files = unseen.size();
     }
     const auto moved = std::count_if(gone.begin(), gone.end(), [](const Change* c) { return c->status == 'R'; });
     const std::string verb = moved == 0 ? "removes " : moved == long(gone.size()) ? "moves " : "removes or moves ";
