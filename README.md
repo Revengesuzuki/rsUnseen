@@ -17,6 +17,7 @@ rsUnseen compares the same two commits with git and lists what the page left out
 $ rsunseen main feature
 rsUnseen: 0941b56445..2a8a89c968
 3 of 4 changed files have something the page does not show, or may not show.
+"Closed" means that the page shows a button or a short message, and not the change.
 
 ERROR: 1 file is changed and closed by the same pull request
   web/config.js  +1 -1
@@ -28,10 +29,10 @@ Closed as generated: 1
 
 File modes not shown: 1
   tools/run.sh  +2 -0
-      new file with mode 100755, the page does not show the mode
-```
+      new file that is executable (mode 100755), the page does not say so
 
-"Closed" means that the page shows the button and not the change.
+To see one of these changes: git diff 0941b56445 2a8a89c968 -- <file>
+```
 
 ## Check every pull request
 
@@ -138,9 +139,10 @@ A Git LFS pointer that becomes the real file is no error either.
 ## What is a notice
 
 Deleting `web/config.js` and adding a rewritten `web/settings.js` that is closed
-hides a change too, but git sees two unrelated files. When a new file is closed or
-comes after the first 3,000, and the same pull request removes or moves files that
-were open, the report starts with a notice that names one of them. The exit code
+hides a change too, but git sees two unrelated files. When a new file is closed as generated
+and has a quarter of the words of a removed or moved file that was open, the report starts with a
+notice that names it. Words such as `return` do not count. The notice also comes for a small file with the
+same ending, and for a file that is mostly base64 or hex. A new file after the first 3,000 gets one whenever an open file goes away. The exit code
 stays 0, because replacing one package manager's lock file with another's looks
 the same. A new file does not count if the project already had a closed file with
 the same name and the same content.
@@ -183,7 +185,9 @@ How often an honest change gets an error or a notice:
   closed file had nothing to do with the removed ones.
 - 6,600 merged changes of 33 other projects were read with 0.18.1. None got an error. 8 got a notice, and
   in 6 of them the closed file had nothing to do with the removed ones. 846 more had something else in
-  the list.
+  the list. With 0.19.0 it is 3 notices.
+- 23,982 merged changes of 126 more projects were read with 0.19.0. 23 got a notice, and 34 with the version before. None of the
+  11 that are gone was about a file that came from a removed one.
 - 0.15.0 listed 125 of 76,206 text files that were installed on a Linux machine and had no part
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page

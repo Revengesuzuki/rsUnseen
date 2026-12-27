@@ -1,5 +1,12 @@
 # Changes
 
+## 0.19.0
+
+- A new file that is closed as generated gets a notice only when it has words of a removed file that was open. A new minified library, screen dump or manual page
+  got one whenever some open file went away in the same change. The report still lists it.
+- The notice names the most similar removed file among those with the same words.
+- The report says what "closed" means and how to see a change that the page does not show. The texts about notices and executable files are clearer. The names in the JSON report are the same.
+
 ## 0.18.2
 
 - When two commits have no common history, the message says so. It asked for more history as in a shallow clone, also when
