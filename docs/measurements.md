@@ -2,6 +2,79 @@
 
 25 to 27 December 2026. The tables name the version they were made with.
 
+## New projects, 0.18.1
+
+### Plan
+
+Written on 27 December 2026, before any project of this set was downloaded.
+
+No version after 0.8.0 was tried on merged changes. This set shows how 0.18.1 does on the first run:
+
+- Source: a public list of 27 December 2026 with the 100 projects that have most stars in each language. The SHA-256 of the
+  file starts with db18b9d540c89bff.
+- For each language sort the projects by the SHA-256 of `0.18.1 owner/name` in lower case, and take the first one that had a
+  commit in December 2026, has at least 50 changes in the main line, can be downloaded in 400 seconds, and is not in
+  [measured-projects.txt](measured-projects.txt) or taken for another language.
+- The latest 200 changes of the main line from each. A merge is compared like a pull request, from the merge base of its two
+  parents to the second one. Any other commit is compared with its parent.
+- Every error and every notice is read with the files that it is about, and counted as needed or not needed. An error is needed when
+  the change closed a file that people write and changed it too. A notice is needed when the new file took over something from a removed file that was
+  open, or when a person wrote it. How often the other entries of the report turn up is only counted.
+- 50 changes with nothing in the report are read by hand: those with the lowest SHA-256 of `silent` and the commit id. Something that
+  the page does not show and the report does not name is a miss.
+- Time for every change. For the three projects with most files also the memory, for the change with most files and for all 200 together.
+- Nothing in the program changes before these numbers are written down. If a rule has to change after them, the new one needs other
+  changes to show how good it is.
+
+### Result
+
+6,600 changes from 33 projects, 1,792 of them merges. In one language no project was left.
+
+| | Changes |
+| --- | --- |
+| Error | 0 |
+| Notice | 8 |
+| Other entries only | 846 |
+| Nothing in the report | 5,744 |
+| Exit code 2 | 2 |
+
+Of the notices 2 are needed and 6 are not. In one of the two, new test data that git calls binary took the place of open files. In the other
+somebody pasted a minified script into a new file and wrote settings below it, and the page closes all of it. The six are about minified
+libraries that came in while other files went away. They are in one project, and two of them are the same change in two commits.
+
+The two with exit code 2 are merges of projects without a common commit. That is right, but the message asked for more history
+as in a shallow clone, and these clones had all of it. 0.18.2 says that no commit is in the history of both.
+
+| Entry | Changes that have one |
+| --- | --- |
+| Long diff | 462 |
+| Generated | 275 |
+| Deleted file | 246 |
+| Symbolic link | 74 |
+| Mode of a new or moved file | 43 |
+| Drawn as a picture | 39 |
+| Binary | 30 |
+| Characters that the page does not show | 19 |
+| File that became a link, or the other way around | 7 |
+| Submodule | 5 |
+
+A second script looked for each character in the line that the report names, and found all of them. Most are U+200B in translations and
+libraries, and U+FE0F after an emoji that is written as a code. One entry only says "may have", for a file of 32 bytes with a checksum.
+
+Of the 50 changes with nothing in the report 34 were read whole. For the other 16, which are longer, it was the first 32 to 36 changed lines and all new files
+and modes. Nothing was missed. A script without code of rsUnseen then went through all 5,744 for modes, links, binary files and characters.
+It found 59 new or changed pictures, which the page draws, and characters that the page shows as a box or that a script needs.
+
+A change took 0.03 s in the middle, 0.08 s or less in 95 of 100, and 0.71 s at most, with two running side by side. The three projects with most files:
+
+| Files | Commits | Change with most files | Time, memory | 200 changes as one | Time, memory |
+| --- | --- | --- | --- | --- | --- |
+| 35,094 | 540 | 2,469 files | 0.25 s, 54 MB | 35,199 files | 3.25 s, 355 MB |
+| 26,788 | 22,744 | 301 files | 0.19 s, 136 MB | 1,010 files | 0.53 s, 136 MB |
+| 18,088 | 128,335 | 110 files | 0.12 s, 136 MB | 423 files | 0.41 s, 136 MB |
+
+The time is the middle one of five runs. The memory is the most that rsUnseen or git used.
+
 ## The code of 0.18.0 broken on purpose, 0.18.1
 
 One operator, number, word or line at a time was changed in the code of 0.18.0 that asks git, the functions around it

@@ -9,7 +9,7 @@ time was earlier on that day. For 0.10.0, on the same day, the console gave the 
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
 0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new. So did 0.13.0, with #44, and
 0.14.0, with #46. For 0.15.0, on 27 December, only #49 was new,
-for 0.16.0, on the same day, only #51, for 0.17.0 only #53, and for 0.18.0 only #55, #60 and #61. 0.18.1 has none.
+for 0.16.0, on the same day, only #51, for 0.17.0 only #53, and for 0.18.0 only #55, #60 and #61. 0.18.1 and 0.18.2 have none.
 
 ## 1. Files that should be closed
 
