@@ -1636,7 +1636,7 @@ static void stops() {
     const rsu::Git git(repo.dir.string());
     is(why([&] { git.commit("nope"); }), "could not find commit nope");
     is(why([&] { git.commit("-x"); }), "\"-x\" is not a commit name");
-    is(why([&] { git.merge_base(one, other); }), "could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)");
+    is(why([&] { git.merge_base(one, other); }), "could not find a commit that is in the history of both");
     is(git.merge_base(one, repo.commit({{"a", {"2\n"}}}, one)), one);
     is(why([&] { git.each_file(std::string(40, '1'), [](const std::string&, const std::string&) {}); }).substr(0, 27), "could not list the files: f");
     is(why([&] { rsu::Git((repo.dir / "nope").string()); }).substr(0, 32), "could not read the repository: f");
@@ -1864,6 +1864,8 @@ static void places(const std::string& exe) {
     shallow(first);
     const auto r = compare(ours, merged);
     check(r.status == 2 && r.err.rfind("rsunseen: could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)", 0) == 0, "a shallow clone without the merge base, got " + std::to_string(r.status) + "\n" + r.out + r.err);
+    const auto nothing = compare(ours, first);
+    check(nothing.status == 2 && nothing.err.rfind("rsunseen: could not find the merge base (a shallow clone needs more history, for example fetch-depth: 0)", 0) == 0, "a shallow clone without any common commit, got " + nothing.err);
     shallow(mark);
     check(compare(ours, first).status == 1, "a shallow clone that starts at the merge base");
 }
