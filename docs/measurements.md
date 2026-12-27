@@ -61,8 +61,9 @@ as in a shallow clone, and these clones had all of it. 0.18.2 says that no commi
 A second script looked for each character in the line that the report names, and found all of them. Most are U+200B in translations and
 libraries, and U+FE0F after an emoji that is written as a code. One entry only says "may have", for a file of 32 bytes with a checksum.
 
-Of the 50 changes with nothing in the report 34 were read whole. For the other 16, which are longer, it was the first 32 to 36 changed lines and all new files
-and modes. Nothing was missed. A script without code of rsUnseen then went through all 5,744 for modes, links, binary files and characters.
+Of the 50 changes with nothing in the report 34 were read whole at first, and 16 longer ones only in part. Those 16 were read to the end later on the same day,
+all 3,187 changed lines. Nothing was missed in any of the 50. For that the projects were downloaded again and read with 0.18.2. The errors, the notices and the
+changes with exit code 2 were as many as before. The projects had new commits by then, and one more change had other entries. A script without code of rsUnseen then went through all 5,744 for modes, links, binary files and characters.
 It found 59 new or changed pictures, which the page draws, and characters that the page shows as a box or that a script needs.
 
 A change took 0.03 s in the middle, 0.08 s or less in 95 of 100, and 0.71 s at most, with two running side by side. The three projects with most files:
@@ -74,6 +75,14 @@ A change took 0.03 s in the middle, 0.08 s or less in 95 of 100, and 0.71 s at m
 | 18,088 | 128,335 | 110 files | 0.12 s, 136 MB | 423 files | 0.41 s, 136 MB |
 
 The time is the middle one of five runs. The memory is the most that rsUnseen or git used.
+
+## The code of 0.18.2 broken on purpose
+
+Only `Git::merge_base()` in `src/git.cpp` had changed since the last time. 37 changes to it compile, and the tests missed four. One made
+the message about a shallow clone longer, and the tests compare all of that message now. The other three do not matter. Two change the
+words for a question that git has already answered when the program starts, and git reads `--max-parents=0x` as 0.
+
+The README was followed once more in an empty home folder, with 58 checks on repositories made for its sentences. All of them fit.
 
 ## The code of 0.18.0 broken on purpose, 0.18.1
 

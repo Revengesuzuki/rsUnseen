@@ -41,6 +41,7 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] Follow the README with 0.18.0 again, on repositories made for most of its sentences.
 - [x] Try the present rules on merged changes of projects that were not used before, see
       [measurements.md](measurements.md).
+- [x] Read the 16 long changes of that set to the end, break the code of 0.18.2, and follow the README with it.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
