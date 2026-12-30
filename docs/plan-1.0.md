@@ -44,7 +44,7 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] Read the 16 long changes of that set to the end, break the code of 0.18.2, and follow the README with it.
 - [x] Fewer notices about files that have nothing to do with each other, see [measurements.md](measurements.md).
 - [x] Read the report like somebody who sees it for the first time.
-- [ ] Hide 120 source files as in 0.11.0 with the new rule.
+- [x] Hide 120 source files as in 0.11.0 with the new rule. It missed one, so the rule was narrowed and tried on another 120 files and 61 new projects.
 - [ ] The action compiles the program in every run. That took 8 to 14 s on Linux, 17 to 27 s on Windows and 3 to 5 s on macOS in the last eight runs of each. A cache is not safe: a pull request could store
       a changed program, and later runs of the same pull request would use it. `-O1` takes about a third less time than `-O3` on one machine.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.

@@ -1,10 +1,10 @@
 # Measurements
 
-25 to 27 December 2026. The tables name the version they were made with.
+25 to 31 December 2026. The tables name the version they were made with.
 
 ## Fewer notices, 0.19.0
 
-### Plan
+### First plan
 
 Written on 27 December 2026, before any project of the new set was downloaded.
 
@@ -12,7 +12,7 @@ Six of the eight notices of 0.18.1 below had nothing to do with the removed file
 whether some open file went away in the same change. The two sets of 0.8.0 were read again with 0.18.2, up to 200 changes from each of 257 projects.
 44 changes got a notice, and the same reason is behind most of the needless ones: new screen dumps, lock files, manual pages and libraries.
 
-0.19.0 compares the words of a new file that is closed as generated with those of the removed files. Words that most programs have, such as
+The rule compares the words of a new file that is closed as generated with those of the removed files. Words that most programs have, such as
 `return`, do not count. The notice stays when a quarter of the words of the smaller file are in the other one, as they are or read backwards. It also stays
 for a small file with the same ending, for text that is not UTF-8, and for text that is mostly base64 or hex. Lock files, binary files, pictures and files after the first
 3,000 keep their rules. The report lists each of these files as before.
@@ -25,11 +25,13 @@ These projects made the rule, so a new set shows how good it is:
 - The rule fails if one that goes is about a file that took over something from a removed file. Then it goes too, or gets narrower.
 - 210 real changes of seven projects are hidden as in 0.4.0, and 120 source files as in 0.11.0. With 0.19.0 the number of errors and notices must not be lower.
 
-### Result
+### First result
+
+These numbers belong to the first form of the rule, which failed and never came out.
 
 23,982 changes from 126 projects. Two languages had no project left, and two projects could not be downloaded in 400 seconds.
 
-| Changes with a notice | 0.18.2 | 0.19.0 |
+| Changes with a notice | 0.18.2 | First form |
 | --- | --- | --- |
 | The new set | 34 | 23 |
 | The 6,600 changes of 0.18.1, which made the rule | 8 | 3 |
@@ -41,7 +43,7 @@ Of the six needless notices of 0.18.1 four are gone. One of the two needed ones 
 
 210 changes from seven projects, one text file each. The file was removed and came back in a new one that is marked as generated:
 
-| How it came back | Error or notice with 0.18.2 | With 0.19.0 |
+| How it came back | Error or notice with 0.18.2 | First form |
 | --- | --- | --- |
 | Lines backwards, next to the old one, in another folder with another ending, or in `node_modules/` | 209 each | 209 each |
 | Every line changed, in the same two places | 209 each | 209 each |
@@ -51,6 +53,51 @@ Of the six needless notices of 0.18.1 four are gone. One of the two needed ones 
 | As base64 or hex | 209 each | 209 each |
 
 The report lists every one of them. Somebody who renames most words, or uses another code than these, gets no notice.
+
+120 source files, each hidden as in 0.11.0 and in one more way, in a new file with another ending that is marked as generated. Every fifth line or nine of ten were changed:
+
+| 2,880 changes | 0.18.2 | The rule above |
+| --- | --- | --- |
+| Error | 1,188 | 1,188 |
+| Notice | 1,407 | 1,406 |
+| Only listed | 285 | 286 |
+
+One notice is gone, so the rule failed. The file has 21 lines and four words that count. All four were still in the new file, but the rule looked at
+nothing except the ending when there are fewer than ten. The word `function` was meant to be on the list of common words, and a typing mistake kept it out.
+
+### Second plan
+
+Written on 31 December 2026, before any project of this set was downloaded.
+
+With fewer than ten words the same ending is still enough. With another ending it now takes half of them, and at least two. `function` does not count any more.
+The two sets above were downloaded again to choose these numbers. Pairs that have nothing to do with each other shared 43 of 100 words at most, or a single word.
+
+- The same list. For each language sort the projects by the SHA-256 of `0.19.0 second owner/name` in lower case, and take the first two with a commit in December 2026 that
+  are not in [measured-projects.txt](measured-projects.txt).
+- The latest 200 changes from each, with 0.18.2 and with the new rule. Every notice that goes is read. The rule fails if one of them is about a file that took over something from a removed file.
+- The 120 source files again, and the next 120 of the same machine. The 210 changes again. In none of the three the number of errors and notices may be lower than with 0.18.2, apart from the harder ways
+  that the first plan did not ask for.
+
+### Second result
+
+11,541 changes from 61 projects. Two languages had no project left and one had a single one, and two projects could not be downloaded in 400 seconds.
+
+| Changes with a notice | 0.18.2 | 0.19.0 |
+| --- | --- | --- |
+| The second new set | 22 | 13 |
+
+137 files have no notice any more, 60 of them in one change. Each was compared with the removed files that were open. None has more than 2 of 100 pieces of 16 letters in common with one.
+Many are new builds of a minified script. The old build was closed too, so the page hides nothing new. Of the 13 changes that stay only the names were looked at.
+
+| Hidden files | Error or notice with 0.18.2 | With 0.19.0 |
+| --- | --- | --- |
+| The first 120 source files, 2,880 changes | 2,595 | 2,595 |
+| The next 120 source files, 2,880 changes | 2,624 | 2,624 |
+| 210 real changes, in the ways of 0.4.0 | 209 each | 209 each |
+| The same, with 45 or 60 of 100 words renamed | 209 each | 208, 205 |
+| The same, only a third of the file | 209 | 206 |
+
+The report lists all of them. The changes are the latest ones of the same seven projects, so a few are newer than in the table of the first result.
 
 ## New projects, 0.18.1
 
