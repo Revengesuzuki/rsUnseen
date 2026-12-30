@@ -810,17 +810,19 @@ static void removed_files() {
     const std::string twenty = words(1, 20);
     check(from({{"a.js", twenty}}, "b.css", words(16, 60)) == "0" && from({{"a.js", twenty}}, "b.css", words(17, 60)).empty(), "a quarter of the words of the removed file, or one less");
     check(from({{"a.js", words(1, 60)}}, "b.css", words(56, 75)) == "0" && from({{"a.js", words(1, 60)}}, "b.css", words(57, 76)).empty(), "a quarter of the words of the new file, or one less");
-    check(from({{"a.js", words(1, 10)}}, "b.js", words(9, 60)).empty() && from({{"a.js", words(1, 9)}}, "b.js", words(20, 60)) == "0" && from({{"a.js", words(1, 9)}}, "b.css", words(1, 60)).empty(),
+    check(from({{"a.js", words(1, 10)}}, "b.js", words(9, 60)).empty() && from({{"a.js", words(1, 9)}}, "b.js", words(20, 60)) == "0" && from({{"a.js", words(1, 9)}}, "b.css", words(7, 60)).empty(),
           "a removed file with ten words, and one with nine");
-    check(from({{"a.js", words(1, 60)}}, "b.js", words(70, 79)).empty() && from({{"a.js", words(1, 60)}}, "b.js", words(70, 78)) == "0" && from({{"a.js", words(1, 60)}}, "b.css", words(1, 9)).empty(),
+    check(from({{"a.js", words(1, 60)}}, "b.js", words(70, 79)).empty() && from({{"a.js", words(1, 60)}}, "b.js", words(70, 78)) == "0" && from({{"a.js", words(1, 60)}}, "b.css", words(57, 65)).empty(),
           "a new file with ten words, and one with nine");
+    check(from({{"a.js", words(1, 9)}}, "b.css", words(5, 60)) == "0" && from({{"a.js", words(1, 9)}}, "b.css", words(6, 60)).empty(), "half of nine words, or one less");
+    check(from({{"a.js", words(1, 60)}}, "b.css", words(1, 2)) == "0" && from({{"a.js", words(1, 60)}}, "b.css", words(1, 1)).empty() && from({{"a.js", words(1, 2)}}, "b.css", words(2, 60)).empty(), "two words, and one");
     std::string backwards = twenty;
     std::reverse(backwards.begin(), backwards.end());
     check(from({{"a.js", twenty}}, "b.css", backwards) == "0" && from({{"a.js", backwards}}, "b.css", twenty) == "0", "words read backwards");
     check(from({{"a.js", twenty}}, "b.css", words(1, 4) + backwards.substr(0, words(17, 20).size()) + " " + words(30, 60)).empty() && from({{"a.js", twenty}}, "b.css", backwards.substr(0, words(16, 20).size()) + " " + words(30, 60)) == "0", "words and backward words are not added up");
     check(from({{"a.js", "\xC3\xBCmit \xE4\xB8\xADtext " + words(1, 8)}}, "b.css", "tim\xC3\xBC txet\xE4\xB8\xAD " + words(30, 60)).empty() &&
               from({{"a.js", "\xC3\xBCmit \xE4\xB8\xADtext limit " + words(1, 7)}}, "b.css", "tim\xC3\xBC txet\xE4\xB8\xAD timil " + words(30, 60)) == "0", "letters with more bytes backwards");
-    const std::string common = "const function return import class public static value name module exports require string number ";
+    const std::string common = "const function return import class public static value name module exports require string number undefined null true false default ";
     check(from({{"a.js", common + words(1, 10)}}, "b.css", common + words(20, 60)).empty() && from({{"a.js", common}}, "b.css", common).empty() && from({{"a.js", common}}, "b.js", common) == "0", "words that most programs have");
     check(from({{"a.js", twenty}}, "b.css", "\xFF " + words(30, 60)) == "0" && from({{"a.js", "\xFF " + twenty}, {"b.js", twenty}}, "b.css", words(30, 60)) == "0", "a new and a removed file that are not UTF-8");
     check(from({{"a.js", twenty}, {"b.js", words(30, 60)}, {"c.js", words(5, 24)}}, "b.css", twenty) == "02", "the removed files in their order");
