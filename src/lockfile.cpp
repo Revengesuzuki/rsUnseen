@@ -241,10 +241,10 @@ std::string ending(sv path) {
 
 // Words of many languages, of HTML and of English. Files that have nothing to do with each other share them.
 const std::set<sv> kCommon{
-    "'function", "False", "None", "True", "add", "and", "apply", "are", "args", "array", "assert", "async", "attr", "await", "begin", "bind", "body",
+    "False", "None", "True", "add", "and", "apply", "are", "args", "array", "assert", "async", "attr", "await", "begin", "bind", "body",
     "bool", "boolean", "break", "call", "can", "case", "catch", "char", "class", "color", "com", "config", "const", "content", "continue", "count",
     "css", "data", "def", "default", "define", "describe", "div", "double", "elif", "else", "end", "endif", "enum", "err", "error", "expect",
-    "export", "exports", "extends", "false", "file", "filter", "final", "float", "fmt", "for", "from", "func", "get", "head", "height", "href",
+    "export", "exports", "extends", "false", "file", "filter", "final", "float", "fmt", "for", "from", "func", "function", "get", "head", "height", "href",
     "html", "http", "https", "ifdef", "ifndef", "implements", "import", "include", "index", "int", "interface", "item", "items", "join", "key",
     "keys", "lambda", "length", "let", "list", "local", "map", "match", "message", "module", "name", "namespace", "new", "nil", "not", "null",
     "number", "object", "options", "org", "package", "pass", "path", "pragma", "print", "private", "protected", "prototype", "public", "push",
@@ -335,8 +335,9 @@ std::vector<size_t> RemovedFiles::sources(sv path, sv data) const {
     }
     const std::string end = ending(path);
     for (size_t f = 0; f < sizes_.size(); ++f) {
-        const size_t few = std::min(rare_[f], own.size());
-        if (any || odd_[f] || (few < kFewWords ? endings_[f] == end : std::max(kept[f], back[f]) * 4 >= few)) out.push_back(f);
+        const size_t few = std::min(rare_[f], own.size()), same = std::max(kept[f], back[f]);
+        const bool enough = few < kFewWords ? endings_[f] == end || (same >= 2 && same * 2 >= few) : same * 4 >= few;
+        if (any || odd_[f] || enough) out.push_back(f);
     }
     return out;
 }

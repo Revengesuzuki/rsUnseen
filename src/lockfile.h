@@ -28,8 +28,8 @@ public:
 
     // The files, counted in the order of add(), that a new closed file may have come from. A quarter of the
     // words of the smaller one are in the other, as they are or read backwards, and words like "return" do
-    // not count. With too few words to tell, the same ending is enough. All files when data is not UTF-8
-    // or mostly encoded, and always those that are not UTF-8.
+    // not count. With fewer than ten words the same ending is enough, or else it takes half of them and at
+    // least two. All files when data is not UTF-8 or mostly encoded, and always those that are not UTF-8.
     std::vector<size_t> sources(std::string_view path, std::string_view data) const;
 
     // The same as words_in, or one of them was a lock file itself, or is not UTF-8, because
