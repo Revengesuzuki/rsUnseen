@@ -139,20 +139,25 @@ A Git LFS pointer that becomes the real file is no error either.
 ## What is a notice
 
 Deleting `web/config.js` and adding a rewritten `web/settings.js` that is closed
-hides a change too, but git sees two unrelated files. When a new file is closed as generated
-and has a quarter of the words of a removed or moved file that was open, the report starts with a
-notice that names it. Words such as `return` do not count. The notice also comes for a small file with the
-same ending, and for a file that is mostly base64 or hex. A new file after the first 3,000 gets one whenever an open file goes away. The exit code
-stays 0, because replacing one package manager's lock file with another's looks
-the same. A new file does not count if the project already had a closed file with
-the same name and the same content.
+hides a change too, but git sees two unrelated files. The report then starts with a
+notice that names the old file. The exit code stays 0, because replacing one package
+manager's lock file with another's looks the same.
 
-The same goes for a new file that the page draws or calls binary, such as a script
-named `settings.png`. It does not count if it starts like a real picture or PDF file. A
-new binary file with any other name counts when a removed file had the same ending. Both
-count when they are text, apart from a few zero bytes, and have half of the words of a
-removed file with ten words or more. For a PDF file three words are enough, and for an
-SVG file as well, if they stand outside of its tags.
+When a pull request removes or moves a file that was open, these new files get a notice:
+
+- A file that is closed as generated and has a quarter of the words of the old one. Words
+  such as `return` do not count. When one of the two has fewer than ten words left, the same
+  ending is enough, or else half of the words and at least two. A file that is mostly base64 or hex, or not in UTF-8, always gets one.
+- A file that the page draws or calls binary, such as a script named `settings.png`, unless
+  it starts like a real picture or PDF file.
+- Any other new binary file with the ending of an old one.
+- A picture, PDF or binary file that would get none by these two rules, but is text, apart from a
+  few zero bytes, and has half of the words of an old file with ten words or more. For a PDF file
+  three words are enough, and for an SVG file as well, if they stand outside of its tags.
+- Every file after the first 3,000.
+
+A new file does not count if the project already had a closed file with the same name and
+the same content.
 
 A new lock file such as `package-lock.json` does not count either, if it reads like
 one and no removed file was a lock file or has half of its words in it. Somebody can
@@ -185,9 +190,9 @@ How often an honest change gets an error or a notice:
   closed file had nothing to do with the removed ones.
 - 6,600 merged changes of 33 other projects were read with 0.18.1. None got an error. 8 got a notice, and
   in 6 of them the closed file had nothing to do with the removed ones. 846 more had something else in
-  the list. With 0.19.0 it is 3 notices.
-- 23,982 merged changes of 126 more projects were read with 0.19.0. 23 got a notice, and 34 with the version before. None of the
-  11 that are gone was about a file that came from a removed one.
+  the list.
+- 11,541 merged changes of 61 more projects were read with 0.19.0. 13 got a notice, and 22 with the version before. None of the
+  9 that are gone was about a file that came from a removed one.
 - 0.15.0 listed 125 of 76,206 text files that were installed on a Linux machine and had no part
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page
@@ -198,7 +203,7 @@ How often an honest change gets an error or a notice:
   a notice without a reason, all of them translated texts of a browser.
 
 How often it finds what somebody hides: 210 real changes, hidden in up to 16 ways, were
-all in the report, and so were 120 source files in ten disguises each.
+all in the report, and so were 240 source files in twelve disguises each.
 [docs/measurements.md](docs/measurements.md) has the tables.
 
 With 0.5.0, the report was compared with what the page itself says about 797 files.
