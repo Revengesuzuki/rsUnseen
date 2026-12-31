@@ -6,6 +6,7 @@
   got one whenever some open file went away in the same change. The report still lists it.
 - The notice names the most similar removed file among those with the same words.
 - The report says what "closed" means and how to see a change that the page does not show. The texts about notices and executable files are clearer. The names in the JSON report are the same.
+- The action compiles with `-O1` on Linux and macOS. On one Linux machine that takes 5.3 seconds and not 7.8.
 
 ## 0.18.2
 

@@ -21,8 +21,11 @@ runs:
       shell: bash
       env:
         SOURCE: ${{ github.action_path }}
+      # -O1 compiles in two thirds of the time, and that saves more than the report loses.
       run: |
-        cmake -S "$SOURCE" -B "$RUNNER_TEMP/rsunseen" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF > "$RUNNER_TEMP/rsunseen.log" 2>&1 &&
+        flags=()
+        if [ "$RUNNER_OS" != Windows ]; then flags=("-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG"); fi
+        cmake -S "$SOURCE" -B "$RUNNER_TEMP/rsunseen" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF "${flags[@]}" > "$RUNNER_TEMP/rsunseen.log" 2>&1 &&
         cmake --build "$RUNNER_TEMP/rsunseen" --config Release --target rsunseen --parallel 4 >> "$RUNNER_TEMP/rsunseen.log" 2>&1 ||
         { cat "$RUNNER_TEMP/rsunseen.log"; exit 2; }
     - name: List what the page keeps closed
