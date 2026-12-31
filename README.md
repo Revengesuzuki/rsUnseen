@@ -1,6 +1,6 @@
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsUnseen. A closed curtain with two shoes showing under the hem."></picture>
 
-rsUnseen lists the changes that a pull request page on GitHub does not show you. It is
+rsUnseen finds the changes that a pull request page on GitHub does not show you, and shows them. It is
 for people who review pull requests, and most useful when you do not know who sent them. It runs as a check in
 GitHub Actions or on your own machine.
 
@@ -50,6 +50,20 @@ File modes not shown: 1
 To see one of these changes: git diff 0941b56445 2a8a89c968 -- <file>
 ```
 
+## Read what it left out
+
+`--format html` writes these changes into one page, so that you can read them without typing a command for each file:
+
+```
+rsunseen --format html main feature > page.html
+```
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/page-light.webp"><img width="100%" src="docs/images/page-dark.webp" alt="The page. A file with a zero byte, a file that a mark closes, and a minified file where only the changed part of a long line is printed."></picture>
+
+In a minified line of 100,000 letters it prints the part that changed and a little around it, and says how much it left out. Characters
+that leave no trace on the pull request page stand there as codes such as `\u200b`. A file that is "binary" because of a zero byte is printed as text. The page is one file without scripts, and it loads
+nothing from anywhere. It stops after 3,000 lines of one file and says so, and `--all` prints every line.
+
 ## Check every pull request
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
@@ -68,9 +82,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: Revengesuzuki/rsUnseen@main
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: ${{ runner.temp }}/rsunseen.html
+          archive: false
 ```
 
-The list goes to the job summary, and an error makes the check fail. On the pull
+The list goes to the job summary, with the lines behind each error and notice. The last step keeps the page with all changes, and a click on `rsunseen.html` below the summary opens it in
+the browser. Leave the step out if you do not need that. Whoever can see the run can also open the page.
+An error makes the check fail. On the pull
 request page the closed file gets a red cross in the file tree, and the error
 stands below the line in `.gitattributes` that closed it. The page leaves out the red cross
 when the name of the file has letters like `ü`. GitHub keeps ten errors, the job summary
@@ -79,7 +100,7 @@ compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 
 for a small change, measured with 0.19.0 to 0.19.2.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.19.3`.
+`Revengesuzuki/rsUnseen@v1.0.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -115,7 +136,7 @@ The action does not have this problem, GitHub gives it the commit.
 
 `--help` lists the options. `--format json` is for scripts, see
 [docs/json-report.md](docs/json-report.md), and `--all` prints every file where the
-report stops after 20.
+report stops after 20, and every line on the page.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 

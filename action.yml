@@ -39,4 +39,6 @@ runs:
       run: |
         program="$RUNNER_TEMP/rsunseen/rsunseen"
         if [ ! -f "$program" ]; then program="$RUNNER_TEMP/rsunseen/Release/rsunseen.exe"; fi
+        # A page with the changes themselves. The next line says what went wrong, if anything did.
+        "$program" --repo "$REPO" --format html "$BASE" "$HEAD" > "$RUNNER_TEMP/rsunseen.html" 2> /dev/null || true
         "$program" --repo "$REPO" --format github "$BASE" "$HEAD"
