@@ -2,6 +2,53 @@
 
 25 to 31 December 2026. The tables name the version they were made with.
 
+## Seventh review, 3.0.2
+
+Two of the three mistakes that it found are in the new lines of 3.0.1. A test failed first for each.
+
+| | Tried | What turned up in 3.0.1 |
+| --- | --- | --- |
+| Lines with the byte AD in Windows-1250 to 1254, with other random numbers than for 3.0.1 | 2,160 files with one such line, 2,160 without | 3 lines are missing, two of them in files with three lines. No false alarm |
+| Real text in these encodings without that byte: test files for the detection of encodings, and files of a Linux machine written again | 122 and 6,743 files | 5 are listed, and each has a CR inside of a line, which the page does not show either |
+| Full disk, with short and long reports | 4 | a long report was cut off or missing, with exit code 0 |
+| A Windows console that takes no text | 1 | nothing was said, and the exit code was the one of the report |
+| A backslash in a file name on Windows, with marks in four places | 4 | one wrong mark, and one exit code 2 without a reason |
+| Every setting that `git help -c` names, with eight values each | 6,944 | nothing. 507 ended with exit code 2, because git itself refuses the value |
+| The same settings with the name of a program as the value, and 16 more | 1,768 | nothing, and the program was never started |
+| Every `GIT_` variable in the program git, with eight values each | 1,264 | nothing. 86 ended with exit code 2 |
+| Links to the repository, to `.git`, to `info` and for temporary files, and odd names of commits and options | 46 | nothing |
+| Trees that git would not write, such as names with `..` or twice the same name | 31 | nothing |
+| Damaged objects | 1,500 | nothing when git notices the damage. In 347 the content was another one with a wrong checksum, and git reads that without a word |
+| 60,000 changed, marked or moved files, and files of 100 to 300 MB | 10 | nothing. The longest took 11 s and git needed 4 GB for it |
+| Between 60 and 1,200 MB of memory | 24 | nothing. It gave the same report or exit code 2 |
+
+git was 2.43 for these, on Linux. The tests also ran with the address and undefined behavior sanitizers.
+
+### Merged changes
+
+30 projects of [measured-projects.txt](measured-projects.txt), and the latest 200 changes of each. They made earlier rules or tried them, so this only shows whether something got worse.
+
+| 6,000 changes | 3.0.0 | 3.0.2 |
+| --- | --- | --- |
+| Error | 0 | 0 |
+| Notice | 7 | 7 |
+| Other entries only | 779 | 779 |
+
+Three of the seven are about lock files, two about files that a package manager put there, one about a source file that git calls binary, and one about a list that was
+split into many. In the last one the new files did take the place of the old one. The other six were not read to the end.
+
+### The README on clean machines
+
+A workflow ran the command to try, word for word, and the commands under "Run it yourself" on machines of GitHub, three times each. `main` was 3.0.1 then.
+
+| | Ubuntu 24.04 | macOS 15 | Windows Server 2022 |
+| --- | --- | --- | --- |
+| The command to try, with both downloads | 18 to 25 s | 19 to 23 s | not meant for it |
+| Download and build with the tests | 35 to 49 s | 37 to 40 s | 63 to 76 s |
+| The action for a change of 13 files | 4 to 6 s | 7 to 8 s | 17 to 18 s |
+
+All of them found the error that the example has. The other numbers of the README come from the version that stands next to them and were not measured again.
+
 ## Sixth review, 3.0.1
 
 This time with parts that the reviews before had left out. A test failed first for each mistake, the ones about Windows on Windows Server 2022.

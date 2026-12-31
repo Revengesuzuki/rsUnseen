@@ -118,7 +118,8 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        if (std::fflush(stdout) != 0) return fail("could not write the report");
+        // A write that failed earlier leaves nothing to flush, only the error.
+        if (std::fflush(stdout) != 0 || std::ferror(stdout)) return fail("could not write the report");
         return r.hidden_here() ? 1 : 0;
     } catch (const std::bad_alloc&) {
         return std::fputs("rsunseen: not enough memory\n", stderr), 2;

@@ -181,7 +181,10 @@ void print(std::FILE* to, const std::string& text) {
         size_t n = std::min<size_t>(w.size() - p, 8000);
         if (n > 1 && w[p + n - 1] >= 0xD800 && w[p + n - 1] <= 0xDBFF) --n;  // the other half comes with the next part
         DWORD done = 0;
-        if (!WriteConsoleW(h, w.data() + p, DWORD(n), &done, nullptr) || !done) return;
+        if (!WriteConsoleW(h, w.data() + p, DWORD(n), &done, nullptr) || !done) {
+            std::fwrite(text.data(), 1, text.size(), to);  // this fails too, and main() then sees the error
+            return;
+        }
         p += done;
     }
 }

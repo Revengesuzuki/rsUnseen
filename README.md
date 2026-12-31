@@ -76,10 +76,10 @@ stands below the line in `.gitattributes` that closed it. The page leaves out th
 when the name of the file has letters like `ü`. GitHub keeps ten errors, the job summary
 shows up to 100 and the job log all of them. The action needs no token. It
 compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 27 on Windows
-for a small change.
+for a small change, measured with 0.19.0 to 3.0.1.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v3.0.1`.
+`Revengesuzuki/rsUnseen@v3.0.2`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -184,7 +184,7 @@ but without a notice.
 Exit code 2 means that something could not be checked, for example because a shallow
 clone has too little history, or because `.git/info/attributes` of your clone has `diff`, `binary` or
 `linguist-generated` in it. On Windows it also means that a changed file has a backslash in its name and a
-`.gitattributes` above it, because git for Windows takes the backslash for a folder. The reason is on stderr.
+`.gitattributes` for it, because git for Windows takes the backslash for a folder. The reason is on stderr.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
@@ -202,6 +202,8 @@ depends on the size of the window and on scrolling.
 
 How often an honest change gets an error or a notice:
 
+- The latest 200 merged changes of 30 well known projects, 6,000 in all, were read with 3.0.2. None got an error, 7 got a
+  notice and 779 had something else in the list. 3.0.0 says the same about each of them. These projects had been used before.
 - Merged changes of 130 public projects, 25,542 in all, were read with 0.8.0. Four got
   an error. One marks test output, and three are JavaScript files written by hand that
   the page closes because their lines are long. 28 got a notice, and in 24 of them the
@@ -217,11 +219,11 @@ How often an honest change gets an error or a notice:
   guesses the encoding of such a file, and the report only says that a line may have some.
   3.0.0 lists one more file of that machine, and it is not in UTF-8 either.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
-  were installed on a Linux machine and had no part in making the rule. 11 of them got
+  were installed on a Linux machine and had no part in making the rule, read with 0.11.0 and 0.12.0. 11 of them got
   a notice without a reason, all of them translated texts of a browser.
 
 How often it finds what somebody hides: 210 real changes, hidden in up to 16 ways, were
-all in the report, and so were 240 source files in twelve disguises each.
+all in the report of 0.19.0, and so were 240 source files in twelve disguises each.
 [docs/measurements.md](docs/measurements.md) has the tables.
 
 rsUnseen reads the repository through git and changes nothing in it. It keeps the whole diff in memory. When
