@@ -1759,6 +1759,16 @@ static void surroundings(const std::string& exe) {
         check(c.status == 2 && c.err == "rsunseen: could not write the report\n", "without an output, " + closed + ", got " + std::to_string(c.status) + "\n" + c.err);
     }
 #endif
+#ifdef __linux__
+    // A disk without room, with reports shorter and longer than what the C library keeps before it writes.
+    Tree many;
+    for (int i = 0; i < 400; ++i) many["file " + std::to_string(i) + ".sh"] = {"x\n", "100755"};
+    const std::string full = repo.commit(many, before);
+    for (const std::string options : {"", "--all", "--format json", "--format github"}) {
+        const auto c = rsu::run_process({"sh", "-c", "\"$0\" --repo \"$1\" " + options + " \"$2\" \"$3\" > /dev/full", args[0], args[2], before, full});
+        check(c.status == 2 && c.err == "rsunseen: could not write the report\n", "a full disk with " + options + ", got " + std::to_string(c.status) + "\n" + c.err);
+    }
+#endif
 #if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
     // The diff has 40 MB. From some size on there is enough memory, below it the program has to say what is missing.
     size_t too_little = 0, said_so = 0;
@@ -1777,10 +1787,10 @@ static void surroundings(const std::string& exe) {
 // Git for Windows takes a backslash in a name for a folder, and the page does not.
 static void backslashes() {
     Repo repo("backslashes");
-    const auto scan = [&](const std::string& marks) -> std::string {
+    const auto scan = [&](const std::string& marks, const std::string& file = ".gitattributes") -> std::string {
         try {
             std::string all;
-            for (const auto& [path, what] : said(repo.scan({{"web\\config.js", {"1\n"}}, {".gitattributes", {"\n"}}}, {{"web\\config.js", {"2\n"}}, {".gitattributes", {marks}}}))) all += path + " " + what + "\n";
+            for (const auto& [path, what] : said(repo.scan({{"web\\config.js", {"1\n"}}, {"other/a", {"1\n"}}, {file, {"\n"}}}, {{"web\\config.js", {"2\n"}}, {"other/a", {"2\n"}}, {file, {marks}}}))) all += path + " " + what + "\n";
             return all;
         } catch (const rsu::CheckError& e) {
             return e.what();
@@ -1796,6 +1806,9 @@ static void backslashes() {
         const std::string got = scan(marks);
         check(got == want, "a backslash in a name with " + marks + "got " + got);
     }
+    const std::string below = scan("*.js linguist-generated\n", "web/.gitattributes"), beside = scan("*.js linguist-generated\n", "other/.gitattributes");
+    check(below == open, "a backslash in a name, and marks in the folder that it looks like, got " + below);
+    check(beside.empty(), "a backslash in a name, and marks in another folder, got " + beside);
     const auto r = repo.scan({{"web\\config.js", {"1\n"}}}, {{"web\\config.js", {"2\n"}}});
     check(r.items.empty(), "a backslash in a name without marks");
 }
@@ -1879,6 +1892,9 @@ static void windows(const std::string& exe) {
         CloseHandle(screen);
         return utf8(fs::path(all));
     };
+    const HANDLE closed = CreateConsoleScreenBuffer(GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, CONSOLE_TEXTMODE_BUFFER, nullptr);
+    check(closed != INVALID_HANDLE_VALUE && start(after, closed, code) && code == 2, "a console that takes no text, got " + std::to_string(code));
+    CloseHandle(closed);
     std::string text = shown(after);
     check(code == 1 && text.find("  " + name + "  +1 -1\n") != std::string::npos, "other letters on a console, got " + std::to_string(code) + "\n" + text);
     text = shown(name);
