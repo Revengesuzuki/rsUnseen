@@ -1,5 +1,16 @@
 # Changes
 
+## 0.19.2
+
+- On Linux the action started its build in the folder of the pull request. With a file called `cmake` there the action
+  failed, and a pull request could make its own code run in that step and change the result. The build starts in a temporary folder of the runner now.
+- No error for a picture or PDF file that becomes binary, when another file with the same content was open and becomes
+  binary too.
+- A notice also when the open file that moved is binary now.
+- Git LFS pointers with Windows line ends, without the last line end, or with one of the two addresses from before Git LFS 1.0
+  count as pointers. When such a pointer became the real file, that was an error.
+- Exit code 2 also when `info/attributes` has a pattern in quotes with no space behind it, or a byte order mark before a macro.
+
 ## 0.19.1
 
 - On Windows, a file called `git.exe` in the folder that rsUnseen was started from ran instead of git. In the action
