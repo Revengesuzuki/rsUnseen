@@ -103,7 +103,7 @@ jobs:
           echo "network:"; grep -E '^[0-9]* *(socket|connect|bind|sendto|sendmsg)\(' "$RUNNER_TEMP/trace" || echo none
           echo "written:"; grep -vE ' execve\(' "$RUNNER_TEMP/trace" | grep -E 'O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod' | sed 's/^[0-9]* *//;s/rsunseen-[0-9-]*/rsunseen-N/' | sort | uniq -c
           } | tee -a "$OUT"
-          sudo unshare -n sudo -u "$USER" --preserve-env=PROGRAM,BASE,HEAD bash -c '"$PROGRAM" --repo example "$BASE" "$HEAD"; "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"' > "$RUNNER_TEMP/alone" || true
+          sudo --preserve-env=PROGRAM,BASE,HEAD unshare -n sudo -u "$USER" --preserve-env=PROGRAM,BASE,HEAD bash -c '"$PROGRAM" --repo example "$BASE" "$HEAD"; "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"' > "$RUNNER_TEMP/alone" || true
           bash -c '"$PROGRAM" --repo example "$BASE" "$HEAD"; "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"' > "$RUNNER_TEMP/free" || true
           cmp "$RUNNER_TEMP/free" "$RUNNER_TEMP/alone" && echo "same report without a network" | tee -a "$OUT"
       - name: Watch programs and connections, Windows
