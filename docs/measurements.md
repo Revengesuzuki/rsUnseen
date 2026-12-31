@@ -15,6 +15,11 @@ Every line on a page was compared with the files that git has, by a program that
 | The same files with programs, tags and commands of GitHub in their names | 16 | nothing |
 
 A short file with a few zero bytes counted as one without text at first. A file that was open before is always printed as text now.
+A long line also lost characters without width in the part that stayed the same, although the report counts them. That part is printed now.
+
+The checks for harm of the eighth review ran again with this version on all three systems, with the page as well, and nothing turned up. The code
+of the page was broken on purpose in 45 ways. The tests noticed 30, and the ones about lengths and codes got six more checks after that. The other changes were read.
+Nobody has tried yet how the page opens in a browser from GitHub. It was looked at as a file.
 
 ## Eighth review, 0.19.3
 
