@@ -63,7 +63,7 @@ compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 
 for a small change.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.19.2`.
+`Revengesuzuki/rsUnseen@v3.0.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.

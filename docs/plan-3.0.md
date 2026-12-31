@@ -1,8 +1,7 @@
-# What is left before 3.0.0
+# The way to 3.0.0
 
-Written on 31 December 2026 for 0.19.2. No feature is missing, so only mistakes get fixed from
-now on. What is left to do ends on 1 January 2027, and 2 to 4 January are for reviews. 3.0.0 comes out by 5 January
-and needs two reviews in a row that find nothing. All work ends on 6 January.
+Everything on this list was done on 31 December 2026, and 3.0.0 came out on that day. No feature is missing, so only mistakes get
+fixed from now on. More reviews follow until 4 January 2027, and all work ends on 6 January.
 
 ## To do
 
@@ -50,7 +49,7 @@ and needs two reviews in a row that find nothing. All work ends on 6 January.
 - [x] The action compiles the program in every run. That took 8 to 14 s on Linux, 17 to 27 s on Windows and 3 to 5 s on macOS in the last eight runs of each. A cache is not safe: a pull request could store
       a changed program, and later runs of the same pull request would use it. `-O1` is used on Linux and macOS now, see [measurements.md](measurements.md).
 - [x] Run the tests and the action of 0.19.0 on Windows and macOS. Linux runs with every pull request.
-- [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
+- [x] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [x] Follow the README without an account, now that the repository is public.
 - [x] First review: all of the code with damaged, empty, very large and hostile input. It found four mistakes, see 0.19.1
       in the [list of changes](../CHANGELOG.md), so it does not count as one of the two.
@@ -63,8 +62,10 @@ and needs two reviews in a row that find nothing. All work ends on 6 January.
 - [x] Third review: notices, pictures, PDF files, binary files and Git LFS on random repositories, characters, odd names in the JSON report
       and the job summary, and the action in hostile folders. It found five mistakes, see 0.19.2 in the
       [list of changes](../CHANGELOG.md) and [measurements.md](measurements.md), so the count starts again.
-- [ ] Two more reviews in a row that find nothing.
-- [ ] Set the version to 3.0.0.
+- [x] Fourth review: marks and macros with their line numbers, sizes, the first file on the page, merge bases and shallow clones. No mistake.
+- [x] Fifth review: what is an error and what is not, once with the sanitizers, the example of the README, and the new lines of 0.19.2
+      broken on purpose. No mistake, so this is the second one in a row, see [measurements.md](measurements.md).
+- [x] Set the version to 3.0.0.
 
 ## Not possible so far
 

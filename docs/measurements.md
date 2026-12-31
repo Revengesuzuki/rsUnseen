@@ -2,6 +2,20 @@
 
 25 to 31 December 2026. The tables name the version they were made with.
 
+## Fourth and fifth review, 0.19.2
+
+The same way as in the third review, with new programs. Nothing turned up.
+
+| | Tried |
+| --- | --- |
+| Marks, macros, their line numbers, long diffs and the first file on the page | 1,800 random repositories |
+| The commit that the report starts from | 1,600 pairs of commits in 400 random histories, 14 of them with more than one merge base |
+| The same in shallow clones | 1,470 pairs. 821 got the report of the full clone, and 649 ended with exit code 2 |
+| Error or not: names, headers, source maps, long lines, marks, moves and Go modules | 3,300 random repositories, 1,000 of them with the address and undefined behavior sanitizers |
+| Changes to the new lines of 0.19.2 | 16. The tests notice 15 of them. The other one makes no difference: git counts no removed lines for a binary file |
+
+The example of the README printed the text that stands there.
+
 ## Third review, 0.19.2
 
 The report was compared with programs in Python that were written from the README and [display-rules.md](display-rules.md):

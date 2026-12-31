@@ -1,5 +1,10 @@
 # Changes
 
+## 3.0.0
+
+- The program does the same as 0.19.2. Two reviews in a row found no mistake, see [measurements.md](docs/measurements.md) for what was tried.
+- The names and meanings of the fields in the JSON report stay until 4.0.0, except for the words of `proof`, see [json-report.md](docs/json-report.md).
+
 ## 0.19.2
 
 - On Linux the action started its build in the folder of the pull request. With a file called `cmake` there the action
