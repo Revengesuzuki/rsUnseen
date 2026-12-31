@@ -5,14 +5,17 @@ get a small number. The list below was done by 31 December 2026 and is in 0.19.3
 
 ## Next
 
-- 1.0.0: show the changes, not only their names. The report says that `web/config.js` is closed, and then a reviewer has to clone the project and
-  type a git command for each file. Most people will not do that, and the change stays unread. `--format html` writes one page with all changes that the
-  pull request page leaves out, and the job summary has the ones behind an error or a notice.
 - 2.0.0: read lock files. `package-lock.json` is the file that is closed most often, and nobody reads 5,000 lines of it. The report is to say which
   packages came, went or changed, and which of them come from another server or start a script when they are installed.
 - 3.0.0: what changed since the last review. After a force push the page mixes the new changes with those of the main branch, or shows none.
 
 Each one comes out only when the tests, a review and the check for harm pass with its code, and after it was tried on real projects.
+
+## Done
+
+- 1.0.0: show the changes, not only their names. The report says that `web/config.js` is closed, and then a reviewer has to clone the project and
+  type a git command for each file. Most people will not do that, and the change stays unread. `--format html` writes one page with all changes that the
+  pull request page leaves out, and the job summary has the ones behind an error or a notice.
 
 ## Done, up to 0.19.3
 
