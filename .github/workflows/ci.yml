@@ -25,6 +25,9 @@ jobs:
           persist-credentials: false
       - run: cmake -S . -B build && cmake --build build --parallel 4
       - run: ctest --test-dir build --parallel 4 --output-on-failure
+      - name: Add a file that must not take part in building the action
+        if: github.event_name == 'pull_request'
+        run: printf '' > cmake && chmod +x cmake
       - name: Run the action on this pull request
         if: github.event_name == 'pull_request'
         uses: ./
@@ -40,6 +43,9 @@ jobs:
       - run: cmake -S . -B build
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --parallel 4 --output-on-failure
+      - name: Add a file that must not take part in building the action
+        shell: bash
+        run: printf '' > cmake && chmod +x cmake
       - name: Run the action on the last commit
         uses: ./
         with:

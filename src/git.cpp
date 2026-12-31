@@ -34,6 +34,16 @@ std::string path_line(std::string s) {
     return s;
 }
 
+// A line of an attributes file with x in place of a pattern in quotes, which can have spaces in it and needs none behind it.
+std::string without_quotes(const std::string& line) {
+    const size_t open = line.find_first_not_of(" \t\r");
+    if (open == std::string::npos || line[open] != '"') return line;
+    for (size_t i = open + 1; i < line.size(); ++i)
+        if (line[i] == '\\') ++i;
+        else if (line[i] == '"') return "x " + line.substr(i + 1);
+    return line;
+}
+
 // Cuts the next NUL-terminated field off the front.
 sv field(sv& s) {
     size_t n = s.find('\0');
@@ -110,8 +120,10 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
     const std::string local = path_line(call({"rev-parse", "--path-format=absolute", "--git-path", "info/attributes"}, "", "read the repository"));
     const std::filesystem::path file(local);
     std::ifstream in(file, std::ios::binary);
-    for (std::string line; std::getline(in, line);) {
-        std::istringstream words(line);
+    bool first = true;
+    for (std::string line; std::getline(in, line); first = false) {
+        if (first && line.rfind("\xEF\xBB\xBF", 0) == 0) line.erase(0, 3);
+        std::istringstream words(without_quotes(line));
         std::string word;
         words >> word;  // the pattern, or a macro
         if (word.empty() || word[0] == '#') continue;

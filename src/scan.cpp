@@ -418,7 +418,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         if (!c.binary && c.lines == 0) continue;  // empty file
         const Form look = form(c.new_path);
         if (c.binary || look != Form::Lines) {
-            bool hidden_here = c.binary ? old_texts.count(c.old_id) > 0 : is_file(c.old_mode) && form(c.old_path) == Form::Lines;
+            bool hidden_here = is_file(c.old_mode) && form(c.old_path) == Form::Lines && (!c.binary || old_texts.count(c.old_id) > 0);
             if (hidden_here) {
                 const Before& old = before[&c];
                 // A picture that gets its real name is shown like any other changed picture.
@@ -479,9 +479,9 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
     std::set<std::string> gone_ids;
     for (const Change& c : changes) {
         const bool moved = c.status == 'R' && is_file(c.new_mode);
-        if (!is_file(c.old_mode) || c.binary || form(c.old_path) != Form::Lines || (!moved && (is_file(c.new_mode) || !c.removed))) continue;
+        if (!is_file(c.old_mode) || form(c.old_path) != Form::Lines || (!moved && (c.binary || is_file(c.new_mode) || !c.removed))) continue;
         gone.push_back(&c);
-        // Git prints no diff for a file that only moved, so nothing is known about its content yet.
+        // Git prints no diff for a file that only moved, and none when one side is binary. Nothing is known about its content yet.
         if (moved || needs(c.old_path, old_marks.at(c.old_path))) gone_ids.insert(c.old_id);
     }
     const auto gone_blobs = git.blobs({gone_ids.begin(), gone_ids.end()});

@@ -558,6 +558,10 @@ static void rewritten() {
     check(instead("x.js", "1\n//" + zero) == "x.js" + because, "a new binary file with the ending of the removed one");
     check(instead("x.cjs", changed + "//" + zero) == "x.cjs" + because, "a new binary file with the words of the removed one");
     check(instead("x.so", changed + std::string(100, '\0')).empty(), "the same words in a program");
+    // A moved file was open also when it is binary now.
+    const std::string open = rows(30, 20) + code;
+    check(named({{"web/config.js", {open}}}, {{"b/config.js", {open + zero}}, {"x.svg", {changed}}}) == "x.svg this change moves web/config.js to b/config.js;", "the moved file is binary now");
+    check(named({{"web/config.js", {open + zero}}}, {{"b/config.js", {open}}, {"x.svg", {changed}}}).empty(), "the moved file was binary");
     // A small file has too few words to look for them in a whole SVG file, where width or path is in every
     // second one. A program can only stand where no element does.
     const std::string few = "limit = 10\nretries = 3\nhost = 'server'\n", more = "limit = 99\nretries = 9\nhost = 'server'\nx = 1\ny = 2\nz = 3\n";
@@ -762,12 +766,20 @@ static void names_and_contents() {
         {"a.png", "\0\0\0 ftypavif"s, true}, {"a.png", "\0\0\0 ftypavis"s, true}, {"a.png", "\0\0\0 ftypheic"s, false}, {"a.png", "\0\0\0\0 ftypavif"s, false},
         {"a.tif", "II*\0"s, true}, {"a.tif", "MM\0*"s, true}, {"a.tif", "II*\0x"s, true}, {"a.tif", "MM\0*x"s, true}, {"a.tiff", "II*\0"s, true}, {"a.tif", "II\0*"s, false}, {"a.tif", gif, true}, {"a.png", "II*\0"s, false},
         {"a.pdf", "%PDF-", true}, {"a.pdf", "%PDF", false}, {"a.pdf", " %PDF-", false}, {"a.js", "", true}, {"a.js", svg, true},
-        {"a.png", pointer, true}, {"a.png", line + "ext-0-x " + sum + "oid " + sum + "size 1\n", true}, {"a.png", "oid " + sum + line, false}, {"a.png", line, false}, {"a.png", line + "size 1", false},
+        {"a.png", pointer, true}, {"a.png", line + "ext-0-x " + sum + "oid " + sum + "size 1\n", true}, {"a.png", "oid " + sum + line, false}, {"a.png", line, false}, {"a.png", line + "size 1", true},
         {"a.png", line + "size 1x\n", false}, {"a.png", line + "size \n", false}, {"a.png", line + "oid 0000000abc\n", false}, {"a.png", line + "oid " + sum + "\n", false}, {"a.png", line + "exe-0 " + sum, false},
         {"a.png", line + "size a\n", false}, {"a.png", line + "other 1\n", false}, {"a.png", line + "other sha256:12\n", false}, {"a.png", line + "size 1023456789\n", true},
         {"a.png", "Version" + pointer.substr(7), false}, {"a.png", line + line, false}, {"a.png", "version https://git-lfs.github.com/spec/vx\n" + pointer, false}};
     for (const auto& [name, data, want] : files) check(rsu::fits_name(name, data) == want, name + (want ? " should be real: " : " should not be real: ") + rsu::visible(data));
-    check(!rsu::is_pointer(""), "an empty file is no pointer");
+    check(!rsu::is_pointer("") && !rsu::is_pointer("\n"), "an empty file is no pointer");
+    // `git lfs pointer --check` of 3.8 takes these too.
+    const std::string rest = "oid " + sum + "size 1\n";
+    std::string windows;
+    for (char c : pointer) windows += c == '\n' ? "\r\n"s : std::string(1, c);
+    for (const std::string& other : {"version https://hawser.github.com/spec/v1\n" + rest, "version http://git-media.io/v/2\n" + rest, windows, pointer.substr(0, pointer.size() - 1)})
+        check(rsu::is_pointer(other), "a Git LFS pointer of another kind: " + rsu::visible(other));
+    for (const std::string& other : {"version https://hawser.example.com/spec/v1\n" + rest, "version http://git-media.io/v/x\n" + rest, pointer + "x", pointer + "\n", pointer + "\nx y\n", line + "\n" + rest, line + "size 1\r1\n"})
+        check(!rsu::is_pointer(other), "no Git LFS pointer: " + rsu::visible(other));
 
     const std::vector<std::pair<std::string, std::string>> outside{{"a<b c>d</b>e", "a d e "}, {"<!--a<b>--><b/>c", "<!--a<b> c "}, {"<?a b>c?>d", "<?a b>c d "},
         {"<?xml a?>b", " b "}, {"<![CDATA[a<b>c]]>d", "<![CDATA[a<b>c d "}, {"<!DOCTYPE a>b", " b "}, {"a<b", "a "}, {"<!--a", "<!--a "}, {"a<", "a "}, {"<a><b>", " "}};
@@ -945,6 +957,9 @@ static void drawn_files() {
            "binary files with the name of a picture");
 
     expect(repo.scan({{"a.svg", {code}}}, {{"a.lock", {edited}}, {".gitattributes", {"*.lock linguist-generated\n"}}}), {{"a.lock", "generated closed"}}, "a picture was not open");
+    // Three files with the same content, and only the page of one of them was open.
+    expect(repo.scan({{"a.png", {code}}, {"a.pdf", {code}}, {"b.js", {code}}}, {{"a.png", {code + zero}}, {"a.pdf", {code + zero}}, {"b.js", {code + zero}}}),
+           {{"a.png", binary}, {"a.pdf", binary}, {"b.js", binary + error}}, "the same text under three names");
     const auto icons = repo.scan({{"a.svg", {text}}, {"b.pdf", {text}}}, {{"x.min.js", {std::string(300, 'x') + "\n"}}});
     check(icons.notices().empty(), "a removed picture was no open file");
 }
@@ -1768,21 +1783,23 @@ static void stops() {
         const std::string got = why([&] { rsu::Git(repo.dir.string()); }), end = " sets linguist-generated on this machine only, remove it first";
         check(got.ends_with(end) && got.find("attributes sets") != std::string::npos, s + " in info/attributes, got " + got);
     }
-    for (const std::string s : {"a -diff", "* !diff", "*.pdf diff=pdf", "a text binary", "[attr]x -diff", "[attr]binary text", "# a\na\tdiff"}) {
+    for (const std::string s : {"a -diff", "* !diff", "*.pdf diff=pdf", "a text binary", "[attr]x -diff", "[attr]binary text", "# a\na\tdiff", "\"a b\"diff", " \"a \\\"b\"-diff"}) {
         local(s + "\n");
         const std::string got = why([&] { rsu::Git(repo.dir.string()); }), end = " on this machine only, remove it first";
         check(got.ends_with(end) && got.find(s.find("binary") == std::string::npos ? "attributes sets diff on" : "attributes sets binary on") != std::string::npos,
               s + " in info/attributes, got " + got);
     }
-    local("# a diff linguist-generated\n  # binary\n\ndiff text\nbinary -text\nlinguist-generated merge=ours\n");
+    local("# a diff linguist-generated\n  # binary\n\ndiff text\nbinary -text\nlinguist-generated merge=ours\n\"a diff \\\" binary \"text\n");
     is(why([&] { rsu::Git(repo.dir.string()); }), "");
     // The macro of this machine would take the place of the one in the repository.
     local("[attr]gen text\n");
     is(why([&] { rsu::Git(repo.dir.string()).marks(repo.commit({{"a", {"1\n"}}, {".gitattributes", {"[attr]gen linguist-generated\n"}}}), {"a"}); }),
        "info/attributes uses gen on this machine only, remove it first");
-    local("a gen\n");
     const std::string macro = repo.commit({{"a", {"1\n"}}, {".gitattributes", {" [attr]gen linguist-generated\n"}}});
-    is(why([&] { rsu::Git(repo.dir.string()).marks(macro, {"a"}); }), "info/attributes uses gen on this machine only, remove it first");
+    for (const std::string l : {"a gen\n", "\"a\"gen\n", "\xEF\xBB\xBF[attr]gen text\n"}) {
+        local(l);
+        is(why([&] { rsu::Git(repo.dir.string()).marks(macro, {"a"}); }), "info/attributes uses gen on this machine only, remove it first");
+    }
     local("a merge=ours\n");
     is(why([&] { rsu::Git(repo.dir.string()).marks(repo.commit({{"a", {"1\n"}}, {".gitattributes", {"b c\n[attr]gen linguist-generated\n"}}}), {"a"}); }), "");
     fs::remove(file);
