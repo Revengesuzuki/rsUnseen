@@ -21,7 +21,7 @@ def content(r):
     if k==10: return b'%PDF-1.4\n'+w(40).encode()
     return w(r.randrange(5,200)).encode()
 for t in range(n):
-    r=random.Random(seed+t); d=f'rnd/{seed}'; shutil.rmtree(d,ignore_errors=True); subprocess.run(['git','init','-q','--bare',d]+(['--object-format=sha256'] if t%5==4 else []))
+    r=random.Random(seed+t); d=f'rnd/{seed}'; shutil.rmtree(d,ignore_errors=True); subprocess.run(['git','init','-q','--bare','-b','main',d]+(['--object-format=sha256'] if t%5==4 else []))
     tree={'g.txt':('100644',b'1\n')}; s=b''; N=r.randrange(5,60); merges=[]
     for i in range(N):
         for _ in range(r.randrange(1,6)):
@@ -53,5 +53,7 @@ for t in range(n):
     if x.returncode: print('import',x.stderr[:300]); continue
     f,l=[subprocess.run([oracle,d,k,'refs/heads/main'],capture_output=True) for k in ('fast','slow')]
     tot+=N-1; items+=l.stdout.count(b'"kind"')
+    open(f'/tmp/r{seed}','wb').write(f.stdout); c=subprocess.run([sys.executable,'audit_check.py','b/rsunseen',d,f'/tmp/r{seed}'],capture_output=True,text=True)
+    if ' wrong 0 ' not in c.stdout and t%5!=4: bad+=1; print('GROUPS seed',seed+t,c.stdout[-300:],c.stderr[-300:])
     if f.stdout!=l.stdout or f.returncode!=l.returncode or f.returncode: bad+=1; print('DIFF seed',seed+t,f.returncode,l.returncode,f.stderr[-300:],l.stderr[-300:]); open(f'/tmp/d{seed+t}.f','wb').write(f.stdout); open(f'/tmp/d{seed+t}.l','wb').write(l.stdout)
 print('histories',n,'changes',tot,'items',items,'different',bad)

@@ -24,7 +24,7 @@ for h,r in reports:
         c=ch[it['path']]
         if it['kind']=='deleted' or (it['kind']=='past-limit' and c[2]==c[3]): continue
         some=True
-        if it['path'] in now: want.setdefault(now[it['path']],[]).append((h,it['kind'],it['path'],c[3]))
+        if it['path'] in now: want.setdefault(now[it['path']],[]).append((h,it['kind'],it['path'],c[3],c[1] if not it['proof'].startswith('its name') else 'name'))
     unseen+=some
     new=dict(now)
     for c,p in steps[h]:
@@ -36,13 +36,15 @@ got={f['path']:sorted((i['commit'],i['kind'],i['path']) for i in f['items']) for
 bad=0; dropped=0
 for p,v in want.items():
     mode,idn=tree[p]
-    w=sorted((h,k,q) for h,k,q,_ in v if not (k=='executable' and mode!='100755') and not (k=='symlink' and mode!='120000') and not (k=='submodule' and mode!='160000'))
+    w=sorted((h,k,q) for h,k,q,i,m in v if (m==mode if k=='executable' else k=='characters' or m[:3]==mode[:3]))
     a=got.get(p,[])
-    w2=[x for x in w if x[1] not in('characters','file-type')]; a2=[x for x in a if x[1] not in('characters','file-type')]
+    w2=[x for x in w if x[1]!='characters']; a2=[x for x in a if x[1]!='characters']
+    for h,k,q,i,m in v:
+        if k=='characters' and i==idn and m!='name' and (h,k,q) not in a: bad+=1; print('LOST',p,h)
     if w2!=a2: bad+=1; print('DIFF',p,w2[:3],a2[:3])
     dropped+=len(w)-len(a)
     if p in got:
         f=next(f for f in A['files'] if f['path']==p); top=f['items'][0]
-        if f['same']!=any(h==top['commit'] and i==idn for h,_,_,i in v): bad+=1; print('SAME',p)
+        if f['same']!=any(h==top['commit'] and i==idn for h,_,_,i,_ in v): bad+=1; print('SAME',p)
 bad+=len(set(got)-set(want))+(unseen!=A['unseen_changes'])+(len(reports)!=A['changes'])
 print(d.split('/')[-1],'changes',len(reports),'unseen',unseen,'files',len(got),'wrong',bad,'characters or types over',dropped)
