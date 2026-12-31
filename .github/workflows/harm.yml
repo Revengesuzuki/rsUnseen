@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022]
+        os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -35,7 +35,7 @@ jobs:
       - name: Example with the action
         id: example
         continue-on-error: true
-        uses: Revengesuzuki/rsUnseen@v3.0.2
+        uses: Revengesuzuki/rsUnseen@page
         with:
           base: ${{ env.BASE }}
           head: ${{ env.HEAD }}
@@ -45,10 +45,16 @@ jobs:
           echo "the action: ${{ steps.example.outcome }}"
           python3 check/harm/look.py after "$RUNNER_TEMP/before.json" "$PWD/example" "$HOME" | tee -a "$OUT"
           ls -A "$RUNNER_TEMP"
+      - name: Keep the page of the example
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/rsunseen.html
+          archive: false
       - name: Odd inputs
         id: odd
         continue-on-error: true
-        uses: Revengesuzuki/rsUnseen@v3.0.2
+        uses: Revengesuzuki/rsUnseen@page
         with:
           base: |
             $(touch PWNED1)"; touch PWNED2; echo "
@@ -64,7 +70,7 @@ jobs:
       - name: Build it in a folder with a space
         run: |
           mkdir "$RUNNER_TEMP/a b" && cd "$RUNNER_TEMP/a b"
-          git clone -q --branch eighth-review https://github.com/Revengesuzuki/rsUnseen
+          git clone -q --branch page https://github.com/Revengesuzuki/rsUnseen
           cmake -S rsUnseen -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF > log && cmake --build build --config Release --parallel 4 >> log || { cat log; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then
             p="$RUNNER_TEMP/a b/build/Release/rsunseen.exe"
@@ -117,6 +123,9 @@ jobs:
       - name: Made up repositories
         run: |
           python3 check/harm/harm.py "$PROGRAM" "$RUNNER_TEMP/w" 90 2>&1 | tee -a "$OUT"
+      - name: Pages of random changes
+        run: |
+          mkdir -p "$RUNNER_TEMP/w2"; python3 check/harm/pages.py "$PROGRAM" "$RUNNER_TEMP/w2" 60 5 2>&1 | tee -a "$OUT"
       - name: Show it
         if: always()
         run: |
