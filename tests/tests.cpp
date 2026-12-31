@@ -32,6 +32,7 @@
 #include "drawn.h"
 #include "generated.h"
 #include "lockfile.h"
+#include "page.h"
 #include "report.h"
 #include "scan.h"
 
@@ -1831,6 +1832,27 @@ static void pages(const std::string& exe) {
     const std::string wide = repo.commit({{"a.js", {std::string(99999, 'x') + "\xC3\xBC" + std::string(70000, 'y') + "END\n"}}, {".gitattributes", {"a.js linguist-generated\n"}}}, before);
     const auto cut = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", before, wide}), full = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", "--all", before, wide});
     check(cut.out.find("x<u class=cut>[70005 more bytes of this line are not here. --all prints them]</u>") != std::string::npos && cut.out.find("yEND") == std::string::npos, "a line that is cut says so");
+    // Exactly these parts of a long line stay, on the page and in the job summary.
+    const size_t at = mini.find("return a*1500}");
+    const std::string note = " bytes that are the same before and after]", front = "[" + std::to_string(at - 160) + note, back = "[" + std::to_string(mini.size() - at - 160) + note;
+    in("<td>+<td><u>" + front + "</u>" + mini.substr(at - 160, 160) + "<b>evil(a);</b>" + mini.substr(at, 160) + "<u>" + back + "</u>\n", "160 letters on both sides of a change");
+    in("<tr class=r><td>1<td><td>-<td><u>" + front + "</u>" + mini.substr(at - 160, 320) + "<u>" + back + "</u>\n", "the same part of the old line");
+    in("<p class=cut>5001 more lines of this change are not here.", "the number of lines that did not fit");
+    const std::string m1 = repo.commit({{"m.js", {mini + "\n"}}}), m2 = repo.commit({{"m.js", {changed + "\n"}}}, m1);
+    const rsu::Git reader(repo.dir.string());
+    const rsu::Report long_line = rsu::scan(reader, m1, m2, true);
+    check(long_line.items.size() == 1 && rsu::plain_diff(reader, long_line, long_line.items[0], 20000) ==
+              "@@ -1 +1 @@\n-" + front + mini.substr(at - 160, 320) + back + "\n+" + front + mini.substr(at - 160, 160) + "evil(a);" + mini.substr(at, 160) + back + "\n",
+          "a long line in the job summary, got\n" + rsu::plain_diff(reader, long_line, long_line.items.at(0), 20000).substr(0, 2000));
+    // The page has a code for every sign that changes the text around it. Only the parts with such a character are printed.
+    const std::string s1 = repo.commit({{"s.txt", {rows(60, 20)}}}), s2 = repo.commit({{"s.txt", {"open\n" + rows(60, 20) + "a\xE2\x80\x8B\xEF\xBF\xB9\xE2\x81\xA6\xE2\x80\xAE\x7F\n"}}}, s1);
+    const std::string signs = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", s1, s2}).out;
+    check(signs.find("a<mark>\\u200b</mark><mark>\\ufff9</mark><mark>\\u2066</mark><mark>\\u202e</mark><mark>\\x7f</mark>\n") != std::string::npos && signs.find("<td>open") == std::string::npos, "signs that change the text, got\n" + signs.substr(signs.find("<h1>")));
+
+    // The report counts a character in the part that is the same, so the page has to show it.
+    const std::string pad(2000, 'x'), quiet = pad + "\xE2\x80\x8B" + pad;
+    const std::string k1 = repo.commit({{"k.js", {quiet + "1\n"}}}), k2 = repo.commit({{"k.js", {quiet + "2\n"}}}, k1);
+    check(rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", k1, k2}).out.find("x<mark>\\u200b</mark>x") != std::string::npos, "a character in the part of a line that stayed the same");
     check(full.out.find("x&#252;y") != std::string::npos && full.out.find("yEND") != std::string::npos, "--all prints the whole line");
 
     const fs::path summary = repo.dir / "summary.md";
