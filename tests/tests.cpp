@@ -25,6 +25,11 @@
 #define NOGDI
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <csignal>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
 #endif
 
 #include "characters.h"
@@ -1886,6 +1891,37 @@ static void pages(const std::string& exe) {
 }
 
 // Hooks and settings of the repository that name a program. The report does not need any of them.
+#ifndef _WIN32
+// Somebody stops the program while git runs. It ends by the same signal, soon, and its folder is gone.
+static void stopped() {
+    for (const int by : {SIGTERM, SIGINT, SIGHUP}) {
+        int in[2];
+        if (pipe(in)) return check(false, "a pipe");
+        const pid_t child = fork();
+        if (child == 0) {
+            signal(by, SIG_DFL);
+            rsu::stop_cleanly();
+            const rsu::TempFolder folder;
+            const std::string path = folder.path().string() + "\n";
+            if (write(in[1], path.data(), path.size()) < 0) _exit(9);
+            rsu::run_process({"sleep", "60"});
+            _exit(9);
+        }
+        std::string path;
+        for (char c; read(in[0], &c, 1) == 1 && c != '\n';) path += c;
+        const bool was = !path.empty() && fs::exists(path);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        kill(child, by);
+        int state = 0;
+        pid_t done = 0;
+        for (int i = 0; i < 100 && !(done = waitpid(child, &state, WNOHANG)); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (!done) kill(child, SIGKILL), waitpid(child, &state, 0);
+        close(in[0]), close(in[1]);
+        check(was && done == child && WIFSIGNALED(state) && WTERMSIG(state) == by && !fs::exists(path), "stopped by signal " + std::to_string(by) + (done ? "" : ", and it did not end"));
+    }
+}
+#endif
+
 // What the author changed since an older version, with a base branch that went on in between.
 static void versions(const std::string& exe) {
     Repo repo("versions");
@@ -3098,7 +3134,11 @@ int main(int argc, char** argv) {
     set_env("GITHUB_STEP_SUMMARY", "");
     // Each part takes about as long as the others, so that ctest can run them side by side.
     const std::vector<std::vector<std::function<void()>>> parts{
-        {lock_files, [&] { versions(exe); }},
+        {
+#ifndef _WIN32
+         stopped,
+#endif
+         lock_files, [&] { versions(exe); }},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, [&] { pages(exe); }, [&] { no_programs(exe); }, [&] { no_download(exe); }, backslashes,
