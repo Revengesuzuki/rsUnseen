@@ -66,6 +66,8 @@ fixed from now on. More reviews follow until 4 January 2027, and all work ends o
 - [x] Fifth review: what is an error and what is not, once with the sanitizers, the example of the README, and the new lines of 0.19.2
       broken on purpose. No mistake, so this is the second one in a row, see [measurements.md](measurements.md).
 - [x] Set the version to 3.0.0.
+- [x] Sixth review, of parts that the others had left out: consoles and names on Windows, lock files of the newest package managers, and
+      text in the encodings of Windows. It found three mistakes, see 3.0.1 in the [list of changes](../CHANGELOG.md) and [measurements.md](measurements.md).
 
 ## Not possible so far
 

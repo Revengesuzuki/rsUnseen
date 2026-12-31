@@ -318,8 +318,8 @@ that is full of such letters or of emoji, one character after each of them.
 
 ## Files that are not in UTF-8
 
-The page guesses the encoding, and the ending of the name plays a part in it. #49, #51 and #53 have
-108 files for this, with up to 121 lines.
+The page guesses the encoding, and the ending of the name plays a part in it. #49, #51, #53 and #71 have
+117 files for this, with up to 121 lines.
 
 In `.txt` files, and in one with the unknown ending `.zzz`:
 
@@ -338,6 +338,7 @@ files. For the second one there were `.cs`, `.csv`, `.java`, `.rb` and `.sh` fil
 | 60 lines of French in Latin-1 | read as Windows-1252, where the byte AD is U+00AD and leaves no trace |
 | ASCII with few other letters, with one Chinese word, or with variation selectors in UTF-8 and a wrong byte | read as Windows-1252 as well. Characters of UTF-8 or GB18030 are there to see, as `ó „˜`, `6¤7` and the like |
 | Windows-1250, 1251 and 1254, tried with Polish, Russian and Turkish | read as what it is, and the byte AD leaves no trace |
+| 30 lines from translations into Czech, French, German, Polish, Romanian, Slovak, Spanish, Swedish and Turkish, in Windows-1250, 1252 and 1254 (#71) | every letter, quote and dash is right, and the byte AD leaves no trace |
 | GB18030 (also `.c`) | read as what it is, and a zero width space leaves no trace |
 | EUC-KR | read as what it is, and U+3164 is an empty place |
 | Big5, Shift JIS and KOI8-R | read as what it is. The byte AD is a letter, a part of one or a line there |
@@ -346,10 +347,12 @@ files. For the second one there were `.cs`, `.csv`, `.java`, `.rb` and `.sh` fil
 
 rsUnseen does not guess like this. It reads each added line as UTF-8 and, if it finds nothing, as GB18030.
 It looks for a line that has the byte AD and is ASCII otherwise. Where the file has at most ten other letters, or
-bytes like text in Windows-1250 to 1254, the byte AD counts in every line, and where it has bytes like Korean, U+3164 and U+00AD
-in EUC-KR do. For a file that is not in UTF-8 the report only says that a line may have such a character.
+bytes like text in Windows-1250 to 1254, the byte AD counts in every line. For that, nine of ten bytes that are
+no quote, dash, space or other sign have to be letters there. Where the file has bytes like Korean, U+3164 and U+00AD
+in EUC-KR count. For a file that is not in UTF-8 the report only says that a line may have such a character.
 
-Two things are not found. In a file with few other letters, the byte AD right behind one of them can be
+Three things are not found. The byte AD between other letters is missed in Windows-1252 when hardly one of twenty such letters stands
+at the end of a word, because the file then looks like text with two bytes for each letter. In a file with few other letters, the byte AD right behind one of them can be
 the second half of a Chinese letter. And FD and FE are direction marks in Windows-1255, but letters
 in Turkish and Russian text.
 
