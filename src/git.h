@@ -82,6 +82,7 @@ public:
               unsigned long long largest = 512ull << 20) const;
 
 private:
+    CheckError unreadable(const std::string& id) const;
     std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
     std::vector<std::string> macros(const std::string& commit) const;
     std::map<std::string, Mark> ask(std::vector<std::string> options, const std::vector<std::string>& paths) const;

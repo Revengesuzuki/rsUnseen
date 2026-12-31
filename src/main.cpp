@@ -38,7 +38,10 @@ constexpr const char* kUsage =
     "           2 the check could not be done\n";
 
 int fail(const std::string& why) {
-    rsu::print(stderr, "rsunseen: " + rsu::visible(why) + "\n");
+    std::string text = rsu::visible(why);
+    // GitHub Actions takes ##[error] for a command anywhere in a line, and a name can have it.
+    for (size_t p = 0; (p = text.find("##[", p)) != std::string::npos;) text.replace(p, 2, "#\\x23");
+    rsu::print(stderr, "rsunseen: " + text + "\n");
     return 2;
 }
 
@@ -73,6 +76,10 @@ int main(int argc, char** argv) {
     set_env("GIT_NO_REPLACE_OBJECTS", "1");
     set_env("GIT_GRAFT_FILE", kNowhere);
     set_env("GIT_INDEX_FILE", kNowhere);
+    // In a clone made with --filter git downloads what is missing, with programs that the settings of the repository can
+    // name. Git 2.41 to 2.44 may not know the first variable. With the second one no way to download is allowed.
+    set_env("GIT_NO_LAZY_FETCH", "1");
+    set_env("GIT_ALLOW_PROTOCOL", "none");
     std::string repo = ".", format = "text";
     bool all = false, direct = false;
     std::vector<std::string> names;
