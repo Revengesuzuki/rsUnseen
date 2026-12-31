@@ -2,6 +2,27 @@
 
 25 to 31 December 2026. The tables name the version they were made with.
 
+## Third review, 0.19.2
+
+The report was compared with programs in Python that were written from the README and [display-rules.md](display-rules.md):
+
+| | Tried | What turned up in 0.19.1 |
+| --- | --- | --- |
+| Errors, notices and the list for pictures, PDF files, binary files, Git LFS pointers, links and modes | 3,000 random repositories | an error for a file that was not open before, and a missing notice about a file that moved and became binary |
+| The same with around 3,000 more files | 100 | nothing |
+| Characters between other characters, in UTF-8 and GB18030 | 516,816 lines | nothing |
+| Line numbers and counts of such characters | 700 changes, 232 with one | nothing |
+| JSON report, job summary and errors for the page, with odd file names | 250 changes | nothing |
+| Git LFS pointers | 21 kinds, compared with `git lfs pointer --check` | six kinds that Git LFS takes and rsUnseen did not. Four of them count now, two with an empty line still do not |
+
+The Markdown of the job summary was drawn by `cmarkgfm`, not by GitHub.
+
+The two steps of the action ran on Linux in a folder with files called `cmake`, `git`, `make`, `c++` and `cat`. The first one stopped
+the action. With a link in its place that leads to a folder with modules, code of the pull request ran in the build. Since 0.19.2 it does not. The workflow
+of this repository now adds such a file before it runs the action. Windows and macOS were not tried with the link.
+
+The numbers in the table are for 0.19.2, which differs from the calculation in none of them.
+
 ## Fewer notices, 0.19.0
 
 ### First plan

@@ -1,7 +1,8 @@
 # What is left before 3.0.0
 
-Written on 31 December 2026 for 0.19.1. No feature is missing, so only mistakes get fixed from
-now on. 3.0.0 comes out by 14 January 2027, and it needs two reviews in a row that find nothing.
+Written on 31 December 2026 for 0.19.2. No feature is missing, so only mistakes get fixed from
+now on. What is left to do ends on 1 January 2027, and 2 to 4 January are for reviews. 3.0.0 comes out by 5 January
+and needs two reviews in a row that find nothing. All work ends on 6 January.
 
 ## To do
 
@@ -58,8 +59,11 @@ now on. 3.0.0 comes out by 14 January 2027, and it needs two reviews in a row th
 - [x] Second review. The report was compared with a calculation of its own on 1,260 random repositories, and the rules for
       generated files with Linguist 9.8.2 on 500,000 random files. The tests notice 6 of 11
       changes to the new lines of 0.19.1. The other 5 are about too little memory or too few threads, and were read.
-      No mistake was found, so this is the first of the two.
-- [ ] Third review, the second one in a row that finds nothing.
+      No mistake was found.
+- [x] Third review: notices, pictures, PDF files, binary files and Git LFS on random repositories, characters, odd names in the JSON report
+      and the job summary, and the action in hostile folders. It found five mistakes, see 0.19.2 in the
+      [list of changes](../CHANGELOG.md) and [measurements.md](measurements.md), so the count starts again.
+- [ ] Two more reviews in a row that find nothing.
 - [ ] Set the version to 3.0.0.
 
 ## Not possible so far
