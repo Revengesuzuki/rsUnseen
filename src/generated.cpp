@@ -396,11 +396,13 @@ bool html_generator(const Lines& l) {
         s += l[i];
     }
     std::string low_s = lower(s);
+    // The next tag is looked for behind the end of this one, as in Linguist.
     for (size_t p = low_s.find("<meta"); p != std::string::npos; p = low_s.find("<meta", p + 1)) {
         size_t a = p + 5;
         if (a >= s.size() || !is_space(s[a])) continue;
         size_t e = s.find('>', a);
         if (e == std::string::npos) break;
+        p = e;
         auto m = meta_attributes(sv(s).substr(a, e - a));
         if (lower(m["name"]) == "generator" && (generator_name(m["content"]) || generator_name(m["value"]))) return true;
     }

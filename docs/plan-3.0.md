@@ -1,7 +1,7 @@
-# What is left before 1.0.0
+# What is left before 3.0.0
 
-Written on 31 December 2026 for 0.19.0. New features end on 20 January 2027. After
-that only mistakes get fixed, and 1.0.0 comes out on 23 January.
+Written on 31 December 2026 for 0.19.1. No feature is missing, so only mistakes get fixed from
+now on. 3.0.0 comes out by 14 January 2027, and it needs two reviews in a row that find nothing.
 
 ## To do
 
@@ -50,7 +50,12 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
       a changed program, and later runs of the same pull request would use it. `-O1` is used on Linux and macOS now, see [measurements.md](measurements.md).
 - [x] Run the tests and the action of 0.19.0 on Windows and macOS. Linux runs with every pull request.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
-- [ ] Set the version to 1.0.0.
+- [x] Follow the README without an account, now that the repository is public.
+- [ ] First review: all of the code with damaged, empty, very large and hostile input. It found four mistakes, see 0.19.1
+      in the [list of changes](../CHANGELOG.md), so it does not count as one of the two.
+- [ ] Try the released action in another public repository.
+- [ ] Two reviews in a row that find nothing.
+- [ ] Set the version to 3.0.0.
 
 ## Not possible so far
 
