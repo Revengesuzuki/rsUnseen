@@ -1,9 +1,20 @@
-# The way to 3.0.0
+# Plan
 
-Everything on this list was done on 31 December 2026, and 3.0.0 came out on that day. No feature is missing, so only mistakes get
-fixed from now on. More reviews follow until 4 January 2027, and all work ends on 6 January.
+A new main version comes out only with something new and large that people who use the program notice. Corrections, reviews and texts
+get a small number. The list below was done by 31 December 2026 and is in 0.19.3.
 
-## To do
+## Next
+
+- 1.0.0: show the changes, not only their names. The report says that `web/config.js` is closed, and then a reviewer has to clone the project and
+  type a git command for each file. Most people will not do that, and the change stays unread. `--format html` writes one page with all changes that the
+  pull request page leaves out, and the job summary has the ones behind an error or a notice.
+- 2.0.0: read lock files. `package-lock.json` is the file that is closed most often, and nobody reads 5,000 lines of it. The report is to say which
+  packages came, went or changed, and which of them come from another server or start a script when they are installed.
+- 3.0.0: what changed since the last review. After a force push the page mixes the new changes with those of the main branch, or shows none.
+
+Each one comes out only when the tests, a review and the check for harm pass with its code, and after it was tried on real projects.
+
+## Done, up to 0.19.3
 
 - [x] No warnings from g++ 13 and clang++ 18, and the tests pass with the address and
       undefined behavior sanitizers.
@@ -65,11 +76,12 @@ fixed from now on. More reviews follow until 4 January 2027, and all work ends o
 - [x] Fourth review: marks and macros with their line numbers, sizes, the first file on the page, merge bases and shallow clones. No mistake.
 - [x] Fifth review: what is an error and what is not, once with the sanitizers, the example of the README, and the new lines of 0.19.2
       broken on purpose. No mistake, so this is the second one in a row, see [measurements.md](measurements.md).
-- [x] Set the version to 3.0.0.
 - [x] Sixth review, of parts that the others had left out: consoles and names on Windows, lock files of the newest package managers, and
-      text in the encodings of Windows. It found three mistakes, see 3.0.1 in the [list of changes](../CHANGELOG.md) and [measurements.md](measurements.md).
-- [x] Seventh review: the new lines of 3.0.1, the commands of the README on clean machines, settings and variables of git, links, too little memory, very large
-      changes and damaged repositories. It found three mistakes, see 3.0.2 there.
+      text in the encodings of Windows. It found three mistakes, see 0.19.3 in the [list of changes](../CHANGELOG.md) and [measurements.md](measurements.md).
+- [x] Seventh review: the new lines of the sixth one, the commands of the README on clean machines, settings and variables of git, links, too little memory, very large
+      changes and damaged repositories. It found three mistakes, two of them in those new lines.
+- [x] Eighth review: whether the program changes, starts, downloads or leaves anything, on all three systems. It found two mistakes, see
+      [measurements.md](measurements.md).
 
 ## Not possible so far
 

@@ -1,6 +1,32 @@
 # Measurements
 
-25 to 31 December 2026. The tables name the version they were made with.
+25 to 31 December 2026. The tables name the version they were made with. 3.0.0, 3.0.1 and 3.0.2 were withdrawn, and what they
+corrected is in 0.19.3.
+
+## Eighth review, 0.19.3
+
+The question was whether the program can do any harm: change files, start something, use the network, hang or leave something behind. Repositories
+were made for it on Ubuntu 24.04, Windows Server 2022 and macOS 15 with git 2.56, and on Linux with git 2.43 as well.
+
+| | Tried | What turned up in 3.0.2 |
+| --- | --- | --- |
+| The project, `.git`, the home and temporary folders before and after, with contents, permissions and times | 3 formats on every system, and [the example](https://github.com/Revengesuzuki/rsUnseen-example) with the action | nothing changed |
+| Settings, hooks and files of the repository that name or look like a program | 25 settings, 6 hooks, and files such as `git.exe` and `sh` | with git 2.56 a program was started, with 2.43 not |
+| Clones made with `--filter` whose settings name a program for the download | 2 | git tried to download |
+| Programs and connections, watched by the system | one report on each | only git. On Windows git starts itself once more. No connection |
+| The report without a network, on Linux and macOS | one each | the same report |
+| Links that lead out of the project, a project that is read only, a job summary that exists or is a folder | 6 | nothing |
+| Names like `::error::`, `$(...)` and `--help`, for files, commits, folders and the inputs of the action | 35 | nothing was run or taken for a command |
+| Very large, deep, empty and odd files | 13 | nothing. The longest took 2.5 s |
+| Damaged repositories, a random file in `.git` each time | 6,790 | nothing. Every one ended with a report or with exit code 2 and a reason |
+| Settings of git, half of them with a program as the value | 895 on Linux, 771 on macOS, 217 on Windows | nothing |
+| 30 to 1,200 MB of memory, on Linux and Windows | 7 each | nothing |
+| Stopped in the middle | 114 times | no process and no change in the project. 13 small temporary files stayed |
+
+The numbers of the last four rows are from the runs with 0.19.3, and there nothing turned up in any row.
+
+Not tried: an account without rights on Windows, other programs that change the repository at the same time, and a machine that loses power.
+
 
 ## Seventh review, 3.0.2
 
