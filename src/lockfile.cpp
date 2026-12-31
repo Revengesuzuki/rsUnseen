@@ -233,6 +233,48 @@ bool utf8(sv s) {
     return true;
 }
 
+std::string ending(sv path) {
+    const sv name = path.substr(path.rfind('/') + 1);
+    const size_t dot = name.rfind('.');
+    return std::string(dot == sv::npos || dot == 0 ? "" : name.substr(dot));
+}
+
+// Words of many languages, of HTML and of English. Files that have nothing to do with each other share them.
+const std::set<sv> kCommon{
+    "False", "None", "True", "add", "and", "apply", "are", "args", "array", "assert", "async", "attr", "await", "begin", "bind", "body",
+    "bool", "boolean", "break", "call", "can", "case", "catch", "char", "class", "color", "com", "config", "const", "content", "continue", "count",
+    "css", "data", "def", "default", "define", "describe", "div", "double", "elif", "else", "end", "endif", "enum", "err", "error", "expect",
+    "export", "exports", "extends", "false", "file", "filter", "final", "float", "fmt", "for", "from", "func", "function", "get", "head", "height", "href",
+    "html", "http", "https", "ifdef", "ifndef", "implements", "import", "include", "index", "int", "interface", "item", "items", "join", "key",
+    "keys", "lambda", "length", "let", "list", "local", "map", "match", "message", "module", "name", "namespace", "new", "nil", "not", "null",
+    "number", "object", "options", "org", "package", "pass", "path", "pragma", "print", "private", "protected", "prototype", "public", "push",
+    "range", "replace", "require", "rescue", "result", "return", "script", "self", "set", "should", "size", "slice", "span", "split", "start",
+    "static", "string", "struct", "style", "switch", "test", "tests", "text", "that", "the", "then", "this", "throw", "title", "true", "try", "type",
+    "typeof", "undefined", "unless", "use", "used", "using", "value", "var", "void", "while", "width", "with", "www", "yield", "you"};
+
+constexpr size_t kEncodedRun = 60;  // letters of base64 or hex without a break, a line of them often has 64 or 76
+
+// True when half of the text is in such runs.
+bool encoded(sv text) {
+    size_t run = 0, all = 0;
+    for (size_t i = 0; i <= text.size(); ++i) {
+        if (i < text.size() && (letter(text[i]) || digit(text[i]) || sv("+/=-_").find(text[i]) != sv::npos)) ++run;
+        else all += run >= kEncodedRun ? run : 0, run = 0;
+    }
+    return all > 0 && all * 2 >= text.size();
+}
+
+std::string backwards(sv word) {
+    std::string s;
+    for (size_t end = word.size(); end;) {
+        size_t p = end - 1;
+        while (p && (word[p] & 0xC0) == 0x80) --p;  // the letters keep their bytes
+        s += word.substr(p, end - p);
+        end = p;
+    }
+    return s;
+}
+
 }  // namespace
 
 bool lock_file_name(sv path) {
@@ -263,7 +305,9 @@ void RemovedFiles::add(sv path, sv data) {
     std::string name;
     for (char c : path.substr(path.rfind('/') + 1)) name += c >= 'A' && c <= 'Z' ? char(c + 32) : c;
     lock_ = lock_ || name.find("lock") != std::string::npos || name.ends_with(".sum") || name.ends_with(".resolved");
-    other_bytes_ = other_bytes_ || !utf8(data);
+    odd_.push_back(!utf8(data));
+    other_bytes_ = other_bytes_ || odd_.back();
+    endings_.push_back(ending(path));
     std::set<sv> own;
     each_word(data, [&](sv w) { own.insert(w); });
     for (sv w : own) {
@@ -272,6 +316,30 @@ void RemovedFiles::add(sv path, sv data) {
         it->second.push_back(sizes_.size());
     }
     sizes_.push_back(own.size());
+    rare_.push_back(size_t(std::count_if(own.begin(), own.end(), [](sv w) { return !kCommon.count(w); })));
+}
+
+std::vector<size_t> RemovedFiles::sources(sv path, sv data) const {
+    std::vector<size_t> out, kept(sizes_.size()), back(sizes_.size());
+    const bool any = !utf8(data) || encoded(data);
+    std::set<sv> own;
+    if (!any)
+        each_word(data, [&](sv w) {
+            if (!kCommon.count(w)) own.insert(w);
+        });
+    for (sv w : own) {
+        if (const auto it = files_.find(w); it != files_.end())
+            for (size_t f : it->second) ++kept[f];
+        if (const auto it = files_.find(backwards(w)); it != files_.end() && !kCommon.count(it->first))
+            for (size_t f : it->second) ++back[f];
+    }
+    const std::string end = ending(path);
+    for (size_t f = 0; f < sizes_.size(); ++f) {
+        const size_t few = std::min(rare_[f], own.size()), same = std::max(kept[f], back[f]);
+        const bool enough = few < kFewWords ? endings_[f] == end || (same >= 2 && same * 2 >= few) : same * 4 >= few;
+        if (any || odd_[f] || enough) out.push_back(f);
+    }
+    return out;
 }
 
 bool RemovedFiles::words_in(sv data, size_t least) const {

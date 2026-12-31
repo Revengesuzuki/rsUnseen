@@ -37,7 +37,7 @@ const Group kGroups[] = {
     {Kind::PastLimit, Shown::Closed, "Past the 3,000 files the page lists"},
 };
 
-constexpr const char* kNotice = " closed or left out while open files are removed or moved";
+constexpr const char* kNotice = "New files that may take the place of removed or moved ones";
 
 std::vector<const Item*> pick(const Report& r, const Group& g) {
     std::vector<const Item*> v;
@@ -183,10 +183,19 @@ std::string visible(const std::string& s) {
     return o;
 }
 
+// For somebody who sees a report for the first time.
+const char* closed(const Report& r) {
+    const bool any = std::any_of(r.items.begin(), r.items.end(), [](const Item& i) { return i.shown != Shown::Partly; });
+    return any ? "\"Closed\" means that the page shows a button or a short message, and not the change." : "";
+}
+
+std::string how_to_see(const Report& r) { return "git diff " + r.base.substr(0, 10) + " " + r.head.substr(0, 10) + " -- <file>"; }
+
 std::string text_report(const Report& r, bool all) {
     const size_t limit = all ? size_t(-1) : 20;
     std::string o = "rsUnseen: " + r.base.substr(0, 10) + ".." + r.head.substr(0, 10) + "\n" + summary(r) + "\n";
     if (std::string m = many(r); !m.empty()) o += m + "\n";
+    if (std::string c = closed(r); !c.empty()) o += c + "\n";
     auto row = [&](const Item& i) {
         o += "  " + visible(i.path);
         if (std::string c = change(i); !c.empty()) o += "  " + c;
@@ -200,7 +209,8 @@ std::string text_report(const Report& r, bool all) {
             if (i.hidden_here) row(i);
     }
     if (const auto v = r.notices(); !v.empty()) {
-        o += "\nNOTICE: " + std::to_string(v.size()) + (v.size() == 1 ? " new file is" : " new files are") + kNotice + "\n";
+        o += "\nNOTICE: " + std::to_string(v.size()) + (v.size() == 1 ? " new file may take the place of a removed or moved one, and the page does not show it\n"
+                                                                         : " new files may take the place of removed or moved ones, and the page does not show them\n");
         for (size_t i = 0; i < v.size() && i < limit; ++i) row(*v[i]);
         if (v.size() > limit) o += "  and " + std::to_string(v.size() - limit) + " more, use --all to list them\n";
     }
@@ -211,6 +221,7 @@ std::string text_report(const Report& r, bool all) {
         for (size_t i = 0; i < v.size() && i < limit; ++i) row(*v[i]);
         if (v.size() > limit) o += "  and " + std::to_string(v.size() - limit) + " more, use --all to list them\n";
     }
+    if (!r.items.empty()) o += "\nTo see one of these changes: " + how_to_see(r) + "\n";
     return o;
 }
 
@@ -235,6 +246,7 @@ std::string markdown_report(const Report& r) {
     const size_t limit = 100, enough = 700000;  // GitHub drops a summary of more than 1 MiB
     std::string o = "### rsUnseen\n\n" + summary(r) + "\n";
     if (std::string m = many(r); !m.empty()) o += "\n" + m + "\n";
+    if (std::string c = closed(r); !c.empty()) o += "\n" + c + "\n";
     auto table = [&](const std::vector<const Item*>& v) {
         size_t i = 0;
         if (o.size() < enough) o += "\n| File | Change | Why |\n| --- | --- | --- |\n";
@@ -254,7 +266,7 @@ std::string markdown_report(const Report& r) {
         table(bad);
     }
     if (const auto v = r.notices(); !v.empty()) {
-        o += "\n#### New files" + std::string(kNotice) + ": " + std::to_string(v.size()) + "\n";
+        o += "\n#### " + std::string(kNotice) + ": " + std::to_string(v.size()) + "\n";
         table(v);
     }
     for (const Group& g : kGroups) {
@@ -264,6 +276,7 @@ std::string markdown_report(const Report& r) {
         table(v);
         o += "\n</details>\n";
     }
+    if (!r.items.empty()) o += "\nTo see one of these changes in a clone: `" + how_to_see(r) + "`\n";
     return o;
 }
 
@@ -296,7 +309,7 @@ std::string annotations(const Report& r) {
     o += files;
     // One is enough, a large change can have thousands.
     if (const auto v = r.notices(); !v.empty())
-        o += command("warning", v[0]->path, v[0]->line, "New files" + std::string(kNotice),
+        o += command("warning", v[0]->path, v[0]->line, kNotice,
                      v[0]->proof + (v.size() > 1 ? ". The job summary lists " + std::to_string(v.size()) + " such files." : ""));
     return o;
 }

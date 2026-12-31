@@ -17,6 +17,7 @@ rsUnseen compares the same two commits with git and lists what the page left out
 $ rsunseen main feature
 rsUnseen: 0941b56445..2a8a89c968
 3 of 4 changed files have something the page does not show, or may not show.
+"Closed" means that the page shows a button or a short message, and not the change.
 
 ERROR: 1 file is changed and closed by the same pull request
   web/config.js  +1 -1
@@ -28,10 +29,10 @@ Closed as generated: 1
 
 File modes not shown: 1
   tools/run.sh  +2 -0
-      new file with mode 100755, the page does not show the mode
-```
+      new file that is executable (mode 100755), the page does not say so
 
-"Closed" means that the page shows the button and not the change.
+To see one of these changes: git diff 0941b56445 2a8a89c968 -- <file>
+```
 
 ## Check every pull request
 
@@ -57,11 +58,12 @@ The list goes to the job summary, and an error makes the check fail. On the pull
 request page the closed file gets a red cross in the file tree, and the error
 stands below the line in `.gitattributes` that closed it. The page leaves out the red cross
 when the name of the file has letters like `ü`. GitHub keeps ten errors, the job summary
-shows up to 100 and the job log all of them. The action compiles rsUnseen first and needs
-no token.
+shows up to 100 and the job log all of them. The action needs no token. It
+compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 27 on Windows
+for a small change.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.18.2`.
+`Revengesuzuki/rsUnseen@v0.19.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -138,19 +140,25 @@ A Git LFS pointer that becomes the real file is no error either.
 ## What is a notice
 
 Deleting `web/config.js` and adding a rewritten `web/settings.js` that is closed
-hides a change too, but git sees two unrelated files. When a new file is closed or
-comes after the first 3,000, and the same pull request removes or moves files that
-were open, the report starts with a notice that names one of them. The exit code
-stays 0, because replacing one package manager's lock file with another's looks
-the same. A new file does not count if the project already had a closed file with
-the same name and the same content.
+hides a change too, but git sees two unrelated files. The report then starts with a
+notice that names the old file. The exit code stays 0, because replacing one package
+manager's lock file with another's looks the same.
 
-The same goes for a new file that the page draws or calls binary, such as a script
-named `settings.png`. It does not count if it starts like a real picture or PDF file. A
-new binary file with any other name counts when a removed file had the same ending. Both
-count when they are text, apart from a few zero bytes, and have half of the words of a
-removed file with ten words or more. For a PDF file three words are enough, and for an
-SVG file as well, if they stand outside of its tags.
+When a pull request removes or moves a file that was open, these new files get a notice:
+
+- A file that is closed as generated and has a quarter of the words of the old one. Words
+  such as `return` do not count. When one of the two has fewer than ten words left, the same
+  ending is enough, or else half of the words and at least two. A file that is mostly base64 or hex, or not in UTF-8, always gets one.
+- A file that the page draws or calls binary, such as a script named `settings.png`, unless
+  it starts like a real picture or PDF file.
+- Any other new binary file with the ending of an old one.
+- A picture, PDF or binary file that would get none by these two rules, but is text, apart from a
+  few zero bytes, and has half of the words of an old file with ten words or more. For a PDF file
+  three words are enough, and for an SVG file as well, if they stand outside of its tags.
+- Every file after the first 3,000.
+
+A new file does not count if the project already had a closed file with the same name and
+the same content.
 
 A new lock file such as `package-lock.json` does not count either, if it reads like
 one and no removed file was a lock file or has half of its words in it. Somebody can
@@ -184,6 +192,8 @@ How often an honest change gets an error or a notice:
 - 6,600 merged changes of 33 other projects were read with 0.18.1. None got an error. 8 got a notice, and
   in 6 of them the closed file had nothing to do with the removed ones. 846 more had something else in
   the list.
+- 11,541 merged changes of 61 more projects were read with 0.19.0. 13 got a notice, and 22 with the version before. None of the
+  9 that are gone was about a file that came from a removed one.
 - 0.15.0 listed 125 of 76,206 text files that were installed on a Linux machine and had no part
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page
@@ -194,7 +204,7 @@ How often an honest change gets an error or a notice:
   a notice without a reason, all of them translated texts of a browser.
 
 How often it finds what somebody hides: 210 real changes, hidden in up to 16 ways, were
-all in the report, and so were 120 source files in ten disguises each.
+all in the report, and so were 240 source files in twelve disguises each.
 [docs/measurements.md](docs/measurements.md) has the tables.
 
 With 0.5.0, the report was compared with what the page itself says about 797 files.
