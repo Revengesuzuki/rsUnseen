@@ -1,7 +1,7 @@
 name: Final check
 on:
   push:
-    branches: [final-check]
+    branches: [since-check]
 permissions:
   contents: read
 jobs:
@@ -35,11 +35,12 @@ jobs:
       - name: Example with the action
         id: example
         continue-on-error: true
-        uses: Revengesuzuki/rsUnseen@page
+        uses: Revengesuzuki/rsUnseen@since
         with:
           base: ${{ env.BASE }}
           head: ${{ env.HEAD }}
           path: example
+          since: ${{ env.BASE }}
       - name: Look at it after
         run: |
           echo "the action: ${{ steps.example.outcome }}"
@@ -54,23 +55,34 @@ jobs:
       - name: Odd inputs
         id: odd
         continue-on-error: true
-        uses: Revengesuzuki/rsUnseen@page
+        uses: Revengesuzuki/rsUnseen@since
         with:
           base: |
             $(touch PWNED1)"; touch PWNED2; echo "
             '; touch PWNED3; '
           head: "`touch PWNED4` && touch PWNED5"
           path: 'example"; touch PWNED6; "$(touch PWNED7)'
+          since: |
+            $(touch PWNED8)"; touch PWNED9; "
+      - name: Odd version
+        id: version
+        continue-on-error: true
+        uses: Revengesuzuki/rsUnseen@since
+        with:
+          base: ${{ env.BASE }}
+          head: ${{ env.HEAD }}
+          path: example
+          since: '$(touch PWNED10)"; touch PWNED11; "'
       - name: Nothing of the inputs ran
         run: |
           echo "the action: ${{ steps.odd.outcome }}"
           if find . "$RUNNER_TEMP" -name 'PWNED*' | grep .; then exit 1; fi
-          echo "example ${{ steps.example.outcome }}, odd inputs ${{ steps.odd.outcome }}, and nothing of them ran" | tee -a "$OUT"
-          test "${{ steps.example.outcome }} ${{ steps.odd.outcome }}" = "failure failure"
+          echo "example ${{ steps.example.outcome }}, odd inputs ${{ steps.odd.outcome }}, odd version ${{ steps.version.outcome }}, and nothing of them ran" | tee -a "$OUT"
+          test "${{ steps.example.outcome }} ${{ steps.odd.outcome }} ${{ steps.version.outcome }}" = "failure failure failure"
       - name: Build it in a folder with a space
         run: |
           mkdir "$RUNNER_TEMP/a b" && cd "$RUNNER_TEMP/a b"
-          git clone -q --branch page https://github.com/Revengesuzuki/rsUnseen
+          git clone -q --branch since https://github.com/Revengesuzuki/rsUnseen
           cmake -S rsUnseen -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF > log && cmake --build build --config Release --parallel 4 >> log || { cat log; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then
             p="$RUNNER_TEMP/a b/build/Release/rsunseen.exe"
@@ -84,14 +96,15 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y strace > /dev/null 2>&1 || true
-          strace -f -qq -o "$RUNNER_TEMP/trace" -e trace=%network,execve,openat,creat,unlink,unlinkat,rename,mkdir,chmod "$PROGRAM" --repo example "$BASE" "$HEAD" > /dev/null || echo "exit code $?"
+          strace -f -qq -o "$RUNNER_TEMP/trace" -e trace=%network,execve,openat,creat,unlink,unlinkat,rename,mkdir,chmod bash -c '"$PROGRAM" --repo example "$BASE" "$HEAD"; "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"' > "$RUNNER_TEMP/both" || echo "exit code $?"
+          tail -n +2 "$RUNNER_TEMP/both" | grep 'author changed' | tee -a "$OUT"
           {
           echo "programs:"; grep execve "$RUNNER_TEMP/trace" | grep -v ENOENT | sed 's/^[0-9]* *//;s/, \[.*//' | sort | uniq -c
           echo "network:"; grep -E '^[0-9]* *(socket|connect|bind|sendto|sendmsg)\(' "$RUNNER_TEMP/trace" || echo none
           echo "written:"; grep -vE ' execve\(' "$RUNNER_TEMP/trace" | grep -E 'O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod' | sed 's/^[0-9]* *//;s/rsunseen-[0-9-]*/rsunseen-N/' | sort | uniq -c
           } | tee -a "$OUT"
-          sudo unshare -n sudo -u "$USER" "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/alone" || true
-          "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/free" || true
+          sudo unshare -n sudo -u "$USER" --preserve-env=PROGRAM,BASE,HEAD bash -c '"$PROGRAM" --repo example "$BASE" "$HEAD"; "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"' > "$RUNNER_TEMP/alone" || true
+          bash -c '"$PROGRAM" --repo example "$BASE" "$HEAD"; "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"' > "$RUNNER_TEMP/free" || true
           cmp "$RUNNER_TEMP/free" "$RUNNER_TEMP/alone" && echo "same report without a network" | tee -a "$OUT"
       - name: Watch programs and connections, Windows
         if: runner.os == 'Windows'
@@ -101,6 +114,7 @@ jobs:
           auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable | Out-Null
           Start-Sleep 2; $since = Get-Date
           & $env:PROGRAM --repo example $env:BASE $env:HEAD | Select-Object -Last 3
+          & $env:PROGRAM --repo example --since $env:HEAD $env:BASE $env:BASE | Select-Object -First 4
           Start-Sleep 5
           $lines = & {
           "programs:"
@@ -115,10 +129,10 @@ jobs:
         run: |
           printf '%s\n' '(version 1)' '(allow default)' '(deny network*)' '(deny process-exec*)' '(deny file-write*)' \
             '(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))' \
-            "(allow file-write* (regex #\"/rsunseen-[0-9-]+\$\"))" \
+            "(allow file-write* (regex #\"/rsunseen-[0-9-]+(/.*)?\$\"))" \
             '(allow process-exec* (regex #"/git$") (regex #"/rsunseen$"))' > "$RUNNER_TEMP/rules"
-          "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/free" || echo "exit code $?"
-          sandbox-exec -f "$RUNNER_TEMP/rules" "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/bound" || echo "exit code $?"
+          bash -c '"$PROGRAM" --repo example "$BASE" "$HEAD"; "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"' > "$RUNNER_TEMP/free" || echo "exit code $?"
+          { sandbox-exec -f "$RUNNER_TEMP/rules" "$PROGRAM" --repo example "$BASE" "$HEAD"; sandbox-exec -f "$RUNNER_TEMP/rules" "$PROGRAM" --repo example --since "$HEAD" "$BASE" "$BASE"; } > "$RUNNER_TEMP/bound" || echo "exit code $?"
           cmp "$RUNNER_TEMP/free" "$RUNNER_TEMP/bound" && echo "same report without network, other programs and other files" | tee -a "$OUT"
       - name: Made up repositories
         run: |
