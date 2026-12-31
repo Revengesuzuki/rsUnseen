@@ -2,6 +2,7 @@
 #include "drawn.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace rsu {
 namespace {
@@ -56,17 +57,22 @@ bool is_picture(sv d) {
 bool is_pointer(sv data) {
     const auto only = [](sv s, sv letters) { return !s.empty() && s.find_first_not_of(letters) == sv::npos; };
     for (bool first = true; !data.empty(); first = false) {
-        const size_t end = data.find('\n'), space = data.find(' ');
-        if (end == sv::npos || space > end) return false;
+        const size_t end = std::min(data.find('\n'), data.size()), space = data.find(' ');
+        if (space > end) return false;
         const sv key = data.substr(0, space);
         sv value = data.substr(space + 1, end - space - 1);
-        const sv start = first ? "https://git-lfs.github.com/spec/v" : key == "size" ? "" : "sha256:";
-        if (value.substr(0, start.size()) != start) return false;
-        value.remove_prefix(start.size());
-        const bool sum = key == "oid" || key.substr(0, 4) == "ext-";
-        if (first ? key != "version" : !sum && key != "size") return false;
-        if (!only(value, sum ? "0123456789abcdef" : "0123456789")) return false;
-        data.remove_prefix(end + 1);
+        if (value.ends_with('\r')) value.remove_suffix(1);
+        if (first) {
+            // The last two are from before the first release.
+            const sv starts[] = {"https://git-lfs.github.com/spec/v", "https://hawser.github.com/spec/v", "http://git-media.io/v/"};
+            const auto start = std::find_if(std::begin(starts), std::end(starts), [&](sv s) { return value.starts_with(s); });
+            if (key != "version" || start == std::end(starts) || !only(value.substr(start->size()), "0123456789")) return false;
+        } else if (key == "oid" || key.starts_with("ext-")) {
+            if (!value.starts_with("sha256:") || !only(value.substr(7), "0123456789abcdef")) return false;
+        } else if (key != "size" || !only(value, "0123456789")) {
+            return false;
+        }
+        data.remove_prefix(std::min(end + 1, data.size()));
         if (data.empty()) return !first;
     }
     return false;
