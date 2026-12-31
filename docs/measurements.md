@@ -21,7 +21,7 @@ comparison of the two versions, as on GitHub, lists 16 to 132 files there in the
 Projects were used for these numbers that had no part in writing the code: 23 of the pushes and 90 of the merges. What nobody tried: a pull request with more than one merge base, on a real project.
 
 The check for harm ran with this version on all three systems, now with `--since` in most of its parts. In the last run on
-each system 124 to 4,027 damaged repositories and 168 to 895 settings of git gave nothing wrong, and no program was started. On Windows, Ctrl+Break came 6 times while there was a folder, and it was
+each system 191 to 3,050 damaged repositories and 222 to 895 settings of git gave nothing wrong, and no program was started. It was stopped 39 to 53 times there. On Windows, Ctrl+Break came 5 times while there was a folder, and it was
 gone each time.
 
 ## The page, 1.0.0
