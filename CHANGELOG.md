@@ -1,8 +1,17 @@
 # Changes
 
-**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v3.0.1`.** In these versions a pull request could make its own
+**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v3.0.2`.** In these versions a pull request could make its own
 code run in the step of the action, and change what the check says. On Linux this was fixed in 0.19.2, and on Windows in 0.19.1. With `@main` you
 have the fix already.
+
+## 3.0.2
+
+- Exit code 2 when a long report cannot be written, for example because the disk is full. The program wrote a part of it or nothing, and
+  ended as if all was well. Short reports were right.
+- The same for a Windows console that takes no text. 3.0.1 had this mistake, 3.0.0 not.
+- On Windows, a file such as `web\config.js` in the top folder counted as marked when `web/.gitattributes` had a mark for it that was there before. The check ends
+  with exit code 2 now. It no longer does so because of a `.gitattributes` in some other folder.
+- The README says which version its older numbers come from.
 
 ## 3.0.1
 
