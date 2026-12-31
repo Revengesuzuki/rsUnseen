@@ -293,18 +293,23 @@ std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vec
     }
     // Git passes over a .gitattributes file that a damaged repository has lost, and
     // the marks in it would be missing. Reading them here ends with an error.
-    std::set<std::string> folders{""}, ids;
+    std::set<std::string> folders{""}, ids, marked;
     for (const std::string& p : paths)
         for (size_t end = p.find('/'); end != std::string::npos; end = p.find('/', end + 1)) folders.insert(p.substr(0, end + 1));
     each_file(commit, [&](const std::string& id, const std::string& path) {
         const size_t name = path.rfind('/') + 1;
-        if (path.substr(name) == ".gitattributes" && folders.count(path.substr(0, name))) ids.insert(id);
+        if (path.substr(name) != ".gitattributes") return;
+        marked.insert(path.substr(0, name));
+        if (folders.count(path.substr(0, name))) ids.insert(id);
     });
     each(ids, [](const std::string&, const std::string&) {});
 #ifdef _WIN32
-    if (!ids.empty())
-        for (const std::string& p : paths)
-            if (p.find('\\') != std::string::npos) throw CheckError("git for Windows takes the \\ in " + p + " for a folder, so its marks are not known here");
+    for (const std::string& p : paths) {
+        std::string slashes = p;
+        std::replace(slashes.begin(), slashes.end(), '\\', '/');
+        if (slashes != p && std::any_of(marked.begin(), marked.end(), [&](const std::string& f) { return p.starts_with(f) || slashes.starts_with(f); }))
+            throw CheckError("git for Windows takes the \\ in " + p + " for a folder, so its marks are not known here");
+    }
 #endif
     return ask({"--attr-source=" + commit}, paths);
 }

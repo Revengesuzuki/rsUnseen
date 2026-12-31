@@ -105,7 +105,7 @@ std::string outside_tags(sv d) {
 }
 
 bool is_mostly_text(sv data) {
-    const auto odd = std::count_if(data.begin(), data.end(), [](char c) { return c >= 0 && c < ' ' && c != '\t' && c != '\n' && c != '\r'; });
+    const auto odd = std::count_if(data.begin(), data.end(), [](unsigned char c) { return c < ' ' && c != '\t' && c != '\n' && c != '\r'; });
     return size_t(odd) * 20 < data.size();
 }
 
