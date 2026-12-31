@@ -3251,6 +3251,13 @@ static void over() {
     names.clear();
     for (const auto& f : rsu::audit(rsu::Git(q.dir.string()), "", later[2]).files) names += f.path + " " + rsu::name(f.seen[0].item.kind) + "\n";
     check(names == "bom.txt characters\nfr.js characters\nsh/moved.sh executable\nto-link file-type\nchars submodule\n", "what is not over: " + names);
+    // A copy of a closed file is no news. That file is not among the changes, so nothing was read ahead about it.
+    const std::string words = "the words of an old file that was open once\n";
+    const auto copies = q.import({{{"node_modules/a/i.js", {words, "100644"}}, {"old.js", {words + "and some more lines\nthat nobody copied\ninto the new one\nso it did not move\n", "100644"}}}, {{"node_modules/a/i.js", {words, "100644"}}, {"node_modules/b/i.js", {words, "100644"}}}}, {});
+    const rsu::Git git(q.dir.string());
+    rsu::scan_all(git, git.steps("", copies[1]), [&](size_t, const std::vector<rsu::Change>&, rsu::Report& one) {
+        check(one.items.size() == 2 && one.notices().empty() && rsu::json_report(one) == rsu::json_report(rsu::scan(git, copies[0], copies[1])), "a copy of a closed file in a history");
+    });
     // A date that no calendar has.
     const std::string tree = q.git({"rev-parse", later[2] + "^{tree}"});
     const std::string odd = q.git({"hash-object", "-t", "commit", "-w", "--stdin", "--literally"}, "tree " + tree + "\nparent " + later[2] + "\nauthor T <t@example.invalid> 0 +0000\ncommitter T <t@example.invalid> 9999999999999999 +0000\n\nx\n");
