@@ -99,6 +99,23 @@ Many are new builds of a minified script. The old build was closed too, so the p
 
 The report lists all of them. The changes are the latest ones of the same seven projects, so a few are newer than in the table of the first result.
 
+### Broken on purpose
+
+161 small changes to the lines that are new in `src/lockfile.cpp`, `src/scan.cpp` and `src/report.cpp`, one at a time, such as `>` for `>=` or a number that is one higher. The list of common words was left out.
+The tests noticed 151. New checks notice seven of the other ten. One of the seven took the notice from a new file with a quarter of the words but not half. Two change
+nothing, and one can only change the order in which notices are printed.
+
+## Time to compile, 0.19.0
+
+The build of the action on a Linux machine with two processors, three times each with g++ 13:
+
+| | `-O3` | `-O1` |
+| --- | --- | --- |
+| Compile | 7.7 to 7.9 s | 5.2 to 5.3 s |
+| 22 changes of nine projects, the best of three runs added up | 19.6 s | 21.7 s |
+
+Both gave the same reports. 18 of the 22 took at most 0.02 s longer with `-O1`. The largest loss was 1.3 s, on a change whose JSON report has 11 MB. macOS was not tried.
+
 ## New projects, 0.18.1
 
 ### Plan

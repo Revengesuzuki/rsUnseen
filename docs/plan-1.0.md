@@ -1,6 +1,6 @@
 # What is left before 1.0.0
 
-Written on 27 December 2026 for 0.18.2. New features end on 20 January 2027. After
+Written on 31 December 2026 for 0.19.0. New features end on 20 January 2027. After
 that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 
 ## To do
@@ -45,8 +45,10 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] Fewer notices about files that have nothing to do with each other, see [measurements.md](measurements.md).
 - [x] Read the report like somebody who sees it for the first time.
 - [x] Hide 120 source files as in 0.11.0 with the new rule. It missed one, so the rule was narrowed and tried on another 120 files and 61 new projects.
-- [ ] The action compiles the program in every run. That took 8 to 14 s on Linux, 17 to 27 s on Windows and 3 to 5 s on macOS in the last eight runs of each. A cache is not safe: a pull request could store
-      a changed program, and later runs of the same pull request would use it. `-O1` takes about a third less time than `-O3` on one machine.
+- [x] Break the new rule and the new texts on purpose, see [measurements.md](measurements.md).
+- [x] The action compiles the program in every run. That took 8 to 14 s on Linux, 17 to 27 s on Windows and 3 to 5 s on macOS in the last eight runs of each. A cache is not safe: a pull request could store
+      a changed program, and later runs of the same pull request would use it. `-O1` is used on Linux and macOS now, see [measurements.md](measurements.md).
+- [ ] Run the tests and the action of 0.19.0 on all three systems, look at the new time of the action, and merge it. GitHub did not start any workflow on 31 December 2026.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 
