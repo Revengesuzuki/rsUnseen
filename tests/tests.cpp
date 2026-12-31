@@ -1785,6 +1785,58 @@ static void surroundings(const std::string& exe) {
 }
 
 // Git for Windows takes a backslash in a name for a folder, and the page does not.
+// Hooks and settings of the repository that name a program. The report does not need any of them.
+static void no_programs(const std::string& exe) {
+    Repo repo("no-programs");
+    const std::string before = repo.commit({{"a.js", {"1\n"}}, {"b.txt", {"1\n"}}});
+    const std::string after = repo.commit({{"a.js", {"2\n"}}, {"b.txt", {"2\n"}}, {".gitattributes", {"a.js linguist-generated\n*.txt diff=x\n"}}}, before);
+    const std::vector<std::string> args{exe, "--repo", repo.dir.string(), before, after};
+    const auto want = rsu::run_process(args);
+    const std::string started = (repo.dir / "started").generic_string(), script = (repo.dir / "script.sh").generic_string();
+    fs::create_directories(repo.dir / "hooks");
+    for (const char* name : {"script.sh", "hooks/post-index-change", "hooks/reference-transaction"}) {
+        std::ofstream(repo.dir / name, std::ios::binary) << "#!/bin/sh\necho \"$0\" >>'" << started << "'\n";
+        fs::permissions(repo.dir / name, fs::perms::owner_all);
+    }
+    std::ofstream config(repo.dir / ".git" / "config", std::ios::binary | std::ios::app);
+    config << "[core]\n\tfsmonitor = " << script << "\n\tpager = " << script << "\n\thooksPath = " << (repo.dir / "hooks").generic_string() << "\n\teditor = " << script
+           << "\n[pager]\n\tdiff-tree = " << script << "\n\tcheck-attr = " << script << "\n\tconfig = " << script << "\n[diff]\n\texternal = " << script
+           << "\n[diff \"x\"]\n\tcommand = " << script << "\n\ttextconv = " << script << "\n[diff \"default\"]\n\tcommand = " << script << "\n\ttextconv = " << script << "\n";
+    config.close();
+    const auto r = rsu::run_process(args);
+    check(want.status == 1 && r.status == 1 && r.out == want.out && !fs::exists(started), "no program of the repository is started, got " + std::to_string(r.status) + (fs::exists(started) ? ", and one was" : "") + "\n" + r.err);
+}
+
+// A clone without all files. Its settings name a program for the download, and nothing may start it.
+static void no_download(const std::string& exe) {
+    Repo repo("no-download");
+    const std::string before = repo.commit({{"a.js", {"1\n"}}, {"b.svg", {"<svg/>\n"}}});
+    const std::string after = repo.commit({{"a.js", {"2\n"}}, {"b.svg", {"<svg></svg>\n"}}}, before);
+    repo.git({"config", "uploadpack.allowFilter", "true"});
+    repo.git({"update-ref", "refs/heads/all", after});
+    for (const std::string filter : {"blob:none", "tree:0"}) {
+        const fs::path clone = repo.dir / "clone", started = repo.dir / "started";
+        fs::remove_all(clone);
+        const std::string url = fs::path(repo.dir).generic_string();
+        repo.git({"clone", "-q", "--no-checkout", "--filter=" + filter, "file://" + std::string(url[0] == '/' ? "" : "/") + url, clone.generic_string()});
+        const auto set = [&](const std::string& key, const std::string& value) { repo.git({"-C", clone.generic_string(), "config", key, value}); };
+        set("remote.origin.url", "ssh://nobody@example.invalid/x");
+        set("core.sshCommand", "echo >'" + started.generic_string() + "'; false");
+        const auto files = [&] {
+            std::set<std::string> all;
+            for (const auto& f : fs::recursive_directory_iterator(clone / ".git")) all.insert(f.path().generic_string());
+            return all;
+        };
+        const auto had = files();
+        const auto r = rsu::run_process({exe, "--repo", clone.generic_string(), before, after});
+        check(r.status == 2 && r.err.find("nothing is downloaded here") != std::string::npos && !fs::exists(started) && files() == had,
+              "nothing is downloaded with " + filter + ", got " + std::to_string(r.status) + (fs::exists(started) ? ", and a program was started" : "") + "\n" + r.err);
+    }
+    // A name in an error is no command for GitHub, which looks for this one in the whole line.
+    const auto r = rsu::run_process({exe, "--repo", repo.dir.string(), "##[error]x##[y", after});
+    check(r.status == 2 && r.err.find("##[") == std::string::npos && r.err.find("#\\x23[error]x#\\x23[y") != std::string::npos, "a command in an error, got " + r.err);
+}
+
 static void backslashes() {
     Repo repo("backslashes");
     const auto scan = [&](const std::string& marks, const std::string& file = ".gitattributes", const std::string& old = "\n") -> std::string {
@@ -2767,7 +2819,7 @@ int main(int argc, char** argv) {
         {lock_files},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
-         names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, backslashes,
+         names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, [&] { no_programs(exe); }, [&] { no_download(exe); }, backslashes,
 #ifdef _WIN32
          [&] { windows(exe); },
 #endif
