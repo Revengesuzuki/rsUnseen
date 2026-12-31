@@ -63,7 +63,7 @@ compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 
 for a small change.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v0.19.0`.
+`Revengesuzuki/rsUnseen@v0.19.1`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -206,6 +206,9 @@ How often an honest change gets an error or a notice:
 How often it finds what somebody hides: 210 real changes, hidden in up to 16 ways, were
 all in the report, and so were 240 source files in twelve disguises each.
 [docs/measurements.md](docs/measurements.md) has the tables.
+
+rsUnseen reads the repository through git and changes nothing in it. It keeps the whole diff in memory. When
+there is too little of it, the check ends with exit code 2.
 
 With 0.5.0, the report was compared with what the page itself says about 797 files.
 One was different, and that is fixed.

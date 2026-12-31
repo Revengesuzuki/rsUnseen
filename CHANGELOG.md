@@ -1,5 +1,13 @@
 # Changes
 
+## 0.19.1
+
+- On Windows, a file called `git.exe` in the folder that rsUnseen was started from ran instead of git. In the action
+  that is the folder of the pull request. Now only the folders in `PATH` count.
+- An HTML file with many `<meta` before the first `>` took minutes, two of them for 480,000 bytes. It takes less than a second now.
+- With too little memory the program was aborted. It says so now and ends with exit code 2.
+- Started with a closed input or output, it said that git is too old or gives no attributes.
+
 ## 0.19.0
 
 - A new file that is closed as generated gets a notice only when it has enough words of a removed file that was open. A new minified library, screen dump or manual page
