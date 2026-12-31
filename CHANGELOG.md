@@ -1,11 +1,21 @@
 # Changes
 
-**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v2.0.0`.** In these versions a pull request could make its own
+**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v3.0.0`.** In these versions a pull request could make its own
 code run in the step of the action, and change what the check says. On Linux this was fixed in 0.19.2, and on Windows in 0.19.1. With `@main` you
 have the fix already.
 
-**Do you use `v3.0.0`, `v3.0.1` or `v3.0.2`? Change the tag to `v2.0.0` too.** These three came out on 31 December 2026 and were withdrawn on the same day,
-because they had corrections and nothing new. All of it is in 0.19.3 and later.
+**Do you use `v3.0.1` or `v3.0.2`? Change the tag to `v3.0.0`.** These two and an earlier `v3.0.0` came out on 31 December 2026 and were withdrawn on the same day,
+because they had corrections and nothing new. All of it is in 0.19.3 and later. The `v3.0.0` that is there now is the version below.
+
+## 3.0.0
+
+- New: `--audit <branch>` goes through all merged changes of a project and lists what their pull request pages left out. There is one entry for each file that is in the
+  project today, also when it had another name at the time. Files that are gone, and things that are over, are only counted. `--audit <from> <branch>` looks only at the changes after
+  a commit or a tag.
+- It works with every format. `--format html` has the lines of the changes, and the JSON report of a history has fields of its own, see [json-report.md](docs/json-report.md).
+- Git gets the questions about many changes at a time. One report for each change took more than 0.1 s, and now it is 1 to 15 thousandths of a second in the projects that were tried.
+
+Without `--audit` the reports, the errors, the notices and the exit codes are the same as with 2.0.0.
 
 ## 2.0.0
 

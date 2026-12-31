@@ -2,7 +2,7 @@
 
 rsUnseen finds the changes that a pull request page on GitHub does not show you, and shows them. It is
 for people who review pull requests, and most useful when you do not know who sent them. It runs as a check in
-GitHub Actions or on your own machine.
+GitHub Actions or on your own machine. It can also go through everything that a project has merged so far.
 
 To try it on Linux or macOS, paste this command. It needs git, CMake and a C++20 compiler, and reads
 [a pull request that hides a change](https://github.com/Revengesuzuki/rsUnseen-example/pull/1):
@@ -94,6 +94,50 @@ or only added commits. When both changed the same lines, the page prints both si
 The pull request page names the older version where it says "force-pushed the branch from `c2e7bbd` to `4aa6e2e`". The link there has the whole
 name. After a force push your clone does not have that commit, and `git fetch origin <whole name>` gets it, as long as GitHub still has it. Some old ones are gone.
 
+## Look through what was merged before
+
+Nobody checked the pull requests of the last years like this. `--audit` goes through all merged changes of a branch and lists what their
+pages left out. It has one entry for each file that is in the project today, also when the file had another name at the time:
+
+```
+$ rsunseen --audit main
+rsUnseen: history of 57f51e54ad
+6 changes from 2025-02-20 to 2026-09-14. 4 of them had something that a pull request page does not show, or may not show.
+3 files with something like that are in the project today.
+This says what the page left out, and not that anything is wrong with it.
+
+Changed and closed by the same change: 1
+  web/settings.js
+      linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+      in 3acacbbfef, 2025-04-11, +1 -1: Mark the build output (#9)
+      the file was called web/config.js then
+      2 changes of this file had something like that, the first in 3acacbbfef, 2025-04-11
+
+Characters that the page does not show: 1
+  src/login.js
+      line 4 has U+200B, the page does not show it
+      in 3df1a63b0e, 2025-07-02, +1 -1: Check for empty names (#17)
+
+File modes not shown: 1
+  tools/release.sh
+      new file that is executable (mode 100755), the page does not say so
+      in 5675045cd4, 2025-10-28, +4 -0, and the file is still the same: Add a release script (#26)
+
+To read these changes: add --format html > page.html and open that file, or git diff <commit>^ <commit> -- <file>
+```
+
+`--format html` has the lines of these changes:
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/audit-light.webp"><img width="100%" src="docs/images/audit-dark.webp" alt="The page. A renamed file with the line that changed when a mark closed it, a line with a space without width, and a new executable script."></picture>
+
+A thing that is over is only counted: a file that was deleted, a script that is not executable any more, or a character that somebody took out again.
+Most entries are honest, such as a lock file or a long diff, and the ones that matter most stand first. `rsunseen --audit v1.0 main` looks only at the changes after
+`v1.0`. A history of 9,400 changes took 35 seconds, and one of 13,400 changes with a large lock file more than three minutes.
+
+It reads the main line of the branch, and takes every step there for one pull request. A commit that was pushed without one looks the same in git.
+When a project merges with "Rebase and merge", each commit counts on its own, so a file that one commit changes and the next one closes is no error here. The very first commit is left out.
+The exit code is 0, whatever it finds. In a workflow, `--format github` writes the list to the job summary.
+
 ## Check every pull request
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
@@ -144,7 +188,7 @@ The job summary then has a second part with these changes, and the page with all
 repository the fetch needs the login of the checkout step, so leave `persist-credentials: false` out there.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v2.0.0`.
+`Revengesuzuki/rsUnseen@v3.0.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
