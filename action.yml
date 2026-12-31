@@ -14,6 +14,9 @@ inputs:
   path:
     description: Folder of the checked out repository.
     default: .
+  since:
+    description: Commit of an older version of the pull request. The report then also shows what the author changed since then.
+    default: ""
 runs:
   using: composite
   steps:
@@ -36,9 +39,21 @@ runs:
         BASE: ${{ inputs.base }}
         HEAD: ${{ inputs.head }}
         REPO: ${{ inputs.path }}
+        SINCE: ${{ inputs.since }}
       run: |
         program="$RUNNER_TEMP/rsunseen/rsunseen"
         if [ ! -f "$program" ]; then program="$RUNNER_TEMP/rsunseen/Release/rsunseen.exe"; fi
         # A page with the changes themselves. The next line says what went wrong, if anything did.
         "$program" --repo "$REPO" --format html "$BASE" "$HEAD" > "$RUNNER_TEMP/rsunseen.html" 2> /dev/null || true
-        "$program" --repo "$REPO" --format github "$BASE" "$HEAD"
+        since=()
+        if [ -n "$SINCE" ]; then
+          code=0
+          "$program" --repo "$REPO" --since "$SINCE" --format html "$BASE" "$HEAD" > "$RUNNER_TEMP/rsunseen-since.html" || code=$?
+          # An older version that is not in this clone does not stop the check.
+          if [ "$code" -le 1 ]; then since=(--since "$SINCE")
+          else
+            rm -f "$RUNNER_TEMP/rsunseen-since.html"
+            echo "::notice title=rsUnseen::What changed since the older version is not listed. The log of this step says why."
+          fi
+        fi
+        "$program" --repo "$REPO" "${since[@]}" --format github "$BASE" "$HEAD"

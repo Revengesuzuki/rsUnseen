@@ -1,11 +1,23 @@
 # Changes
 
-**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v1.0.0`.** In these versions a pull request could make its own
+**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v2.0.0`.** In these versions a pull request could make its own
 code run in the step of the action, and change what the check says. On Linux this was fixed in 0.19.2, and on Windows in 0.19.1. With `@main` you
 have the fix already.
 
-**Do you use `v3.0.0`, `v3.0.1` or `v3.0.2`? Change the tag to `v1.0.0` too.** These three came out on 31 December 2026 and were withdrawn on the same day,
+**Do you use `v3.0.0`, `v3.0.1` or `v3.0.2`? Change the tag to `v2.0.0` too.** These three came out on 31 December 2026 and were withdrawn on the same day,
 because they had corrections and nothing new. All of it is in 0.19.3 and later.
+
+## 2.0.0
+
+- New: `--since <commit>` shows what the author changed since an older version of the pull request, and leaves out what came from the base branch. It is made for
+  the time after a force push, when "Compare" on GitHub mixes the two. It works with every format, and `--format html` has the lines of all these files, not
+  only of the ones that the page closes.
+- The action has an input `since`. With the commit before the push it adds a second part to the job summary and writes
+  `${{ runner.temp }}/rsunseen-since.html`. The README has the steps.
+- The JSON report gets the fields `since` and `since_files` with this option.
+- The program removes what it has among the temporary files also after Ctrl+C and when a job is cancelled. Only you can read that folder on Linux and macOS.
+
+Without `--since` the reports, the errors, the notices and the exit codes are the same as with 1.0.0.
 
 ## 1.0.0
 
