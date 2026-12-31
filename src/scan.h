@@ -47,6 +47,9 @@ struct Report {
 // With keep the report also has the changes themselves.
 Report scan(const Git& git, const std::string& base, const std::string& head, bool keep = false);
 
+// The same with a list of changes that was read before.
+Report scan(const Git& git, const std::string& base, const std::string& head, const std::vector<Change>& changes);
+
 const char* name(Kind k);
 const char* name(Shown s);
 

@@ -32,6 +32,7 @@
 #include <unistd.h>
 #endif
 
+#include "audit.h"
 #include "characters.h"
 #include "command.h"
 #include "drawn.h"
@@ -2421,7 +2422,7 @@ static void options(const std::string& exe) {
     const std::string base = repo.commit(a), head = repo.commit(b, base), same = repo.commit(a, base);
 
     const auto help = run({"--help"});
-    check(help.status == 0 && help.err.empty() && help.out.rfind("usage: rsunseen [options] <base> <head>\n\nLists the changes", 0) == 0, "--help, got\n" + help.out);
+    check(help.status == 0 && help.err.empty() && help.out.rfind("usage: rsunseen [options] <base> <head>\n       rsunseen --audit [options] [<from>] <branch>\n\nLists the changes", 0) == 0, "--help, got\n" + help.out);
     for (const char* s : {"\nkeeps closed or does not show.", "\n  --repo <dir> ", "\n  --format <name> ", "\n  --all ", "\n  --direct ", "\n  --version ", "\n  --help ", "\nexit code: 0 ", "\n           1 a file", "\n           2 the check"})
         check(help.out.find(s) != std::string::npos, "--help has a line that starts with "s + s);
     shows(run({"-h"}), 0, help.out, "", "-h"), shows(run({}), 2, "", help.out, "no commits"), shows(run({base, head, head}), 2, "", help.out, "three commits");
@@ -3127,6 +3128,174 @@ static void lock_readers() {
     reads("a/Cargo.lock", p, true), reads("aCargo.lock", p, false), reads("yarn.lock", p, false);
 }
 
+// The whole history: one entry for each file that is there today, whatever it was called at the time.
+static void history(const std::string& exe) {
+    const Repo r("history");
+    const std::string zero = "a\xE2\x80\x8B" "b\n", mark = "*.gen linguist-generated\n", sha(40, '1'), other(40, '2');
+    std::string lines;
+    for (int i = 0; i < 25000; ++i) lines += "x\n";
+    Tree t{{"web/config.gen", {"1\n", "100644"}}, {"a.txt", {"1\n", "100644"}}, {"b.txt", {"1\n", "100644"}}, {"first.sh", {"1\n", "100755"}}};
+    std::vector<Tree> all{t};
+    const auto next = [&](const std::function<void()>& change) { change(), all.push_back(t); };
+    const auto move = [&](const std::string& a, const std::string& b) { t[b] = t.at(a), t.erase(a); };
+    next([&] { t[".gitattributes"].content = mark, t["web/config.gen"].content = "2\n"; });        // 1 an error
+    next([&] { move("web/config.gen", "web/settings.gen"); });                                       // 2 nothing to see
+    next([&] { t["a.txt"].content = zero, t["b.txt"].content = zero; });                             // 3 characters in two files
+    next([&] { t["a.txt"].content = "clean\n"; });                                                   // 4 and one of them is clean again
+    next([&] { t["run.sh"] = {"echo\n", "100755"}, t["was.sh"] = {"echo 1\n", "100755"}; });          // 5
+    next([&] { t["was.sh"].mode = "100644"; });                                                      // 6
+    next([&] { t["big.txt"].content = lines; });                                                     // 7
+    next([&] { t.erase("big.txt"); });                                                               // 8
+    next([&] { t["big.txt"].content = "small\n"; });                                                 // 9 another file with that name
+    next([&] { t["link"] = {"a.txt", "120000"}, t["module"] = {sha, "160000"}, t["gone"] = {"b.txt", "120000"}; });  // 10
+    next([&] { t["gone"] = {"now a file\n", "100644"}, t["module"].content = other; });               // 11
+    next([&] { move("run.sh", "x.tmp"), move("was.sh", "run.sh"), move("x.tmp", "was.sh"); });       // 12 to git these are two changed files, not moved ones
+    next([&] { t["web/settings.gen"].content = "3\n"; });                                            // 13 closed as before
+    next([&] { t.erase(".gitattributes"); });                                                        // 14
+    next([&] { t["web/settings.gen"].content = "4\n"; });                                            // 15 open
+    const auto ids = r.import(all, {});
+    const rsu::Git git(r.dir.string());
+    const rsu::Audit a = rsu::audit(git, "", ids.back());
+    check(a.steps.size() == 15 && a.steps[0].after == ids[15] && a.steps[14].before == ids[0], "fifteen changes, and the first commit is none of them");
+    const auto step = [&](size_t n) { return 15 - n; };
+    std::map<std::string, const rsu::Audit::File*> f;
+    std::string names;
+    for (const auto& x : a.files) f[x.path] = &x, names += x.path + " ";
+    check(names == "web/settings.gen b.txt was.sh gone link module ", "the files of today, the ones that matter most first: " + names);
+    if (f.size() != 6) return;
+    const auto is = [&](const std::string& path, rsu::Kind k, size_t in, size_t changes, size_t oldest, bool same) {
+        const rsu::Audit::File& x = *f.at(path);
+        check(x.seen[0].item.kind == k && x.seen[0].step == step(in) && x.changes == changes && x.oldest == step(oldest) && x.same == same, "the history of " + path);
+    };
+    is("web/settings.gen", rsu::Kind::Generated, 1, 2, 1, false);
+    check(f.at("web/settings.gen")->seen[0].item.hidden_here && !f.at("web/settings.gen")->seen[1].item.hidden_here && f.at("web/settings.gen")->seen[0].item.path == "web/config.gen", "an error comes before newer changes, under its old name");
+    is("b.txt", rsu::Kind::Characters, 3, 1, 3, true);
+    is("was.sh", rsu::Kind::Executable, 5, 1, 5, false);
+    is("link", rsu::Kind::Symlink, 10, 1, 10, true);
+    is("gone", rsu::Kind::FileType, 11, 1, 11, true);
+    is("module", rsu::Kind::Submodule, 11, 2, 10, true);
+    check(a.unseen == 7 && a.gone == 3, "seven changes with something, and a.txt, run.sh and the old big.txt are over: " + std::to_string(a.unseen) + " " + std::to_string(a.gone));
+
+    // Asking git about many changes at a time must not change what the report says about one.
+    size_t same = 0;
+    rsu::scan_all(git, a.steps, [&](size_t i, const std::vector<rsu::Change>&, rsu::Report& one) { same += rsu::json_report(one) == rsu::json_report(rsu::scan(git, a.steps[i].before, a.steps[i].after)); });
+    check(same == 15, "the same reports as one by one");
+
+    const rsu::Audit later = rsu::audit(git, ids[5], ids.back());
+    check(later.steps.size() == 10 && later.files.size() == 4 && later.files[0].path == "gone", "only the changes after a commit");
+    check(rsu::audit(git, ids.back(), ids.back()).files.empty(), "nothing since the last one");
+
+    const std::string text = rsu::audit_report(a, false);
+    check(text.find("15 changes from 1970-01-01 to 1970-01-01. 7 of them had something") != std::string::npos && text.find("6 files with something like that are in the project today. 3 more are gone") != std::string::npos, "the sentences at the top");
+    check(text.find("\nChanged and closed by the same change: 1\n  web/settings.gen\n") != std::string::npos && text.find("the file was called web/config.gen then") != std::string::npos &&
+              text.find("in " + ids[1].substr(0, 10) + ", 1970-01-01, +1 -1: x\n") != std::string::npos && text.find("2 changes of this file had something like that, the first in " + ids[1].substr(0, 10)) != std::string::npos,
+          "the entry of a file");
+    check(text.find(ids[3].substr(0, 10) + ", 1970-01-01, +1 -1, and the file is still the same: x") != std::string::npos, "a file that nobody changed since");
+    check(text.find("also in") == std::string::npos && text.find("      1 ") == std::string::npos, "nothing is said twice");
+    const std::string json = rsu::audit_json(a);
+    check(json.find("\"changes\": 15,\n  \"unseen_changes\": 7,\n  \"gone_files\": 3,") != std::string::npos && json.find("{\"path\": \"b.txt\", \"same\": true, \"items\": [\n      {\"commit\": \"" + ids[3] + "\", \"parent\": \"" + ids[2] +
+              "\", \"date\": \"1970-01-01\", \"subject\": \"x\", \"path\": \"b.txt\", \"kind\": \"characters\"") != std::string::npos, "the JSON report of a history");
+    const std::string page = rsu::audit_page(git, a, false);
+    check(page.find("<h2>Changed and closed by the same change: 1</h2>\n<details class=bad open><summary><code>web/settings.gen</code>") != std::string::npos && page.find("a<mark>\\u200b</mark>b") != std::string::npos, "the page has the lines of the change that matters most");
+
+    const auto run = [&](std::vector<std::string> args) {
+        args.insert(args.begin(), {exe, "--repo", r.dir.string()});
+        return rsu::run_process(args);
+    };
+    check(run({"--audit", ids.back()}).out == text && run({"--audit", ids.back()}).status == 0, "--audit is exit code 0, also with an error in it");
+    check(run({"--audit", "--format", "json", ids.back()}).out == json && run({"--audit", "--format", "html", ids.back()}).out == page, "--audit with the other formats");
+    const fs::path summary = r.dir / "summary.md";
+    set_env("GITHUB_STEP_SUMMARY", summary.string());
+    const std::string log = run({"--audit", "--format", "github", ids.back()}).out;
+    set_env("GITHUB_STEP_SUMMARY", "");
+    std::ifstream in(summary, std::ios::binary);
+    const std::string written{std::istreambuf_iterator<char>(in), {}};
+    check(log.starts_with("::stop-commands::") && log.find("\n" + text) != std::string::npos && written == "### rsUnseen\n\n```\n" + text + "```\n", "--audit in a workflow");
+    check(run({"--audit", ids[5], ids.back()}).out == rsu::audit_report(later, false), "--audit with a start");
+    for (const std::vector<std::string>& bad : {std::vector<std::string>{"--audit"}, {"--audit", "--direct", "HEAD"}, {"--audit", "--since", ids[1], ids[2]}, {"--audit", ids[0], ids[1], ids[2]}, {"--audit", "no-such-commit"}, {ids[2]}})
+        check(run(bad).status == 2, "options that do not go together: " + bad.back());
+
+    r.git({"update-ref", "refs/heads/main", ids.back()});
+    const fs::path clone = r.dir / "shallow";
+    r.git({"clone", "-q", "--no-checkout", "--depth", "5", "--branch", "main", "file://" + std::string(r.dir.generic_string()[0] == '/' ? "" : "/") + r.dir.generic_string(), clone.string()});
+    const auto shallow = rsu::run_process({exe, "--repo", clone.string(), "--audit", "HEAD"});
+    check(shallow.status == 2 && shallow.err.find("git fetch --unshallow") != std::string::npos, "a shallow clone has not the whole history");
+    check(rsu::run_process({exe, "--repo", clone.string(), "--audit", "HEAD~3", "HEAD"}).status == 0, "and enough for a part of it");
+}
+
+// A thing that is over does not count, although a file with that name is there today.
+static void over() {
+    const Repo r("over");
+    const std::string sha(40, '1'), zero = "\xE2\x80\x8B" "\n";
+    const File file{"1\n", "100644"}, link{"a.txt", "120000"}, module{sha, "160000"};
+    const Tree first{{"a.txt", file}, {"was-file", file}, {"was-link", link}}, now{{"a.txt", file}, {"was-file", file}, {"was-link", link}, {"module", file}, {"link", file}, {"binary", link}, {"\xE2\x80\x8B" "name", file}};
+    const auto ids = r.import({first, first, {{"a.txt", file}, {"was-file", link}, {"was-link", file}, {"module", module}, {"link", link}, {"binary", {"\0\1"s, "100644"}}, {"\xE2\x80\x8B" "name", {zero, "100644"}}}, now}, {});
+    const rsu::Audit a = rsu::audit(rsu::Git(r.dir.string()), "", ids[3]);
+    std::string names;
+    for (const auto& f : a.files) names += f.path + (f.path == "\xE2\x80\x8B" "name" ? "" : " " + rsu::audit_title(f) + " " + std::to_string(f.changes)) + "\n";
+    const std::string type = " Changed into a symbolic link or back, old content not shown 1\n";
+    check(names == "\xE2\x80\x8B" "name\nbinary" + type + "link" + type + "was-file" + type + "was-link" + type + "module Submodules, changed lines not shown 1\n", "what is over: " + names);
+
+    // The same question for what is not over.
+    const Repo q("not-over");
+    std::string french;
+    for (int i = 0; i < 40; ++i) french += "\xE9t\xE9 ";
+    Tree t{{"a.txt", file}, {"moved.sh", {"#!/bin/sh\necho moved\n", "100755"}}, {"back.sh", {"#!/bin/sh\necho back\n", "100755"}}};
+    std::vector<Tree> all{t};
+    t["fr.js"].content = french + "\na = \"\xE9x\xADy\";\n", t["chars"].content = zero, t["to-link"].content = zero, t["bom.txt"].content = "1\n\xEF\xBB\xBF" "2\n";
+    t["sh/moved.sh"] = {t["moved.sh"].content, "100644"}, t["sh/back.sh"] = {t["back.sh"].content, "100644"}, t.erase("moved.sh"), t.erase("back.sh");
+    all.push_back(t);
+    t["fr.js"].content = "// one more line\n" + t["fr.js"].content, t["chars"] = module, t["to-link"] = link, t["sh/back.sh"].mode = "100755";
+    all.push_back(t);
+    const auto later = q.import(all, {});
+    names.clear();
+    for (const auto& f : rsu::audit(rsu::Git(q.dir.string()), "", later[2]).files) names += f.path + " " + rsu::name(f.seen[0].item.kind) + "\n";
+    check(names == "bom.txt characters\nfr.js characters\nsh/moved.sh executable\nto-link file-type\nchars submodule\n", "what is not over: " + names);
+    // A copy of a closed file is no news. That file is not among the changes, so nothing was read ahead about it.
+    const std::string words = "the words of an old file that was open once\n";
+    const auto copies = q.import({{{"node_modules/a/i.js", {words, "100644"}}, {"old.js", {words + "and some more lines\nthat nobody copied\ninto the new one\nso it did not move\n", "100644"}}}, {{"node_modules/a/i.js", {words, "100644"}}, {"node_modules/b/i.js", {words, "100644"}}}}, {});
+    const rsu::Git git(q.dir.string());
+    rsu::scan_all(git, git.steps("", copies[1]), [&](size_t, const std::vector<rsu::Change>&, rsu::Report& one) {
+        check(one.items.size() == 2 && one.notices().empty() && rsu::json_report(one) == rsu::json_report(rsu::scan(git, copies[0], copies[1])), "a copy of a closed file in a history");
+    });
+    // A date that no calendar has.
+    const std::string tree = q.git({"rev-parse", later[2] + "^{tree}"});
+    const std::string odd = q.git({"hash-object", "-t", "commit", "-w", "--stdin", "--literally"}, "tree " + tree + "\nparent " + later[2] + "\nauthor T <t@example.invalid> 0 +0000\ncommitter T <t@example.invalid> 9999999999999999 +0000\n\nx\n");
+    const std::string text = rsu::audit_report(rsu::audit(rsu::Git(q.dir.string()), "", odd), false);
+    check(text.find("3 changes from 1970-01-01 to 9999-12-31.") != std::string::npos, "a date that no calendar has: " + text.substr(0, 90));
+}
+
+// More files than the page lists, twice, and many small changes.
+static void long_history() {
+    const Repo r("long-history");
+    Tree t{{"a.txt", {"1\n", "100644"}}, {"old.txt", {"some words that were here\n", "100644"}}};
+    std::vector<Tree> all{t};
+    t.erase("old.txt");
+    for (int i = 0; i < 3010; ++i) t["n/" + std::to_string(10000 + i) + ".txt"].content = std::to_string(i) + "\n";
+    all.push_back(t);
+    for (int i = 0; i < 3; ++i) t["n/1" + std::to_string(3000 + i) + ".txt"].content = "again\n", all.push_back(t);
+    Tree moved{{"a.txt", {"1\xE2\x80\x8B" "\n", "100644"}}};
+    for (const auto& [path, file] : t)
+        if (path != "a.txt") moved["m" + path.substr(1)] = file;
+    moved["m/9"] = {"a.txt", "120000"}, moved["z"] = {"a.txt", "120000"};
+    all.push_back(moved);
+    const auto ids = r.import(all, {});
+    std::vector<Tree> small;
+    for (int i = 0; i < 1100; ++i) small.push_back({{"a.txt", {std::to_string(i) + "\n", "100644"}}});
+    small[1050]["a.txt"].content = "\xE2\x80\x8B" "\n";
+    small.back()["a.txt"].content = "\xE2\x80\x8B" " 2\n";
+    const rsu::Git git(r.dir.string());
+    const rsu::Audit a = rsu::audit(git, "", ids.back());
+    check(a.files.size() == 13 && a.files[0].path == "a.txt" && a.files[1].seen[0].item.kind == rsu::Kind::PastLimit, "the files past the limit come last: " + std::to_string(a.files.size()));
+    check(a.files.back().changes == 1 && a.files.back().path == "m/13009.txt" && a.files.back().seen[0].item.path == "n/13009.txt", "a file that only moved past the limit has nothing new in it");
+    const std::string text = rsu::audit_report(a, false);
+    check(a.files.back().seen[0].item.notice && text.find("Past the 3,000 files the page lists: 12\n") != std::string::npos, "they stay together, also with a notice");
+    check(text.find("\n  10 files in " + ids[1].substr(0, 10) + ", 1970-01-01: x\n  use --all") != std::string::npos && rsu::audit_report(a, true).find("  m/13005.txt\n") != std::string::npos, "one line for the change that brought them");
+    const auto many = r.import(small, {});
+    const rsu::Audit b = rsu::audit(git, "", many.back());
+    check(b.steps.size() == 1099 && b.files.size() == 1 && b.files[0].changes == 2 && b.files[0].seen[0].step == 0 && b.files[0].oldest == 49, "more changes than git gets at a time");
+}
+
 int main(int argc, char** argv) {
     const std::string exe = argc > 1 ? argv[1] : "";
     const std::string part = argc > 2 ? argv[2] : "";
@@ -3138,7 +3307,7 @@ int main(int argc, char** argv) {
 #ifndef _WIN32
          stopped,
 #endif
-         lock_files, [&] { versions(exe); }},
+         lock_files, [&] { versions(exe); }, [&] { history(exe); }, over, long_history},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, [&] { pages(exe); }, [&] { no_programs(exe); }, [&] { no_download(exe); }, backslashes,

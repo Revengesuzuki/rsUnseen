@@ -1,7 +1,29 @@
 # Measurements
 
-25 to 31 December 2026. The tables name the version they were made with. 3.0.0, 3.0.1 and 3.0.2 were withdrawn, and what they
-corrected is in 0.19.3.
+25 to 31 December 2026. The tables name the version they were made with. 3.0.1, 3.0.2 and an earlier 3.0.0 were withdrawn, and what they
+corrected is in 0.19.3. Where a table says 3.0.2, it means that one.
+
+## The history of a project, 3.0.0
+
+The question before any code was the time. One report for each change took 0.1 to 0.2 s, so a history of 9,400 changes would have taken more than a quarter of an hour. Git writes all of its diffs in
+12 s when it gets the changes at once. After that the marks, the sizes and the contents are read for 100 changes at a time, and the rules look at each change as before.
+
+Eleven public projects with 67,406 merged changes were read. That took 3 to 200 s and up to 450 MB of memory. The slow ones change a lock file or one very large file all the time. 4,451 files of today have an entry in these projects,
+11 to 2,511 in each, and 1 of them is an error.
+
+| | Tried | What turned up |
+| --- | --- | --- |
+| The reports of many changes at a time against one report for each | 13,786 changes of 10 of these projects, and 140 made up histories with 4,252 changes, full of marks, macros, moved files, links, submodules, pointers and pictures | the same reports |
+| Which file of today an entry belongs to, how many changes, and what is over, against a program of its own | 50,704 changes of 9 projects, and 80 of the made up histories | nothing. That program does not look for characters itself, only for files that are still the same |
+| Every line on the page against the diff that git writes | 860,724 lines of 1,169 files in 9 projects. 108 files were left out, most of them binary or with odd characters | nothing |
+| Reading the code again before the release | the parts that decide whether something is over | five mistakes, and each got a test: a file with odd characters that is a link now stood in the list, links past the first 3,000 files were missing, and so were some files that are not in UTF-8 and changed later, and moved scripts that are not executable any more. A commit from the year 317,000,000 got a strange date |
+| Odd repositories: one commit, no message, merged histories that have nothing in common, three branches in one merge, worktrees, bare and shallow clones | 9 | nothing |
+| New code broken on purpose | 44 ways | the tests notice 35, some of them with checks that were added after the first try. The other 9 were read: five change only time or memory, two are the size limits of the page and the job summary, one is an empty line, and one is how much of a file with odd characters is printed |
+
+What nobody tried: a history as long as the one of Linux, and a project that keeps its files in Git LFS.
+
+The check for harm ran with this version on all three systems, now with `--audit` in most of its parts. In the last run on each system 164 to 2,880 damaged repositories and 225 to 895 settings of git gave nothing wrong,
+and no program was started. It was stopped 37 to 50 times there, and 5 times with Ctrl+Break on Windows. The options that were there before gave the same as 2.0.0 in 280 tries on 8 projects.
 
 ## Since an older version, 2.0.0
 

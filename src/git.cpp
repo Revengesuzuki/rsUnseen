@@ -92,6 +92,91 @@ private:
     std::vector<std::pair<const char*, std::string>> before_;
 };
 
+// The part of git diff-tree --raw -z about one pair of commits, cut off the front of s.
+std::vector<Change> take_list(sv& s) {
+    std::vector<Change> list;
+    while (!s.empty() && s[0] == ':') {
+        sv info = field(s);
+        Change c;
+        // :100644 100644 <id> <id> M
+        auto word = [&] {
+            size_t n = info.find(' ');
+            sv w = info.substr(0, n);
+            info.remove_prefix(n == sv::npos ? info.size() : n + 1);
+            return std::string(w);
+        };
+        info.remove_prefix(1);  // :
+        c.old_mode = word();
+        c.new_mode = word();
+        c.old_id = word();
+        c.new_id = word();
+        std::string st = word();
+        if (st.empty()) throw CheckError("git printed something unexpected");
+        c.status = st[0];
+        c.old_path = std::string(field(s));
+        c.new_path = c.status == 'R' || c.status == 'C' ? std::string(field(s)) : c.old_path;
+        list.push_back(std::move(c));
+    }
+    return list;
+}
+
+// Reads the sizes and the added lines out of the diff of one pair of commits.
+void read_diff(std::vector<Change>& list, sv patch) {
+    // Sections come in the same order as the raw list. A type change has two.
+    size_t next = 0;
+    Change* cur = nullptr;
+    bool second = false, body = false;
+    size_t row = 0;  // of the new file
+    for (size_t p = 0; p < patch.size();) {
+        size_t n = patch.find('\n', p);
+        if (n == sv::npos) n = patch.size();
+        sv line(patch.data() + p, n - p);
+        const size_t start = p;
+        p = n + 1;
+        if (line.substr(0, 11) == "diff --git ") {
+            if (cur && cur->status == 'T' && !second) {
+                // The page draws only this half, the new content.
+                second = true;
+                cur->lines = cur->bytes = 0;
+            } else {
+                if (next >= list.size()) throw CheckError("the diff does not match the list of changes");
+                if (cur) cur->to = start;
+                cur = &list[next++];
+                cur->from = start;
+                second = false;
+            }
+            body = false;
+            continue;
+        }
+        if (!cur) continue;
+        if (!body && line.substr(0, 3) == "@@ ") body = true;
+        if (!body) {
+            if (line.substr(0, 13) == "Binary files ") cur->binary = true;
+            continue;
+        }
+        ++cur->lines;
+        cur->bytes += long(line.size()) + 1;
+        // @@ -1,2 +3,4 @@
+        if (!line.empty() && line[0] == '@') row = std::strtoul(line.data() + line.find('+') + 1, nullptr, 10);
+        if (!line.empty() && line[0] == '+') {
+            ++cur->added;
+            const auto found = not_shown(line.substr(1), row == 1);
+            if (!found.empty() || may_hide(line.substr(1), row == 1)) {
+                if (!cur->hidden_lines) cur->hidden_line = row, cur->hidden_first = found.empty() ? 0 : found[0].second;
+                cur->hidden += found.size();
+                ++cur->hidden_lines;
+            } else {
+                for (size_t g = 0; g < kGuesses; ++g)
+                    if (may_hide(line.substr(1), Guess(g)) && !is_utf8(line) && !cur->unsure[g].count++) cur->unsure[g].first = row;
+            }
+        }
+        if (!line.empty() && (line[0] == '+' || line[0] == ' ')) ++row;
+        if (!line.empty() && line[0] == '-') ++cur->removed;
+    }
+    if (next != list.size()) throw CheckError("the diff does not match the list of changes");
+    if (cur) cur->to = patch.size();
+}
+
 }  // namespace
 
 bool is_binary(std::string_view data) { return data.substr(0, 8000).find('\0') != sv::npos; }
@@ -149,7 +234,7 @@ std::string Git::call(std::vector<std::string> args, const std::string& input, c
     all.insert(all.end(), args.begin(), args.end());
     ProcessResult r = run(all, input);
     if (r.status != 0) {
-        const bool gone = r.err.find("promisor remote") != std::string::npos || r.err.find("unable to read") != std::string::npos;
+        const bool gone = r.err.find("promisor remote") != std::string::npos || r.err.find("unable to read") != std::string::npos || r.err.find("not a tree object") != std::string::npos;
         if (gone && filtered()) throw CheckError(std::string("could not ") + what + kFiltered);
         std::string why = first_line(r.err);
         throw CheckError(std::string("could not ") + what + (why.empty() ? "" : ": " + why));
@@ -173,96 +258,118 @@ std::string Git::merge_base(const std::string& a, const std::string& b, size_t* 
     return base;
 }
 
+// Renames depend on whether a file counts as binary, so the list needs the same attributes as the diff.
+// GitHub ignores -diff and binary, and both use an empty tree.
+std::vector<std::string> Git::list_options(bool patch) const {
+    if (!patch) return {"--attr-source=" + empty_tree_, "diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", "--ignore-submodules=none"};
+    return {"--attr-source=" + empty_tree_, "diff-tree", "-r", "-p", "-M", "-U3", "--inter-hunk-context=0",
+            "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--indent-heuristic",
+            "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/"};
+}
+
 std::vector<Change> Git::changes(const std::string& base, const std::string& head, std::string* diff) const {
-    // Renames depend on whether a file counts as binary, so the list needs the same attributes as the diff below.
-    // GitHub ignores -diff and binary, and both use an empty tree.
-    const std::string raw = call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", "--ignore-submodules=none", base, head}, "", "list the changes");
-    std::vector<Change> list;
-    for (sv s = raw; !s.empty();) {
-        sv info = field(s);
-        Change c;
-        // :100644 100644 <id> <id> M
-        auto word = [&] {
-            size_t n = info.find(' ');
-            sv w = info.substr(0, n);
-            info.remove_prefix(n == sv::npos ? info.size() : n + 1);
-            return std::string(w);
-        };
-        if (info.empty() || info[0] != ':') throw CheckError("git printed something unexpected");
-        info.remove_prefix(1);
-        c.old_mode = word();
-        c.new_mode = word();
-        c.old_id = word();
-        c.new_id = word();
-        std::string st = word();
-        if (st.empty()) throw CheckError("git printed something unexpected");
-        c.status = st[0];
-        c.old_path = std::string(field(s));
-        c.new_path = c.status == 'R' || c.status == 'C' ? std::string(field(s)) : c.old_path;
-        list.push_back(std::move(c));
-    }
-
-    std::string patch =
-        call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-p", "-M", "-U3", "--inter-hunk-context=0",
-              "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--indent-heuristic",
-              "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", base, head},
-             "", "read the diff");
-
-    // Sections come in the same order as the raw list. A type change has two.
-    size_t next = 0;
-    Change* cur = nullptr;
-    bool second = false, body = false;
-    size_t row = 0;  // of the new file
-    for (size_t p = 0; p < patch.size();) {
-        size_t n = patch.find('\n', p);
-        if (n == std::string::npos) n = patch.size();
-        sv line(patch.data() + p, n - p);
-        const size_t start = p;
-        p = n + 1;
-        if (line.substr(0, 11) == "diff --git ") {
-            if (cur && cur->status == 'T' && !second) {
-                // The page draws only this half, the new content.
-                second = true;
-                cur->lines = cur->bytes = 0;
-            } else {
-                if (next >= list.size()) throw CheckError("the diff does not match the list of changes");
-                if (cur) cur->to = start;
-                cur = &list[next++];
-                cur->from = start;
-                second = false;
-            }
-            body = false;
-            continue;
-        }
-        if (!cur) continue;
-        if (!body && line.substr(0, 3) == "@@ ") body = true;
-        if (!body) {
-            if (line.substr(0, 13) == "Binary files ") cur->binary = true;
-            continue;
-        }
-        ++cur->lines;
-        cur->bytes += long(line.size()) + 1;
-        // @@ -1,2 +3,4 @@
-        if (!line.empty() && line[0] == '@') row = std::strtoul(line.data() + line.find('+') + 1, nullptr, 10);
-        if (!line.empty() && line[0] == '+') {
-            ++cur->added;
-            const auto found = not_shown(line.substr(1), row == 1);
-            if (!found.empty() || may_hide(line.substr(1), row == 1)) {
-                if (!cur->hidden_lines) cur->hidden_line = row, cur->hidden_first = found.empty() ? 0 : found[0].second;
-                cur->hidden += found.size();
-                ++cur->hidden_lines;
-            } else {
-                for (size_t g = 0; g < kGuesses; ++g)
-                    if (may_hide(line.substr(1), Guess(g)) && !is_utf8(line) && !cur->unsure[g].count++) cur->unsure[g].first = row;
-            }
-        }
-        if (!line.empty() && (line[0] == '+' || line[0] == ' ')) ++row;
-        if (!line.empty() && line[0] == '-') ++cur->removed;
-    }
-    if (next != list.size()) throw CheckError("the diff does not match the list of changes");
-    if (cur) cur->to = patch.size();
+    const auto ask = [&](bool patch) {
+        std::vector<std::string> args = list_options(patch);
+        args.insert(args.end(), {base, head});
+        return call(std::move(args), "", patch ? "read the diff" : "list the changes");
+    };
+    const std::string raw = ask(false);
+    sv rest = raw;
+    std::vector<Change> list = take_list(rest);
+    if (!rest.empty()) throw CheckError("git printed something unexpected");
+    std::string patch = ask(true);
+    read_diff(list, patch);
     if (diff) *diff = std::move(patch);
     return list;
+}
+
+std::vector<Step> Git::steps(const std::string& from, const std::string& to) const {
+    std::vector<std::string> args{"rev-list", "--first-parent", "--parents", "--timestamp", to};
+    if (!from.empty()) args.push_back("^" + from);
+    args.push_back("--");
+    std::istringstream text(call(std::move(args), "", "read the history"));
+    std::vector<Step> out;
+    bool whole = true;
+    for (std::string line; std::getline(text, line);) {
+        std::istringstream words(line);
+        Step s;
+        std::string time;
+        if (!(words >> time >> s.after)) throw CheckError("git printed something unexpected");
+        s.time = std::strtoll(time.c_str(), nullptr, 10);  // the largest number when it does not fit
+        if (words >> s.before) out.push_back(std::move(s));
+        else whole = false;
+    }
+    if (!whole && first_line(call({"rev-parse", "--is-shallow-repository"}, "", "read the repository")) == "true")
+        throw CheckError("this is a shallow clone, and its history ends too early. To get the rest: git fetch --unshallow");
+    return out;
+}
+
+void Git::each_change(const std::vector<Step>& steps, const std::function<void(size_t, const std::vector<Changes>&, const std::vector<std::string_view>&)>& found) const {
+    constexpr size_t kSteps = 1000, kDiffs = 100, kFiles = 5000;  // in one call of git. A long diff needs memory
+    const auto ask = [&](size_t from, size_t to, bool patch) {
+        // A commit with other parents behind it is compared with the first of those.
+        std::string input;
+        for (size_t i = from; i < to; ++i) input += steps[i].after + " " + steps[i].before + "\n";
+        std::vector<std::string> args = list_options(patch);
+        args.push_back("--stdin");
+        return call(std::move(args), input, patch ? "read the diff" : "list the changes");
+    };
+    for (size_t from = 0; from < steps.size(); from += kSteps) {
+        const size_t to = std::min(from + kSteps, steps.size());
+        const std::string raw = ask(from, to, false);
+        sv rest = raw;
+        std::vector<Changes> lists(to - from);
+        // Git leaves out a commit that changes nothing.
+        for (size_t i = from; i < to; ++i)
+            if (rest.starts_with(steps[i].after)) field(rest), lists[i - from] = take_list(rest);
+        if (!rest.empty()) throw CheckError("git printed something unexpected");
+        for (size_t i = from; i < to;) {
+            size_t end = i, files = 0;
+            while (end < to && end - i < kDiffs && (end == i || files + lists[end - from].size() <= kFiles)) files += lists[end++ - from].size();
+            const std::string patch = files ? ask(i, end, true) : "";
+            std::vector<Changes> some(std::make_move_iterator(lists.begin() + long(i - from)), std::make_move_iterator(lists.begin() + long(end - from)));
+            std::vector<sv> diffs(some.size());
+            size_t at = 0, last = some.size();
+            const auto close = [&](size_t stop) {
+                if (last < some.size()) diffs[last] = sv(patch).substr(at, stop - at), read_diff(some[last], diffs[last]);
+            };
+            for (size_t k = 0; k < some.size(); ++k) {
+                if (some[k].empty()) continue;
+                // No line of a diff starts with the name of a commit.
+                const std::string line = steps[i + k].after + "\n";
+                size_t next = last == some.size() ? (patch.starts_with(line) ? 0 : std::string::npos) : patch.find("\n" + line, at ? at - 1 : 0);
+                if (next == std::string::npos) throw CheckError("the diff does not match the list of changes");
+                if (last < some.size()) ++next;
+                close(next);
+                at = next + line.size();
+                last = k;
+            }
+            close(patch.size());
+            found(i, some, diffs);
+            i = end;
+        }
+    }
+}
+
+std::map<std::string, std::string> Git::subjects(const std::vector<std::string>& commits) const {
+    std::map<std::string, std::string> out;
+    if (commits.empty()) return out;
+    std::string input;
+    for (const std::string& id : commits) input += id + "\n";
+    const std::string text = call({"cat-file", "--batch"}, input, "read the commits");
+    size_t p = 0;
+    for (const std::string& id : commits) {
+        const size_t n = text.find('\n', p);
+        unsigned long long size = 0;
+        if (n == std::string::npos || text.compare(p, id.size(), id) != 0 || std::sscanf(text.c_str() + p + id.size(), " commit %llu", &size) != 1 || size > text.size() - n - 1)
+            throw CheckError("could not read commit " + id);
+        const std::string commit = text.substr(n + 1, size_t(size));
+        size_t start = commit.find("\n\n");
+        start = start == std::string::npos ? commit.size() : std::min(commit.find_first_not_of('\n', start), commit.size());
+        out[id] = first_line(commit.substr(start));
+        p = n + 1 + size_t(size) + 1;
+    }
+    return out;
 }
 
 ProcessResult Git::run(const std::vector<std::string>& args, const std::string& input) const {
@@ -305,18 +412,12 @@ Carried Git::carried(const std::string& version, const std::string& from, const 
     int mark = 0;
     for (const auto& [name, commit] : {std::pair{"start", from}, std::pair{"before", version}, std::pair{"base-branch", to}, std::pair{"now", head}}) {
         trees += std::string("commit refs/heads/") + name + "\nmark :" + std::to_string(++mark) + "\ncommitter rsUnseen <> 0 +0000\ndata 0\n";
-        const std::string text = call({"ls-tree", "-r", "-z", "--full-tree", commit}, "", "list the files");
-        for (sv s = text; !s.empty();) {
-            // 100644 blob <id><tab><path>
-            const sv line = field(s);
-            const size_t tab = line.find('\t'), id = line.rfind(' ', tab) + 1;
-            if (tab == sv::npos || id == 0) throw CheckError("git printed something unexpected");
-            const std::string path(line.substr(tab + 1));
-            if (!paths.count(path)) continue;
-            const std::string mode(line.substr(0, line.find(' '))), blob(line.substr(id, tab - id));
+        each_entry(commit, [&](sv mode, sv id, sv name_there) {
+            const std::string path(name_there), blob(id);
+            if (!paths.count(path)) return;
             if (mode != "160000") ids.insert(blob);
-            trees += "M " + mode + " " + blob + " " + in_quotes(path) + "\n";
-        }
+            trees += "M " + std::string(mode) + " " + blob + " " + in_quotes(path) + "\n";
+        });
         trees += "\n";
     }
     trees += "done\n";
@@ -361,15 +462,21 @@ std::string Git::text_diff(const std::string& old_id, const std::string& new_id)
                  "--indent-heuristic", "--src-prefix=a/", "--dst-prefix=b/", old_id, new_id}, "", "read the diff");
 }
 
-void Git::each_file(const std::string& commit, const std::function<void(const std::string& id, const std::string& path)>& found) const {
+void Git::each_entry(const std::string& commit, const std::function<void(std::string_view, std::string_view, std::string_view)>& found) const {
     const std::string text = call({"ls-tree", "-r", "-z", "--full-tree", commit}, "", "list the files");
     for (sv s = text; !s.empty();) {
         // 100644 blob <id><tab><path>
         const sv line = field(s);
         const size_t tab = line.find('\t'), id = line.rfind(' ', tab) + 1;
         if (tab == sv::npos || id == 0) throw CheckError("git printed something unexpected");
-        if (line.substr(0, 3) == "100") found(std::string(line.substr(id, tab - id)), std::string(line.substr(tab + 1)));
+        found(line.substr(0, line.find(' ')), line.substr(id, tab - id), line.substr(tab + 1));
     }
+}
+
+void Git::each_file(const std::string& commit, const std::function<void(const std::string& id, const std::string& path)>& found) const {
+    each_entry(commit, [&](sv mode, sv id, sv path) {
+        if (mode.starts_with("100")) found(std::string(id), std::string(path));
+    });
 }
 
 std::multimap<std::string, std::string> Git::files_with(const std::string& commit, const std::set<std::string>& ids) const {
@@ -383,6 +490,13 @@ std::multimap<std::string, std::string> Git::files_with(const std::string& commi
 std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vector<std::string>& paths) const {
     std::map<std::string, Mark> out;
     if (paths.empty()) return out;
+    if (const auto state = known.states.find(commit); state != known.states.end()) {
+        const auto& marked = known.marks.at(state->second);
+        for (const std::string& p : paths)
+            if (const auto it = marked.find(p); it != marked.end()) out.insert(*it);
+        if (out.size() == std::set<std::string>(paths.begin(), paths.end()).size()) return out;
+        out.clear();
+    }
     // info/attributes can also use a macro of the repository.
     if (!local_words_.empty()) {
         for (const std::string& line : macros(commit)) {
@@ -501,12 +615,16 @@ CheckError Git::unreadable(const std::string& id) const { return CheckError("cou
 
 std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& ids) const {
     std::map<std::string, std::string> out;
-    if (ids.empty()) return out;
+    std::vector<std::string> rest;
+    for (const auto& id : ids)
+        if (const auto it = known.files.find(id); it != known.files.end()) out.insert(*it);
+        else rest.push_back(id);
+    if (rest.empty()) return out;
     std::string input;
-    for (const auto& id : ids) input += id + "\n";
+    for (const auto& id : rest) input += id + "\n";
     const std::string text = call({"cat-file", "--batch"}, input, "read the files");
     size_t p = 0;
-    for (const auto& id : ids) {
+    for (const auto& id : rest) {
         size_t n = text.find('\n', p);
         if (n == std::string::npos) throw unreadable(id);
         const std::string head = text.substr(p, n - p);
@@ -520,12 +638,25 @@ std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& id
     return out;
 }
 
+std::map<std::string, unsigned long long> Git::sizes(const std::set<std::string>& ids) const {
+    std::map<std::string, unsigned long long> out;
+    std::string input;
+    for (const auto& id : ids)
+        if (const auto it = known.sizes.find(id); it != known.sizes.end()) out.insert(*it);
+        else input += id + "\n";
+    if (input.empty()) return out;
+    std::istringstream answers(call({"cat-file", "--batch-check=%(objecttype) %(objectsize)"}, input, "read the files"));
+    for (const auto& id : ids) {
+        if (known.sizes.count(id)) continue;
+        unsigned long long size = 0;
+        if (std::string line; !std::getline(answers, line) || std::sscanf(line.c_str(), "blob %llu", &size) != 1) throw unreadable(id);
+        out[id] = size;
+    }
+    return out;
+}
+
 void Git::each(const std::set<std::string>& ids, const std::function<void(const std::string& id, const std::string& data)>& read,
                unsigned long long largest) const {
-    if (ids.empty()) return;
-    std::string input;
-    for (const auto& id : ids) input += id + "\n";
-    std::istringstream sizes(call({"cat-file", "--batch-check=%(objecttype) %(objectsize)"}, input, "read the files"));
     std::vector<std::string> some;
     unsigned long long sum = 0;
     const auto next = [&] {
@@ -533,10 +664,7 @@ void Git::each(const std::set<std::string>& ids, const std::function<void(const 
         some.clear();
         sum = 0;
     };
-    for (const auto& id : ids) {
-        unsigned long long size = 0;
-        if (std::string line; !std::getline(sizes, line) || std::sscanf(line.c_str(), "blob %llu", &size) != 1)
-            throw unreadable(id);
+    for (const auto& [id, size] : sizes(ids)) {
         if (size > largest) continue;
         some.push_back(id);
         if ((sum += size) > 64000000) next();

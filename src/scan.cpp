@@ -236,7 +236,7 @@ bool too_large(long lines, long bytes, size_t files) {
     return lines > std::max(400L, 3000 / n) || bytes > std::max(16000L, 120000 / n);
 }
 
-static Report look(const Git& git, const std::string& base, const std::string& head, const std::vector<Change>& changes) {
+Report scan(const Git& git, const std::string& base, const std::string& head, const std::vector<Change>& changes) {
     Report rep;
     rep.base = base;
     rep.head = head;
@@ -607,7 +607,7 @@ static Report look(const Git& git, const std::string& base, const std::string& h
 Report scan(const Git& git, const std::string& base, const std::string& head, bool keep) {
     std::string patch;
     std::vector<Change> changes = git.changes(base, head, keep ? &patch : nullptr);
-    Report r = look(git, base, head, changes);
+    Report r = scan(git, base, head, changes);
     if (keep) r.changes = std::move(changes), r.patch = std::move(patch);
     return r;
 }

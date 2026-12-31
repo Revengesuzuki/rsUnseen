@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "audit.h"
 #include "scan.h"
 #include "since.h"
 
@@ -26,6 +27,15 @@ std::string since_summary(const Report& r, const Since& s, const std::function<s
 std::vector<std::string> since_lines(const Report& r, const Since& s);
 // What to know about one of the files.
 std::vector<std::string> since_notes(const Since::File& f);
+
+// The history of a project, one entry for each file that is there today.
+std::string audit_report(const Audit& a, bool all);
+std::string audit_json(const Audit& a);
+std::string audit_summary(const Audit& a);  // for the job summary
+std::vector<std::string> audit_lines(const Audit& a);
+std::string audit_title(const Audit::File& f);  // files with the same one stand together
+// What to know about one of these files.
+std::vector<std::string> audit_notes(const Audit& a, const Audit::File& f);
 
 // Workflow commands that GitHub Actions turns into annotations.
 std::string annotations(const Report& r);
