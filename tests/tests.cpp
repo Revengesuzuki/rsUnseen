@@ -3131,7 +3131,7 @@ static void lock_readers() {
 // The whole history: one entry for each file that is there today, whatever it was called at the time.
 static void history(const std::string& exe) {
     const Repo r("history");
-    const std::string zero = "a\u200Bb\n", mark = "*.gen linguist-generated\n", sha(40, '1'), other(40, '2');
+    const std::string zero = "a\xE2\x80\x8B" "b\n", mark = "*.gen linguist-generated\n", sha(40, '1'), other(40, '2');
     std::string lines;
     for (int i = 0; i < 25000; ++i) lines += "x\n";
     Tree t{{"web/config.gen", {"1\n", "100644"}}, {"a.txt", {"1\n", "100644"}}, {"b.txt", {"1\n", "100644"}}, {"first.sh", {"1\n", "100755"}}};
@@ -3226,15 +3226,15 @@ static void history(const std::string& exe) {
 // A thing that is over does not count, although a file with that name is there today.
 static void over() {
     const Repo r("over");
-    const std::string sha(40, '1'), zero = "\u200B\n";
+    const std::string sha(40, '1'), zero = "\xE2\x80\x8B" "\n";
     const File file{"1\n", "100644"}, link{"a.txt", "120000"}, module{sha, "160000"};
-    const Tree first{{"a.txt", file}, {"was-file", file}, {"was-link", link}}, now{{"a.txt", file}, {"was-file", file}, {"was-link", link}, {"module", file}, {"link", file}, {"binary", link}, {"\u200Bname", file}};
-    const auto ids = r.import({first, first, {{"a.txt", file}, {"was-file", link}, {"was-link", file}, {"module", module}, {"link", link}, {"binary", {"\0\1"s, "100644"}}, {"\u200Bname", {zero, "100644"}}}, now}, {});
+    const Tree first{{"a.txt", file}, {"was-file", file}, {"was-link", link}}, now{{"a.txt", file}, {"was-file", file}, {"was-link", link}, {"module", file}, {"link", file}, {"binary", link}, {"\xE2\x80\x8B" "name", file}};
+    const auto ids = r.import({first, first, {{"a.txt", file}, {"was-file", link}, {"was-link", file}, {"module", module}, {"link", link}, {"binary", {"\0\1"s, "100644"}}, {"\xE2\x80\x8B" "name", {zero, "100644"}}}, now}, {});
     const rsu::Audit a = rsu::audit(rsu::Git(r.dir.string()), "", ids[3]);
     std::string names;
-    for (const auto& f : a.files) names += f.path + (f.path == "\u200Bname" ? "" : " " + rsu::audit_title(f) + " " + std::to_string(f.changes)) + "\n";
+    for (const auto& f : a.files) names += f.path + (f.path == "\xE2\x80\x8B" "name" ? "" : " " + rsu::audit_title(f) + " " + std::to_string(f.changes)) + "\n";
     const std::string type = " Changed into a symbolic link or back, old content not shown 1\n";
-    check(names == "\u200Bname\nbinary" + type + "link" + type + "was-file" + type + "was-link" + type + "module Submodules, changed lines not shown 1\n", "what is over: " + names);
+    check(names == "\xE2\x80\x8B" "name\nbinary" + type + "link" + type + "was-file" + type + "was-link" + type + "module Submodules, changed lines not shown 1\n", "what is over: " + names);
 
     // The same question for what is not over.
     const Repo q("not-over");
@@ -3242,7 +3242,7 @@ static void over() {
     for (int i = 0; i < 40; ++i) french += "\xE9t\xE9 ";
     Tree t{{"a.txt", file}, {"moved.sh", {"#!/bin/sh\necho moved\n", "100755"}}, {"back.sh", {"#!/bin/sh\necho back\n", "100755"}}};
     std::vector<Tree> all{t};
-    t["fr.js"].content = french + "\na = \"\xE9x\xADy\";\n", t["chars"].content = zero, t["to-link"].content = zero;
+    t["fr.js"].content = french + "\na = \"\xE9x\xADy\";\n", t["chars"].content = zero, t["to-link"].content = zero, t["bom.txt"].content = "1\n\xEF\xBB\xBF" "2\n";
     t["sh/moved.sh"] = {t["moved.sh"].content, "100644"}, t["sh/back.sh"] = {t["back.sh"].content, "100644"}, t.erase("moved.sh"), t.erase("back.sh");
     all.push_back(t);
     t["fr.js"].content = "// one more line\n" + t["fr.js"].content, t["chars"] = module, t["to-link"] = link, t["sh/back.sh"].mode = "100755";
@@ -3250,7 +3250,7 @@ static void over() {
     const auto later = q.import(all, {});
     names.clear();
     for (const auto& f : rsu::audit(rsu::Git(q.dir.string()), "", later[2]).files) names += f.path + " " + rsu::name(f.seen[0].item.kind) + "\n";
-    check(names == "fr.js characters\nsh/moved.sh executable\nto-link file-type\nchars submodule\n", "what is not over: " + names);
+    check(names == "bom.txt characters\nfr.js characters\nsh/moved.sh executable\nto-link file-type\nchars submodule\n", "what is not over: " + names);
     // A date that no calendar has.
     const std::string tree = q.git({"rev-parse", later[2] + "^{tree}"});
     const std::string odd = q.git({"hash-object", "-t", "commit", "-w", "--stdin", "--literally"}, "tree " + tree + "\nparent " + later[2] + "\nauthor T <t@example.invalid> 0 +0000\ncommitter T <t@example.invalid> 9999999999999999 +0000\n\nx\n");
@@ -3267,7 +3267,7 @@ static void long_history() {
     for (int i = 0; i < 3010; ++i) t["n/" + std::to_string(10000 + i) + ".txt"].content = std::to_string(i) + "\n";
     all.push_back(t);
     for (int i = 0; i < 3; ++i) t["n/1" + std::to_string(3000 + i) + ".txt"].content = "again\n", all.push_back(t);
-    Tree moved{{"a.txt", {"1\u200B\n", "100644"}}};
+    Tree moved{{"a.txt", {"1\xE2\x80\x8B" "\n", "100644"}}};
     for (const auto& [path, file] : t)
         if (path != "a.txt") moved["m" + path.substr(1)] = file;
     moved["m/9"] = {"a.txt", "120000"}, moved["z"] = {"a.txt", "120000"};
@@ -3275,8 +3275,8 @@ static void long_history() {
     const auto ids = r.import(all, {});
     std::vector<Tree> small;
     for (int i = 0; i < 1100; ++i) small.push_back({{"a.txt", {std::to_string(i) + "\n", "100644"}}});
-    small[1050]["a.txt"].content = "\u200B\n";
-    small.back()["a.txt"].content = "\u200B 2\n";
+    small[1050]["a.txt"].content = "\xE2\x80\x8B" "\n";
+    small.back()["a.txt"].content = "\xE2\x80\x8B" " 2\n";
     const rsu::Git git(r.dir.string());
     const rsu::Audit a = rsu::audit(git, "", ids.back());
     check(a.files.size() == 13 && a.files[0].path == "a.txt" && a.files[1].seen[0].item.kind == rsu::Kind::PastLimit, "the files past the limit come last: " + std::to_string(a.files.size()));
