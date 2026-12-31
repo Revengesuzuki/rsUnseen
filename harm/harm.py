@@ -159,6 +159,8 @@ r = run(good, env={"TMPDIR": os.path.join(work, "no"), "TMP": os.path.join(work,
 # 5. Names that look like commands of GitHub, options or other folders.
 names = ["odd\n::error::pwned", "::error file=a::b", "a\r::set-output name=x::y", "-rf", "--help", "$(touch PWNED)", "`touch PWNED`", "a;touch PWNED", '"quoted"', "'q'", "%PATH%", "a&calc", "x|y", "::stop-commands::t", "\u202egnp.js", "\x1b[31mred"]
 attributes = "* linguist-generated\n"
+if WIN:  # git for Windows takes no name that starts with a colon
+    names = [("x\n" + n if n.startswith(":") else n) for n in names]
 d = repo("names", {n: "1\n" for n in names}, {**{n: "2\n" for n in names}, ".gitattributes": attributes})
 r = run(d, "--format", "github", env={"GITHUB_STEP_SUMMARY": summary}, cwd=home)
 token, bad, commands = None, [], 0
