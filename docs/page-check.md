@@ -3,13 +3,18 @@
 GitHub does not announce changes to its pull request page. Go through this list
 before a release, or when somebody reports a wrong result.
 
-Last run: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
+Last run: 31 December 2026, for 3.0.0, both parts. Part 1 gave the numbers in the table, with 28 files for #1 and 4 for #18. The
+crosses in #24 and #42 and the warnings in #46 were as described. The signs at the lines of `w_ignorable1.txt` were not looked at. For part 2 each
+of the six was found in a public pull request from a search, and looked as described.
+The names from the console were not compared with rsUnseen one by one, only their numbers and reasons with this table.
+
+The run before: 26 December 2026, for 0.9.1. Everything was as described. #1 had 24
 closed files. A submodule with `ignore = all` was not looked at again, the last
 time was earlier on that day. For 0.10.0, on the same day, the console gave the numbers
 in the table below for every pull request, with 24 for #1. Part 2 was not repeated.
 0.11.0, 0.12.0 and 0.12.1 came out on that day too, and only #38, #40 and #42 were new. So did 0.13.0, with #44, and
 0.14.0, with #46. For 0.15.0, on 27 December, only #49 was new,
-for 0.16.0, on the same day, only #51, for 0.17.0 only #53, and for 0.18.0 only #55, #60 and #61. 0.18.1 to 0.19.2 have none.
+for 0.16.0, on the same day, only #51, for 0.17.0 only #53, and for 0.18.0 only #55, #60 and #61. 0.18.1 to 3.0.0 have none.
 
 ## 1. Files that should be closed
 

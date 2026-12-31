@@ -370,7 +370,8 @@ has seen what the page does with it.
 
 The file names were seen in a public pull request whose submodule is a public
 repository on GitHub. The same pull request had `ignore = all`. In the data of
-the page for 21 other submodules the names were there for 1 to 26 changed files.
+the page for 21 other submodules the names were there for 1 to 26 changed files, and in one
+more pull request, also with `ignore = all`, for 43.
 For 224 to 2,966 there was only the number.
 
 Nobody has looked at a file that becomes a submodule. The upload page of GitHub cannot make
