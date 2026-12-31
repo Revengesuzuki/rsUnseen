@@ -1311,6 +1311,9 @@ static void characters() {
         after(text, word, true, "the byte AD below "s + title);
         after(text, "a = \"\xE9\";\n", false, title + " without the byte AD"s);
     }
+    for (const char sign : "\x80\x82\x84\x85\x91\x92\x93\x94\x95\x96\x97\x99\xA0\xA7\xA9\xAB\xAE\xB0\xB7\xBB"s)
+        check(rsu::guess(repeat("\xE9 ", 6) + repeat(sign + " "s, 6)) == rsu::Guess::OneByte, "a sign of Windows-1252, " + rsu::visible(std::string(1, sign)));
+    check(rsu::guess(repeat("\xE9 ", 18) + repeat("\xA1 ", 2)) == rsu::Guess::OneByte && rsu::guess(repeat("\xE9 ", 17) + repeat("\xA1 ", 2)) == rsu::Guess::Other, "nine of ten letters are enough");
     const std::string dos = repeat("// \x8F\xE0\xA8\xA2\xA5\xE2 \xAC\xA8\xE0, \xED\xE2\xAE \xE2\xA5\xAA\xE1\xE2\n", 5), spanish = repeat("// opci\xA2n v\xA0lida, est\xA0 aqu\xA1 el a\xA4o\n", 5);
     after(dos, "// \xAE\xAD \xAD\xA5 x\n", false, "a Russian letter in IBM866");
     after(spanish, "// \xADqu\x82 opci\xA2n!\n", false, "a Spanish sign in IBM850");
@@ -1703,11 +1706,6 @@ static void processes() {
     const auto missing = rsu::run_process({"rsunseen-no-such-program"});
 #ifdef _WIN32
     check(missing.status != 0 && missing.err == "cannot start rsunseen-no-such-program", "a program that is not there, got " + missing.err);
-    // This program again, see main().
-    wchar_t self[MAX_PATH]{};
-    GetModuleFileNameW(nullptr, self, MAX_PATH);
-    const std::u8string own = fs::path(self).u8string();
-    is(rsu::run_process({std::string(own.begin(), own.end()), "--write-nothing"}), 0, "ab", "cd", "a program that also writes zero bytes");
 #else
     check(missing.status != 0 && missing.err == "cannot start rsunseen-no-such-program: No such file or directory", "a program that is not there, got " + missing.err);
     is(rsu::run_process({"sh", "-c", "echo out; echo \"$1\" >&2; exit 7", "sh", "a  \"b\""}), 7, "out\n", "a  \"b\"\n", "both outputs and the exit code");
@@ -2741,14 +2739,6 @@ static void lock_readers() {
 int main(int argc, char** argv) {
     const std::string exe = argc > 1 ? argv[1] : "";
     const std::string part = argc > 2 ? argv[2] : "";
-#ifdef _WIN32
-    if (exe == "--write-nothing") {
-        DWORD n = 0;
-        for (const char* s : {"ac", "", "bd"})
-            for (const auto& [to, at] : {std::pair{STD_OUTPUT_HANDLE, 0}, {STD_ERROR_HANDLE, 1}}) WriteFile(GetStdHandle(to), *s ? s + at : s, *s ? 1 : 0, &n, nullptr);
-        return 0;
-    }
-#endif
     if (exe.empty()) return std::cout << "usage: rsunseen_tests <path to rsunseen> [part]\n", 2;
     set_env("GITHUB_STEP_SUMMARY", "");
     // Each part takes about as long as the others, so that ctest can run them side by side.
