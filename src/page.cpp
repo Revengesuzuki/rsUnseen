@@ -146,8 +146,9 @@ std::vector<Parts> parts_of(const std::vector<Line>& lines, bool drop_cr) {
 }
 
 // What stays of a long part that is the same before and after, and how many bytes of it do not.
+// A character that the pull request page does not show stays, because the report counts it.
 std::pair<sv, size_t> shorter(sv s, bool front) {
-    if (s.size() <= 4 * kSame) return {s, 0};
+    if (s.size() <= 4 * kSame || has_code({' ', s})) return {s, 0};
     size_t cut = front ? s.size() - kSame : kSame;
     while (cut < s.size() && (static_cast<unsigned char>(s[cut]) & 0xC0) == 0x80) ++cut;
     return front ? std::pair{s.substr(cut), cut} : std::pair{s.substr(0, cut), s.size() - cut};
