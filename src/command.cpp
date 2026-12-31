@@ -390,8 +390,10 @@ void stop_cleanly() {
             if (sigwait(&stops, &s) != 0) return;
             clean_up();
             signal(s, SIG_DFL);
-            kill(getpid(), s);
+            // To this thread. macOS gives a signal for the whole program to one that blocks it, and then nothing ends.
             pthread_sigmask(SIG_UNBLOCK, &stops, nullptr);
+            raise(s);
+            _exit(128 + s);
         }).detach();
     } catch (const std::exception&) {
         pthread_sigmask(SIG_UNBLOCK, &stops, nullptr);
