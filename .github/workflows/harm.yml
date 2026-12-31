@@ -1,0 +1,110 @@
+name: Final check
+on:
+  push:
+    branches: [final-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: check
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Revengesuzuki/rsUnseen-example
+          path: example
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look at the example before
+        run: |
+          python3 check/harm/look.py before "$RUNNER_TEMP/before.json" "$PWD/example" "$HOME"
+          echo "BASE=$(git -C example rev-parse origin/main)" >> "$GITHUB_ENV"
+          echo "HEAD=$(git -C example rev-parse origin/closed-by-itself)" >> "$GITHUB_ENV"
+      - name: Example with the action
+        id: example
+        continue-on-error: true
+        uses: Revengesuzuki/rsUnseen@v3.0.2
+        with:
+          base: ${{ env.BASE }}
+          head: ${{ env.HEAD }}
+          path: example
+      - name: Look at it after
+        run: |
+          echo "the action: ${{ steps.example.outcome }}"
+          python3 check/harm/look.py after "$RUNNER_TEMP/before.json" "$PWD/example" "$HOME"
+          ls -A "$RUNNER_TEMP"
+      - name: Odd inputs
+        id: odd
+        continue-on-error: true
+        uses: Revengesuzuki/rsUnseen@v3.0.2
+        with:
+          base: |
+            $(touch PWNED1)"; touch PWNED2; echo "
+            '; touch PWNED3; '
+          head: "`touch PWNED4` && touch PWNED5"
+          path: 'example"; touch PWNED6; "$(touch PWNED7)'
+      - name: Nothing of the inputs ran
+        run: |
+          echo "the action: ${{ steps.odd.outcome }}"
+          if find . "$RUNNER_TEMP" -name 'PWNED*' | grep .; then exit 1; fi
+          test "${{ steps.example.outcome }} ${{ steps.odd.outcome }}" = "failure failure"
+      - name: Build the released version in a folder with a space
+        run: |
+          mkdir "$RUNNER_TEMP/a b" && cd "$RUNNER_TEMP/a b"
+          git clone -q --branch v3.0.2 https://github.com/Revengesuzuki/rsUnseen
+          cmake -S rsUnseen -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF > log && cmake --build build --config Release --parallel 4 >> log || { cat log; exit 1; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            p="$RUNNER_TEMP/a b/build/Release/rsunseen.exe"
+            printf '%s\n' '#include <windows.h>' '#include <fstream>' 'int main() { char p[999]; GetModuleFileNameA(nullptr, p, 999); std::ofstream(HARM_MARKER, std::ios::app) << p << "\n"; return 1; }' > helper.cpp
+            printf '%s\n' 'cmake_minimum_required(VERSION 3.20)' 'project(helper CXX)' 'add_executable(helper helper.cpp)' "target_compile_definitions(helper PRIVATE HARM_MARKER=\"$(cygpath -m "$RUNNER_TEMP")/w/STARTED\")" > CMakeLists.txt
+            cmake -S . -B helper > /dev/null && cmake --build helper --config Release > /dev/null
+            echo "HARM_HELPER=$(cygpath -w "$RUNNER_TEMP/a b/helper/Release/helper.exe")" >> "$GITHUB_ENV"
+          else p="$RUNNER_TEMP/a b/build/rsunseen"; fi
+          echo "PROGRAM=$p" >> "$GITHUB_ENV"
+      - name: Watch programs and connections, Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y strace > /dev/null 2>&1 || true
+          strace -f -qq -o "$RUNNER_TEMP/trace" -e trace=%network,execve,openat,creat,unlink,unlinkat,rename,mkdir,chmod "$PROGRAM" --repo example "$BASE" "$HEAD" > /dev/null || echo "exit code $?"
+          echo "programs:"; grep execve "$RUNNER_TEMP/trace" | grep -v ENOENT | sed 's/^[0-9]* *//;s/, \[.*//' | sort | uniq -c
+          echo "network:"; grep -E 'socket|connect|bind|sendto' "$RUNNER_TEMP/trace" || echo none
+          echo "written:"; grep -E 'O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod' "$RUNNER_TEMP/trace" | sed 's/^[0-9]* *//;s/rsunseen-[0-9-]*/rsunseen-N/' | sort | uniq -c
+          sudo unshare -n sudo -u "$USER" "$PROGRAM" --repo example "$BASE" "$HEAD" | tail -n 3
+      - name: Watch programs and connections, Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:enable | Out-Null
+          auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable | Out-Null
+          Start-Sleep 2; $since = Get-Date
+          & $env:PROGRAM --repo example $env:BASE $env:HEAD | Select-Object -Last 3
+          Start-Sleep 5
+          "programs:"
+          Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4688; StartTime=$since} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Properties[13].Value) -> $($_.Properties[5].Value)" } | Where-Object { $_ -match 'rsunseen|git' } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }
+          "network:"
+          Get-WinEvent -FilterHashtable @{LogName='Security'; Id=5156,5157,5158; StartTime=$since} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Properties[1].Value)" } | Where-Object { $_ -match 'rsunseen|git' } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }
+          exit 0
+      - name: Watch programs and connections, macOS
+        if: runner.os == 'macOS'
+        run: |
+          printf '%s\n' '(version 1)' '(allow default)' '(deny network*)' '(deny process-exec*)' '(deny file-write*)' \
+            '(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))' \
+            "(allow file-write* (regex #\"/rsunseen-[0-9-]+\$\"))" \
+            '(allow process-exec* (regex #"/git$") (regex #"/rsunseen$"))' > "$RUNNER_TEMP/rules"
+          "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/free" || echo "exit code $?"
+          sandbox-exec -f "$RUNNER_TEMP/rules" "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/bound" || echo "exit code $?"
+          cmp "$RUNNER_TEMP/free" "$RUNNER_TEMP/bound" && echo "same report without network, other programs and other files"
+      - name: Made up repositories
+        run: |
+          python3 check/harm/harm.py "$PROGRAM" "$RUNNER_TEMP/w" 90
