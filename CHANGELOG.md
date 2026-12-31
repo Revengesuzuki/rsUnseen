@@ -9,10 +9,14 @@ because they had corrections and nothing new. All of it is in 0.19.3.
 
 ## 0.19.3
 
-Please update. This version has corrections in how the program works with git. The next change of this file says more about them.
+Programs and downloads:
 
-- A clone made with `--filter` ends with exit code 2 when files are missing in it, and the program says how to get them. **If your workflow has
-  `filter:` in the checkout step, take that line out.**
+- No program of the repository is started any more. With git 2.56, settings in the file `.git/config` of the repository could name one, and it ran while
+  rsUnseen read the repository. That needs a `.git` folder that somebody else prepared, for example in an archive. A pull request cannot change these
+  settings.
+- Nothing is downloaded. In a clone made with `--filter`, git got the missing files from the server while rsUnseen asked for them, wrote them into
+  the clone and could start a program from its settings for that. The check ends with exit code 2 now and says how to get the files. **If your
+  workflow has `filter:` in the checkout step, take that line out.**
 
 The report:
 
