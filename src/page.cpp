@@ -230,7 +230,7 @@ std::string readable(const Git& git, const Change& c, bool was_open) {
     return git.text_diff(there(c.old_mode) ? c.old_id : "", there(c.new_mode) ? c.new_id : "");
 }
 
-std::string patch_of(const Git& git, const Report& r, const Change& c, bool was_open) { return c.binary ? readable(git, c, was_open) : r.patch.substr(c.from, c.to - c.from); }
+std::string patch_of(const Git& git, const std::string& patch, const Change& c, bool was_open) { return c.binary ? readable(git, c, was_open) : patch.substr(c.from, c.to - c.from); }
 
 const char* const kStyle =
     "body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;max-width:1200px;padding:24px;color:#1c1f24;background:#fff}"
@@ -243,48 +243,40 @@ const char* const kStyle =
     "@media(prefers-color-scheme:dark){body{color:#dfe3e8;background:#14171b}details{border-color:#3a414b}summary span,td:nth-child(1),td:nth-child(2),u,.h{color:#98a2b0}.a{background:#13301c}.r{background:#3a1a1c}.h{background:#1d232b}"
     ".a b{background:#22683a}.r b{background:#7d2a2e}mark{background:#d59bf0;color:#14171b}i{color:#e0b35c}.bad{border-color:#ef6a6a}.cut{color:#ef6a6a}}";
 
-}  // namespace
+std::string top(const std::string& title, const std::string& commits) {
+    return "<!DOCTYPE html>\n<html lang=en><meta charset=utf-8><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+           "<meta name=viewport content=\"width=device-width\"><title>" + title + "</title>\n<style>" + kStyle + "</style>\n<h1>" + title + "</h1>\n<p><code>" + commits + "</code>. ";
+}
 
-std::string html_report(const Git& git, const Report& r, bool all) {
-    std::string o = "<!DOCTYPE html>\n<html lang=en><meta charset=utf-8><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\">"
-                    "<meta name=viewport content=\"width=device-width\"><title>What the page left out</title>\n<style>";
-    o += kStyle;
-    o += "</style>\n<h1>What the pull request page leaves out</h1>\n<p><code>" + r.base.substr(0, 10) + ".." + r.head.substr(0, 10) + "</code>. " + html(summary(r)) + "\n";
-    if (!r.items.empty())
-        o += "<p>A <mark>\\u200b</mark> stands for a character that the page does not show, and <i>\\xe9</i> for a byte that is no UTF-8. The changed part of a line has a stronger color.\n";
+constexpr const char* kSigns =
+    "<p>A <mark>\\u200b</mark> stands for a character that the page does not show, and <i>\\xe9</i> for a byte that is no UTF-8. The changed part of a line has a stronger color.\n";
 
-    // One entry for each file, with everything that there is to say about it.
-    struct File {
-        const Change* change;
-        std::vector<const Item*> items;
-        int rank;  // 0 error, 1 notice, 2 the rest
-    };
-    std::vector<File> files;
-    std::map<size_t, size_t> place;
-    for (const Item& i : r.items) {
-        const auto [it, fresh] = place.emplace(i.change, files.size());
-        if (fresh) files.push_back({&r.changes.at(i.change), {}, 2});
-        File& f = files[it->second];
-        f.items.push_back(&i);
-        f.rank = std::min(f.rank, i.hidden_here ? 0 : i.notice ? 1 : 2);
-    }
-    std::stable_sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.rank < b.rank; });
-    const char* titles[] = {"Changed and closed by the same pull request", "New files that may take the place of removed or moved ones", "Everything else"};
-    int rank = -1;
-    size_t skipped = 0;
-    for (const File& f : files) {
+// One entry for each file, with everything that there is to say about it.
+struct Entry {
+    const Change* change;
+    std::vector<std::string> notes;
+    size_t rank;  // its place among the titles
+    bool bad = false, open = false;
+    bool only_codes = false;  // the notes are about characters that the page does not show, and nothing else
+};
+
+std::string entries(const Git& git, const std::string& patch, const std::vector<Entry>& files, const std::vector<std::string>& titles, bool all) {
+    std::string o;
+    size_t rank = titles.size(), skipped = 0;
+    for (const Entry& f : files) {
         if (!all && o.size() > kPageBytes) { ++skipped; continue; }
-        if (f.rank != rank) o += "<h2>" + std::string(titles[rank = f.rank]) + ": " + std::to_string(std::count_if(files.begin(), files.end(), [&](const File& x) { return x.rank == f.rank; })) + "</h2>\n";
+        if (f.rank != rank) o += "<h2>" + titles[rank = f.rank] + ": " + std::to_string(std::count_if(files.begin(), files.end(), [&](const Entry& x) { return x.rank == f.rank; })) + "</h2>\n";
         const Change& c = *f.change;
-        o += "<details" + std::string(f.rank == 0 ? " class=bad" : "") + (f.rank < 2 ? " open" : "") + "><summary><code>" + html(c.new_path) + "</code>";
+        o += "<details" + std::string(f.bad ? " class=bad" : "") + (f.open ? " open" : "") + "><summary><code>" + html(c.new_path) + "</code>";
         if (c.old_path != c.new_path) o += " <span>from</span> <code>" + html(c.old_path) + "</code>";
         if (!c.binary) o += " <span>+" + std::to_string(c.added) + " -" + std::to_string(c.removed) + "</span>";
-        o += "</summary>\n<ul>";
-        for (const Item* i : f.items) o += "<li>" + html(i->proof) + "\n";
-        o += "</ul>\n";
-        const std::string patch = patch_of(git, r, c, f.rank == 0);
-        std::vector<Line> lines = lines_of(patch);
-        if (std::all_of(f.items.begin(), f.items.end(), [](const Item* i) { return i->kind == Kind::Characters; }))
+        o += "</summary>\n";
+        if (!f.notes.empty()) o += "<ul>";
+        for (const std::string& note : f.notes) o += "<li>" + html(note) + "\n";
+        if (!f.notes.empty()) o += "</ul>\n";
+        const std::string text = patch_of(git, patch, c, f.bad);
+        std::vector<Line> lines = lines_of(text);
+        if (f.only_codes)
             if (auto some = with_codes(lines); !some.empty()) lines = std::move(some);
         if (!lines.empty()) o += table(lines, all);
         else if (c.binary) o += "<p>This file has no text, or more than 4 MB. <code>git show " + (there(c.new_mode) ? c.new_id : c.old_id).substr(0, 12) + "</code> writes its content.\n";
@@ -295,8 +287,7 @@ std::string html_report(const Git& git, const Report& r, bool all) {
     return o;
 }
 
-std::string plain_diff(const Git& git, const Report& r, const Item& i, size_t bytes) {
-    const std::string patch = patch_of(git, r, r.changes.at(i.change), i.hidden_here);
+std::string plain(const std::string& patch, size_t bytes) {
     const auto text = [](sv s, bool first) {
         std::string o;
         walk(s, first, [&](sv part, unsigned u, Sign sign) { o += sign == Sign::Plain ? std::string(part) : code_of(u, sign); });
@@ -318,5 +309,43 @@ std::string plain_diff(const Git& git, const Report& r, const Item& i, size_t by
     }
     return o;
 }
+
+}  // namespace
+
+std::string html_report(const Git& git, const Report& r, bool all) {
+    std::string o = top("What the pull request page leaves out", r.base.substr(0, 10) + ".." + r.head.substr(0, 10)) + html(summary(r)) + "\n";
+    if (!r.items.empty()) o += kSigns;
+    std::vector<Entry> files;
+    std::map<size_t, size_t> place;
+    for (const Item& i : r.items) {
+        const auto [it, fresh] = place.emplace(i.change, files.size());
+        if (fresh) files.push_back({&r.changes.at(i.change), {}, 2, false, false, true});
+        Entry& f = files[it->second];
+        f.notes.push_back(i.proof);
+        f.rank = std::min<size_t>(f.rank, i.hidden_here ? 0 : i.notice ? 1 : 2);
+        f.bad = f.rank == 0;
+        f.open = f.rank < 2;
+        if (i.kind != Kind::Characters) f.only_codes = false;
+    }
+    std::stable_sort(files.begin(), files.end(), [](const Entry& a, const Entry& b) { return a.rank < b.rank; });
+    return o + entries(git, r.patch, files, {"Changed and closed by the same pull request", "New files that may take the place of removed or moved ones", "Everything else"}, all);
+}
+
+std::string since_page(const Git& git, const Report& r, const Since& s, bool all) {
+    std::string o = top("What the author changed since " + s.version.substr(0, 10), s.version.substr(0, 10) + ", now " + r.head.substr(0, 10));
+    for (const std::string& line : since_lines(r, s)) o += html(line) + " ";
+    o += "\n";
+    if (!s.files.empty()) o += kSigns;
+    std::vector<Entry> files;
+    for (const Since::File& f : s.files) {
+        const bool bad = std::any_of(f.items.begin(), f.items.end(), [](const Item* i) { return i->hidden_here; });
+        files.push_back({&f.change, since_notes(f), f.items.empty() ? size_t(1) : size_t(0), bad, true});
+    }
+    return o + entries(s.small ? *s.small : git, s.patch, files, {"Not all of it stands on the page of the pull request", "The other files"}, all);
+}
+
+std::string plain_diff(const Git& git, const Report& r, const Item& i, size_t bytes) { return plain(patch_of(git, r.patch, r.changes.at(i.change), i.hidden_here), bytes); }
+
+std::string since_diff(const Git& git, const Since& s, const Since::File& f, size_t bytes) { return plain(patch_of(s.small ? *s.small : git, s.patch, f.change, false), bytes); }
 
 }  // namespace rsu

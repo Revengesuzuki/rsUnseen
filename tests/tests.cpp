@@ -25,6 +25,11 @@
 #define NOGDI
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <csignal>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
 #endif
 
 #include "characters.h"
@@ -35,6 +40,7 @@
 #include "page.h"
 #include "report.h"
 #include "scan.h"
+#include "since.h"
 
 namespace fs = std::filesystem;
 using namespace std::string_literals;
@@ -1885,6 +1891,222 @@ static void pages(const std::string& exe) {
 }
 
 // Hooks and settings of the repository that name a program. The report does not need any of them.
+#ifndef _WIN32
+// Somebody stops the program while git runs. It ends by the same signal, soon, and its folder is gone.
+static void stopped() {
+    for (const int by : {SIGTERM, SIGINT, SIGHUP}) {
+        int in[2];
+        if (pipe(in)) return check(false, "a pipe");
+        const pid_t child = fork();
+        if (child == 0) {
+            signal(by, SIG_DFL);
+            rsu::stop_cleanly();
+            const rsu::TempFolder folder;
+            const std::string path = folder.path().string() + "\n";
+            if (write(in[1], path.data(), path.size()) < 0) _exit(9);
+            rsu::run_process({"sleep", "60"});
+            _exit(9);
+        }
+        std::string path;
+        for (char c; read(in[0], &c, 1) == 1 && c != '\n';) path += c;
+        const bool was = !path.empty() && fs::exists(path);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        kill(child, by);
+        int state = 0;
+        pid_t done = 0;
+        for (int i = 0; i < 100 && !(done = waitpid(child, &state, WNOHANG)); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (!done) kill(child, SIGKILL), waitpid(child, &state, 0);
+        close(in[0]), close(in[1]);
+        check(was && done == child && WIFSIGNALED(state) && WTERMSIG(state) == by && !fs::exists(path), "stopped by signal " + std::to_string(by) + (done ? "" : ", and it did not end"));
+    }
+}
+#endif
+
+// What the author changed since an older version, with a base branch that went on in between.
+static void versions(const std::string& exe) {
+    Repo repo("versions");
+    const auto numbered = [](std::map<int, std::string> other) {
+        std::string s;
+        for (int i = 1; i <= 40; ++i) s += (other.count(i) ? other[i] : "row " + std::to_string(i)) + "\n";
+        return s;
+    };
+    const Tree start{{"a.js", {numbered({})}}, {"b.txt", {"1\n"}}, {"main.txt", {"1\n"}}, {"old name.txt", {numbered({{1, "x"}})}}};
+    // The base branch changes line 30, another file and a new one.
+    const Tree later{{"a.js", {numbered({{30, "main"}})}}, {"b.txt", {"1\n"}}, {"main.txt", {"2\n"}}, {"more.txt", {"1\n"}}, {"old name.txt", {numbered({{1, "x"}, {30, "main"}})}}};
+    const auto with = [](Tree t, const Tree& other) {
+        for (const auto& [path, f] : other) t[path] = f;
+        return t;
+    };
+    const std::string b0 = repo.commit(start), b1 = repo.commit(later, b0);
+    const std::string v1 = repo.commit(with(start, {{"a.js", {numbered({{10, "one"}})}}, {"new.txt", {"1\n"}}}), b0);
+    const auto run = [&](std::vector<std::string> options, const std::string& base, const std::string& head) {
+        options.insert(options.begin(), {exe, "--repo", repo.dir.string()});
+        options.insert(options.end(), {base, head});
+        return rsu::run_process(options);
+    };
+    const auto files = [&](const std::string& since, const std::string& base, const std::string& head) {
+        const auto r = run({"--since", since, "--format", "json"}, base, head);
+        const size_t at = r.out.find("\"since_files\": [");
+        return at == std::string::npos ? std::to_string(r.status) + " " + r.err : r.out.substr(at + 16, r.out.rfind(']') - at - 16);
+    };
+    const auto is = [](const std::string& got, const std::string& want, const std::string& what) { check(got == want, what + ", got\n" + got); };
+    const auto entry = [](const std::string& path, int added, int removed, bool both = false, bool unseen = false, const std::string& old = "") {
+        return "\n    {\"path\": \"" + path + "\"" + (old.empty() ? "" : ", \"old_path\": \"" + old + "\"") + ", \"added\": " + std::to_string(added) + ", \"removed\": " + std::to_string(removed) + ", \"both\": " + (both ? "true" : "false") +
+               ", \"unseen\": " + (unseen ? "true" : "false") + "}";
+    };
+    const auto all_files = [&] {
+        // Git changes the date of an object that it would write a second time.
+        std::map<std::string, fs::file_time_type> all;
+        for (const auto& f : fs::recursive_directory_iterator(repo.dir))
+            if (f.is_regular_file()) all[f.path().generic_string()] = f.last_write_time();
+        return all;
+    };
+
+    // The same change on the new state of the base branch.
+    const Tree same = with(later, {{"a.js", {numbered({{10, "one"}, {30, "main"}})}}, {"new.txt", {"1\n"}}});
+    const std::string v2 = repo.commit(same, b1);
+    const auto had = all_files();
+    const auto r = run({"--since", v1}, b1, v2);
+    is(r.out, "rsUnseen: since " + v1.substr(0, 10) + ", now " + v2.substr(0, 10) + "\nThe author changed nothing since then.\nThe two versions differ in 4 files. What came from the base branch is left out here.\n", "a force push without a change");
+    check(r.status == 0 && r.err.empty() && all_files() == had, "nothing is written into the repository " + r.err);
+    is(run({"--since", v2}, b1, v2).out, "rsUnseen: since " + v2.substr(0, 10) + ", now " + v2.substr(0, 10) + "\nThis is the same version as before.\n", "the same version");
+
+    // Changes that came with the force push: in a file of both, in one that only the base branch changed, and one that the author took back.
+    Tree more = with(same, {{"a.js", {numbered({{10, "one"}, {11, "two"}, {30, "main"}})}}, {"main.txt", {"3\n"}}});
+    more.erase("new.txt");
+    const std::string v3 = repo.commit(more, b1);
+    is(files(v1, b1, v3), entry("a.js", 1, 1) + "," + entry("main.txt", 1, 1) + "," + entry("new.txt", 0, 1) + "\n  ", "changes under a force push");
+    // The base branch was merged into the branch.
+    const std::string merged = repo.git({"commit-tree", v3 + "^{tree}", "-p", v1, "-p", b1, "-m", "x"});
+    is(files(v1, b1, merged), files(v1, b1, v3), "a merge gives the same as a force push");
+    // And back to an older state of the base branch.
+    is(files(v2, b1, v1), "", "a force push to an older state");
+    // Only one more commit.
+    const std::string v4 = repo.commit(with(start, {{"a.js", {numbered({{10, "one"}, {20, "two"}})}}, {"new.txt", {"1\n"}}}), v1);
+    const auto next = run({"--since", v1}, b1, v4);
+    is(next.out, "rsUnseen: since " + v1.substr(0, 10) + ", now " + v4.substr(0, 10) + "\nThe author changed 1 file since then.\n\n  a.js  +1 -1\n\nTo read these changes: add --format html > page.html and open that file\n", "one more commit");
+
+    // Both changed line 30.
+    const std::string c1 = repo.commit(with(start, {{"a.js", {numbered({{30, "one"}})}}}), b0), c2 = repo.commit(with(later, {{"a.js", {numbered({{30, "main and one"}})}}}), b1);
+    is(files(c1, b1, c2), entry("a.js", 1, 5, true) + "\n  ", "the same line on both sides");
+    const auto both = run({"--since", c1, "--format", "html"}, b1, c2).out;
+    for (const std::string s : {"&lt;&lt;&lt;&lt;&lt;&lt;&lt; before\n", "&gt;&gt;&gt;&gt;&gt;&gt;&gt; base-branch\n", "<td>one\n", "<td>main and one\n", "the base branch changed the same place"})
+        check(both.find(s) != std::string::npos, "the page of a place that both changed has " + s);
+
+    // A file that moves in the new version, and one that the base branch moved.
+    Tree moved = same;
+    moved["new name.txt"] = {numbered({{1, "x"}, {2, "y"}, {30, "main"}})};
+    moved.erase("old name.txt");
+    is(files(v1, b1, repo.commit(moved, b1)), entry("new name.txt", 1, 1, false, false, "old name.txt") + "\n  ", "a file that moved");
+    Tree base_moved = later;
+    base_moved["lib/a.js"] = base_moved["a.js"], base_moved.erase("a.js");
+    const std::string b2 = repo.commit(base_moved, b0);
+    is(files(v1, b2, repo.commit(with(base_moved, {{"lib/a.js", {numbered({{10, "one"}, {30, "main"}})}}, {"new.txt", {"1\n"}}}), b2)), "", "a file that the base branch moved");
+
+    // The author takes the change back, and the file has another name by then.
+    const std::string back = repo.commit(with(base_moved, {{"new.txt", {"1\n"}}}), b2);
+    is(files(v1, b2, back), entry("lib/a.js", 1, 1) + "\n  ", "a change that is gone from a file that the base branch moved");
+    // A new file in a folder that the base branch moved.
+    Tree folder = start, elsewhere = start;
+    for (const std::string n : {"1", "2", "3"}) folder["in/" + n] = {numbered({{1, n}})}, elsewhere["out/" + n] = {numbered({{1, n}})};
+    const std::string f0 = repo.commit(folder), f1 = repo.commit(elsewhere, f0), f2 = repo.commit(with(folder, {{"in/4", {"4\n"}}}), f0), f3 = repo.commit(with(elsewhere, {{"out/4", {"4\n"}}}), f1);
+    is(files(f2, f1, f3), "", "a new file in a folder that the base branch moved");
+    // Nothing from the author in either version.
+    is(files(b0, b1, b1), "", "a version without a change");
+    // A submodule, a deleted file and a mode.
+    const std::string m1 = repo.commit(with(start, {{"sub", {b0, "160000"}}, {"run.sh", {"1\n"}}, {"new.txt", {"1\n"}}}), b0);
+    const std::string m2 = repo.commit(with(later, {{"sub", {b1, "160000"}}, {"run.sh", {"1\n", "100755"}}}), b1);
+    const auto m = run({"--since", m1}, b1, m2);
+    check(m.out.find("\n  sub  +1 -1\n") != std::string::npos && m.out.find("\n  new.txt  +0 -1\n      the file is not there any more\n") != std::string::npos && m.out.find("\n  run.sh  +0 -0\n      the mode was 100644 and is 100755\n") != std::string::npos,
+          "a submodule, a deleted file and a mode, got\n" + m.out + m.err);
+    // Variables that say where the repository of the user is.
+    rsu::set_env("GIT_DIR", (repo.dir / ".git").string());
+    is(files(v1, b1, v3), entry("a.js", 1, 1) + "," + entry("main.txt", 1, 1) + "," + entry("new.txt", 0, 1) + "\n  ", "GIT_DIR");
+    rsu::set_env("GIT_DIR", "");
+    // More files than the job summary has lines for.
+    Tree crowd = later;
+    for (int i = 0; i < 25; ++i) crowd["many/" + std::to_string(i)] = {"1\n"};
+    const rsu::Git reader(repo.dir.string());
+    const rsu::Report report = rsu::scan(reader, b1, repo.commit(crowd, b1), true);
+    const rsu::Since since = rsu::since(reader, b0, b0, report);
+    const std::string brief = rsu::since_summary(report, since, [&](const rsu::Since::File& f) { return rsu::since_diff(reader, since, f, 20000); }, 0);
+    check(since.files.size() == 25 && brief.find("\n5 more files have their lines only on the page that `--format html` writes.\n") != std::string::npos, "a long list in the job summary, got\n" + brief.substr(0, 3000));
+
+    // What the page closes stands first, with the reason, and the exit code stays the one of the whole pull request.
+    const std::string closed = repo.commit(with(same, {{".gitattributes", {"b.txt linguist-generated\n"}}, {"b.txt", {"2\n"}}}), b1);
+    const auto e = run({"--since", v1}, b1, closed);
+    check(e.status == 1 && e.out.find("\n  b.txt  +1 -1\n      ERROR, closed by the same pull request: linguist-generated is set for it in .gitattributes, line 1") < e.out.find("\n  .gitattributes  +1 -0\n") &&
+              e.out.find("1 of them has something that the page of the pull request does not show.\n") != std::string::npos,
+          "a closed file comes first, got\n" + e.out);
+    const std::string still = repo.commit(with(same, {{".gitattributes", {"b.txt linguist-generated\n"}}, {"b.txt", {"2\n"}}, {"new.txt", {"2\n"}}}), b1);
+    const auto kept = run({"--since", closed}, b1, still);
+    check(kept.status == 1 && kept.out.find("1 file that did not change since then is still closed by this pull request. The report without --since names it.\n\n  new.txt  +1 -1\n") != std::string::npos, "an error from before, got\n" + kept.out);
+
+    // The page prints lines as they are, and the job summary has both reports.
+    const std::string odd = repo.commit(with(same, {{"new.txt", {"<b> ``` \xE2\x80\x8B\n"}}, {"zero", {"a\0b\n"s}}, {"x\n::error::y", {"1\n"}}}), b1);
+    const auto html = run({"--since", v1, "--format", "html"}, b1, odd);
+    for (const std::string s : {"<title>What the author changed since " + v1.substr(0, 10) + "</title>", "&lt;b&gt; ``` <mark>\\u200b</mark>"s, "a<mark>\\x00</mark>b"s, "x<mark>\\x0a</mark>::error::y"s, "<h2>The other files: 1</h2>"s, "<h2>Not all of it stands on the page of the pull request: 2</h2>"s})
+        check(html.out.find(s) != std::string::npos, "the page has " + s + "\n" + html.out.substr(html.out.find("<h1>")));
+    const fs::path summary = repo.dir / "summary.md";
+    set_env("GITHUB_STEP_SUMMARY", summary.string());
+    const auto g = run({"--since", v1, "--format", "github"}, b1, odd);
+    set_env("GITHUB_STEP_SUMMARY", "");
+    std::ifstream file(summary, std::ios::binary);
+    const std::string s{std::istreambuf_iterator<char>(file), {}};
+    check(s.rfind("### rsUnseen\n", 0) == 0 && s.find("\n### Since " + v1.substr(0, 10) + "\n\nThe author changed 3 files since then.\n") != std::string::npos && s.find("\n````diff\n@@ -1 +1 @@\n-1\n+<b> ``` \\u200b\n````\n") != std::string::npos,
+          "both reports in the job summary, got\n" + s);
+    check(g.out.rfind("::stop-commands::", 0) == 0 && g.out.find("\nrsUnseen: since ") < g.out.find("\nrsUnseen: " + b1.substr(0, 10)) && g.out.find("\n::error::y") == std::string::npos, "both reports in the job log, got\n" + g.out);
+
+    // What cannot be done.
+    const auto why = [&](const std::string& since, const std::string& want) {
+        const auto f = run({"--since", since}, b1, v2);
+        check(f.status == 2 && f.out.empty() && f.err.rfind("rsunseen: " + want, 0) == 0, "--since " + since + " says " + want + ", got " + f.err);
+    };
+    why("", "--since needs a commit");
+    why(std::string(40, '1'), "could not find commit 1111111111");
+    why("-x", "\"-x\" is not a commit name");
+    why(repo.commit({{"a", {"1\n"}}}), "could not find a commit that is in the history of both");
+
+    // Programs that the repository names for merges, and its filters.
+    const std::string started = (repo.dir / "started").generic_string();
+    std::ofstream(repo.dir / ".git" / "config", std::ios::binary | std::ios::app)
+        << "[merge \"x\"]\n\tname = x\n\tdriver = echo >>'" << started << "'; exit 1\n\trecursive = x\n[merge]\n\tdefault = x\n\trenormalize = true\n[filter \"x\"]\n\tclean = echo >>'" << started << "'; cat\n\tsmudge = echo >>'" << started
+        << "'; cat\n\tprocess = echo >>'" << started << "'\n\trequired = true\n";
+    fs::create_directories(repo.dir / ".git" / "info");
+    std::ofstream(repo.dir / ".git" / "info" / "attributes", std::ios::binary) << "* merge=x filter=x\n";
+    const std::string line = "* merge=x filter=x\n";
+    const std::string h0 = repo.commit(with(start, {{".gitattributes", {line}}})), h1 = repo.commit(with(later, {{".gitattributes", {line}}}), h0);
+    const std::string o = repo.commit(with(start, {{".gitattributes", {line}}, {"a.js", {numbered({{10, "one"}})}}}), h0), n = repo.commit(with(later, {{".gitattributes", {line}}, {"a.js", {numbered({{10, "two"}, {30, "main"}})}}}), h1);
+    is(files(o, h1, n), entry("a.js", 1, 1) + "\n  ", "a repository with programs for merges");
+    check(!fs::exists(started), "no program of the repository is started for a merge");
+    // To see that the ones above can start at all.
+    rsu::run_process({"git", "-C", repo.dir.string(), "merge-tree", "--write-tree", "--merge-base=" + h0, o, h1});
+    check(fs::exists(started), "git alone starts them");
+
+#ifndef _WIN32
+    // A folder with the signs that separate folders in a list.
+    const fs::path copy = repo.dir / "a:b\"c\\d";
+    fs::create_directories(copy);
+    fs::copy(repo.dir / ".git", copy / ".git", fs::copy_options::recursive);
+    const auto there = rsu::run_process({exe, "--repo", copy.string(), "--since", o, "--format", "json", h1, n});
+    check(there.status == 0 && there.out.find(entry("a.js", 1, 1)) != std::string::npos, "a folder with : and \" in its name, got " + there.err);
+#endif
+    const fs::path own = repo.dir / "tmp";
+    fs::create_directories(own);
+    const std::string usual = fs::temp_directory_path().string();
+    for (const char* key : {"TMPDIR", "TMP"}) set_env(key, own.string());
+    const std::string in_own = files(o, h1, n);
+    for (const char* key : {"TMPDIR", "TMP"}) set_env(key, usual);
+    check(in_own == entry("a.js", 1, 1) + "\n  " && fs::is_empty(own), "no folder stays among the temporary files");
+
+    Repo ids("versions-long");
+    fs::remove_all(ids.dir / ".git");
+    ids.git({"init", "-q", "--object-format=sha256"});
+    const std::string l0 = ids.commit(start), l1 = ids.commit(later, l0), l2 = ids.commit(with(start, {{"a.js", {numbered({{10, "one"}})}}}), l0), l3 = ids.commit(with(later, {{"a.js", {numbered({{10, "two"}, {30, "main"}})}}}), l1);
+    const auto lr = rsu::run_process({exe, "--repo", ids.dir.string(), "--since", l2, "--format", "json", l1, l3});
+    check(lr.status == 0 && lr.out.find(entry("a.js", 1, 1)) != std::string::npos, "SHA-256, got " + lr.err);
+}
+
 static void no_programs(const std::string& exe) {
     Repo repo("no-programs");
     const std::string before = repo.commit({{"a.js", {"1\n"}}, {"b.txt", {"1\n"}}});
@@ -2912,7 +3134,11 @@ int main(int argc, char** argv) {
     set_env("GITHUB_STEP_SUMMARY", "");
     // Each part takes about as long as the others, so that ctest can run them side by side.
     const std::vector<std::vector<std::function<void()>>> parts{
-        {lock_files},
+        {
+#ifndef _WIN32
+         stopped,
+#endif
+         lock_files, [&] { versions(exe); }},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, [&] { pages(exe); }, [&] { no_programs(exe); }, [&] { no_download(exe); }, backslashes,

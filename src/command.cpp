@@ -3,8 +3,13 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstdlib>
 #include <exception>
 #include <functional>
+#include <mutex>
+#include <random>
+#include <set>
 #include <thread>
 
 #ifdef _WIN32
@@ -13,13 +18,12 @@
 #endif
 #include <io.h>
 #include <windows.h>
-
-#include <filesystem>
 #else
 #include <cerrno>
 #include <csignal>
 #include <cstring>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -50,7 +54,97 @@ bool talk(const std::function<void()>& feed, const std::function<void()>& close_
 
 constexpr const char* kTooLittle = "not enough memory for what git prints";
 
+// What has to go when somebody stops the program.
+#ifdef _WIN32
+using Child = HANDLE;
+#else
+using Child = pid_t;
+#endif
+struct Running {
+    std::mutex lock;
+    Child child{};
+    std::set<std::filesystem::path> folders;
+};
+Running& running() {
+    static Running* const r = new Running;  // the thread that waits for a stop can outlive main()
+    return *r;
+}
+
+// Zero before the program is waited for. After that its number can belong to another one.
+void now_runs(Child c) {
+    Running& r = running();
+    const std::lock_guard<std::mutex> hold(r.lock);
+    r.child = c;
+}
+
+void clean_up() {
+    Running& r = running();
+    r.lock.lock();  // and never unlocked, so the rest of the program waits for its end and says nothing about the git that is gone
+#ifdef _WIN32
+    if (r.child) TerminateProcess(r.child, 1), WaitForSingleObject(r.child, 2000);
+#else
+    if (r.child) kill(r.child, SIGKILL);
+#endif
+    // The last file of git can come after the first try.
+    std::error_code e;
+    for (int i = 0; i < 20; ++i) {
+        bool left = false;
+        for (const auto& folder : r.folders) {
+            std::filesystem::remove_all(folder, e);
+            left = left || std::filesystem::exists(folder, e);
+        }
+        if (!left) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+}
+
 }  // namespace
+
+TempFolder::TempFolder() {
+    // TMPDIR can name a folder that is not there. It can also be a relative one, and git runs in another folder.
+    std::error_code e;
+    std::vector<std::filesystem::path> folders;
+    std::filesystem::path usual = std::filesystem::temp_directory_path(e);
+    if (!e) usual = std::filesystem::absolute(usual, e);
+    if (!e) folders.push_back(usual);
+#ifdef _WIN32
+    if (const char* local = std::getenv("LOCALAPPDATA")) folders.push_back(std::filesystem::path(local) / "Temp");
+#else
+    folders.push_back("/tmp");
+#endif
+    std::random_device random;
+    std::string name = "rsunseen";
+    for (int i = 0; i < 4; ++i) name += "-" + std::to_string(random());
+    Running& r = running();
+    const std::lock_guard<std::mutex> hold(r.lock);
+    for (const auto& folder : folders) {
+        const std::filesystem::path p = folder / name;
+#ifdef _WIN32
+        if (!std::filesystem::create_directory(p, e)) continue;
+#else
+        if (mkdir(p.c_str(), 0700) != 0) continue;
+#endif
+        r.folders.insert(path_ = p);
+        return;
+    }
+}
+
+TempFolder::~TempFolder() {
+    Running& r = running();
+    const std::lock_guard<std::mutex> hold(r.lock);
+    std::error_code e;
+    if (!path_.empty()) std::filesystem::remove_all(path_, e);
+    r.folders.erase(path_);
+}
+
+void set_env(const char* name, const std::string& value) {
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    if (value.empty()) unsetenv(name);
+    else setenv(name, value.c_str(), 1);
+#endif
+}
 
 #ifdef _WIN32
 namespace {
@@ -148,6 +242,7 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
         r.err = "cannot start " + args[0];
         return r;
     }
+    now_runs(pi.hProcess);
     const bool fine = talk(
         [&] {
             size_t done = 0;
@@ -162,11 +257,16 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
+    now_runs(nullptr);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
     if (fine) r.status = int(code);
     else r.err = kTooLittle;
     return r;
+}
+
+void stop_cleanly() {
+    SetConsoleCtrlHandler([](DWORD) -> BOOL { return clean_up(), FALSE; }, TRUE);
 }
 
 void print(std::FILE* to, const std::string& text) {
@@ -227,6 +327,9 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
     pid_t pid = fork();
     if (pid == 0) {
         signal(SIGPIPE, SIG_DFL);
+        sigset_t none;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, nullptr);
         dup2(in[0], 0);
         dup2(out[1], 1);
         dup2(err[1], 2);
@@ -248,6 +351,7 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
         r.err = "cannot start " + args[0];
         return r;
     }
+    now_runs(pid);
     const bool fine = talk(
         [&] {
             size_t done = 0;
@@ -263,12 +367,37 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
     int e = 0;
     bool not_started = read(failed[0], &e, sizeof e) == sizeof e;
     close(failed[0]);
+    now_runs(0);
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
     if (not_started) r.err = "cannot start " + args[0] + ": " + std::strerror(e);
     else if (!fine) r.err = kTooLittle;
     else r.status = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
     return r;
+}
+
+void stop_cleanly() {
+    static sigset_t stops;
+    sigemptyset(&stops);
+    for (const int s : {SIGINT, SIGTERM, SIGHUP}) {
+        struct sigaction now{};
+        if (sigaction(s, nullptr, &now) == 0 && now.sa_handler != SIG_IGN) sigaddset(&stops, s);  // nohup stays nohup
+    }
+    pthread_sigmask(SIG_BLOCK, &stops, nullptr);
+    try {
+        std::thread([] {
+            int s = 0;
+            if (sigwait(&stops, &s) != 0) return;
+            clean_up();
+            signal(s, SIG_DFL);
+            // To this thread. macOS gives a signal for the whole program to one that blocks it, and then nothing ends.
+            pthread_sigmask(SIG_UNBLOCK, &stops, nullptr);
+            raise(s);
+            _exit(128 + s);
+        }).detach();
+    } catch (const std::exception&) {
+        pthread_sigmask(SIG_UNBLOCK, &stops, nullptr);
+    }
 }
 
 void print(std::FILE* to, const std::string& text) { std::fwrite(text.data(), 1, text.size(), to); }

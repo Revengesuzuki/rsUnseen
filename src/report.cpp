@@ -227,7 +227,53 @@ std::string text_report(const Report& r, bool all) {
     return o;
 }
 
-std::string json_report(const Report& r) {
+static std::string count_of(size_t n, const char* one, const char* more) { return std::to_string(n) + " " + (n == 1 ? one : more); }
+
+std::vector<std::string> since_lines(const Report& r, const Since& s) {
+    std::vector<std::string> v;
+    if (s.version == r.head) return {"This is the same version as before."};
+    if (s.files.empty()) v.push_back("The author changed nothing since then.");
+    else v.push_back("The author changed " + count_of(s.files.size(), "file", "files") + " since then.");
+    if (const auto n = size_t(std::count_if(s.files.begin(), s.files.end(), [](const Since::File& f) { return !f.items.empty(); })))
+        v.push_back((s.files.size() == 1 ? "It has" : std::to_string(n) + " of them " + (n == 1 ? "has" : "have")) + std::string(" something that the page of the pull request does not show."));
+    if (s.moved && s.all > s.files.size()) v.push_back("The two versions differ in " + count_of(s.all, "file", "files") + ". What came from the base branch is left out here.");
+    if (s.elsewhere)
+        v.push_back(count_of(s.elsewhere, "file that did not change since then is", "files that did not change since then are") + " still closed by this pull request. The report without --since names " + (s.elsewhere == 1 ? "it." : "them."));
+    return v;
+}
+
+std::vector<std::string> since_notes(const Since::File& f) {
+    std::vector<std::string> v;
+    if (f.both) v.push_back("the base branch changed the same place, and this shows how the author put the two together. The removed lines between <<<<<<< and >>>>>>> are the two sides");
+    if (f.change.status == 'D') v.push_back("the file is not there any more");
+    if (f.change.old_mode != f.change.new_mode && f.change.status != 'A' && f.change.status != 'D') v.push_back("the mode was " + f.change.old_mode + " and is " + f.change.new_mode);
+    for (const Item* i : f.items) v.push_back((i->hidden_here ? "ERROR, closed by the same pull request: " : i->notice ? "NOTICE, may take the place of another file: " : "not all of it on the page: ") + i->proof);
+    return v;
+}
+
+static std::string size_of(const Change& c) { return c.binary ? "" : "+" + std::to_string(c.added) + " -" + std::to_string(c.removed); }
+
+std::string since_report(const Report& r, const Since& s, bool all) {
+    std::string o = "rsUnseen: since " + s.version.substr(0, 10) + ", now " + r.head.substr(0, 10) + "\n";
+    for (const std::string& line : since_lines(r, s)) o += line + "\n";
+    if (!s.files.empty()) o += "\n";
+    size_t left = all ? size_t(-1) : 100;
+    for (const Since::File& f : s.files) {
+        if (!left--) {
+            o += "  and " + std::to_string(s.files.size() - 100) + " more, use --all to list them\n";
+            break;
+        }
+        o += "  " + visible(f.change.new_path);
+        if (const std::string n = size_of(f.change); !n.empty()) o += "  " + n;
+        o += "\n";
+        if (f.change.old_path != f.change.new_path) o += "      renamed from " + visible(f.change.old_path) + "\n";
+        for (const std::string& note : since_notes(f)) o += "      " + visible(note) + "\n";
+    }
+    if (!s.files.empty()) o += "\nTo read these changes: add --format html > page.html and open that file\n";
+    return o;
+}
+
+std::string json_report(const Report& r, const Since* since) {
     std::string o = "{\n  \"base\": " + json_string(r.base) + ",\n  \"head\": " + json_string(r.head) +
                     ",\n  \"files\": " + std::to_string(r.files) + ",\n  \"unseen_files\": " + std::to_string(r.unseen_files) +
                     ",\n  \"errors\": " + std::to_string(r.hidden_here()) + ",\n  \"items\": [";
@@ -241,15 +287,28 @@ std::string json_report(const Report& r) {
              ", \"error\": " + (i.hidden_here ? "true" : "false") +
              ", \"notice\": " + (i.notice ? "true" : "false") + ", \"proof\": " + json_string(i.proof) + "}";
     }
-    return o + (r.items.empty() ? "]\n}\n" : "\n  ]\n}\n");
+    o += r.items.empty() ? "]" : "\n  ]";
+    if (since) {
+        o += ",\n  \"since\": " + json_string(since->version) + ",\n  \"since_files\": [";
+        for (size_t k = 0; k < since->files.size(); ++k) {
+            const Since::File& f = since->files[k];
+            o += k ? ",\n    {" : "\n    {";
+            o += "\"path\": " + json_string(f.change.new_path);
+            if (f.change.old_path != f.change.new_path) o += ", \"old_path\": " + json_string(f.change.old_path);
+            o += ", \"added\": " + std::to_string(f.change.added) + ", \"removed\": " + std::to_string(f.change.removed) + ", \"both\": " + (f.both ? "true" : "false") +
+                 ", \"unseen\": " + (f.items.empty() ? "false" : "true") + "}";
+        }
+        o += since->files.empty() ? "]" : "\n  ]";
+    }
+    return o + "\n}\n";
 }
 
 // The lines go into a block of code. The fence is longer than any row of ` in them.
-static std::string block(const Item& i, const std::string& lines) {
+static std::string block(const std::string& path, const std::string& lines) {
     size_t most = 2, now = 0;
     for (const char c : lines) now = c == '`' ? now + 1 : 0, most = std::max(most, now);
     const std::string fence(most + 1, '`');
-    return "\n<details open><summary>" + code(i.path) + "</summary>\n\n" + fence + "diff\n" + lines + fence + "\n\n</details>\n";
+    return "\n<details open><summary>" + code(path) + "</summary>\n\n" + fence + "diff\n" + lines + fence + "\n\n</details>\n";
 }
 
 std::string markdown_report(const Report& r, const std::function<std::string(const Item&)>& diff) {
@@ -274,7 +333,7 @@ std::string markdown_report(const Report& r, const std::function<std::string(con
             if (!diff || blocks == kBlocks) return;
             const std::string lines = diff(*i);
             if (lines.empty() || o.size() + 2 * lines.size() > enough / 2) continue;
-            o += block(*i, lines);
+            o += block(i->path, lines);
             ++blocks;
         }
     };
@@ -299,6 +358,35 @@ std::string markdown_report(const Report& r, const std::function<std::string(con
         o += "\n</details>\n";
     }
     if (!r.items.empty()) o += "\nTo see one of these changes in a clone: `" + how_to_see(r) + "`\n";
+    return o;
+}
+
+std::string since_summary(const Report& r, const Since& s, const std::function<std::string(const Since::File&)>& diff, size_t used) {
+    const size_t limit = 100, enough = 900000;  // with what is there already, GitHub takes 1 MiB
+    std::string o = "\n### Since " + s.version.substr(0, 10) + "\n";
+    for (const std::string& line : since_lines(r, s)) o += "\n" + cell(line) + "\n";
+    if (s.files.empty()) return o;
+    o += "\n| File | Change | |\n| --- | --- | --- |\n";
+    size_t i = 0;
+    for (; i < s.files.size() && i < limit; ++i) {
+        const Since::File& f = s.files[i];
+        std::string row = "| " + code(f.change.new_path) + (f.change.old_path == f.change.new_path ? "" : "<br>from " + code(f.change.old_path)) + " | " + size_of(f.change) + " | ";
+        bool first = true;
+        for (const std::string& note : since_notes(f)) row += (first ? "" : "<br>") + cell(note), first = false;
+        row += " |\n";
+        if (used + o.size() + row.size() > enough) break;
+        o += row;
+    }
+    if (s.files.size() > i) o += "\nand " + std::to_string(s.files.size() - i) + " more in the job log\n";
+    size_t blocks = 0;
+    for (const Since::File& f : s.files) {
+        if (blocks == kBlocks) break;
+        const std::string lines = diff(f);
+        if (lines.empty() || used + o.size() + 2 * lines.size() + 2000 > enough) continue;
+        o += block(f.change.new_path, lines);
+        ++blocks;
+    }
+    if (blocks < s.files.size()) o += "\n" + std::to_string(s.files.size() - blocks) + " more " + (s.files.size() - blocks == 1 ? "file has its" : "files have their") + " lines only on the page that `--format html` writes.\n";
     return o;
 }
 

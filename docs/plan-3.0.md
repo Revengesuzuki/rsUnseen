@@ -5,14 +5,18 @@ get a small number. The list below was done by 31 December 2026 and is in 0.19.3
 
 ## Next
 
-- 2.0.0: read lock files. `package-lock.json` is the file that is closed most often, and nobody reads 5,000 lines of it. The report is to say which
-  packages came, went or changed, and which of them come from another server or start a script when they are installed.
-- 3.0.0: what changed since the last review. After a force push the page mixes the new changes with those of the main branch, or shows none.
+- 3.0.0: `audit`, which goes through the merged changes of a whole project and lists the ones that the page did not show. It says "the page does not show this", and
+  never that something is harmful. A first trial read the last 500 merged changes of 4 public projects.
+  127 of the 2,000 had something that the page did not show. In the projects as they are today that is 29 files, and 123 more that were closed only because the
+  change was long, unless the page loaded them on its own. That can be read. Each change took more than 0.1 s, so a long history needs a faster way than one report for each.
 
 Each one comes out only when the tests, a review and the check for harm pass with its code, and after it was tried on real projects.
 
 ## Done
 
+- 2.0.0: `--since`, what the author changed since the version that you have read. The first plan was to read lock files, and that is dropped: there are maintained
+  open source tools that read more than 20 formats of them and say which packages changed. For this one, people have asked GitHub for years
+  ([discussion 3478](https://github.com/orgs/community/discussions/3478)).
 - 1.0.0: show the changes, not only their names. The report says that `web/config.js` is closed, and then a reviewer has to clone the project and
   type a git command for each file. Most people will not do that, and the change stays unread. `--format html` writes one page with all changes that the
   pull request page leaves out, and the job summary has the ones behind an error or a notice.

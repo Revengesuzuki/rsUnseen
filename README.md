@@ -64,6 +64,36 @@ In a minified line of 100,000 letters it prints the part that changed and a litt
 that leave no trace on the pull request page stand there as codes such as `\u200b`. A file that is "binary" because of a zero byte is printed as text. The page is one file without scripts, and it loads
 nothing from anywhere. It stops after 3,000 lines of one file and says so, and `--all` prints every line.
 
+## See what changed since you looked last
+
+You read a pull request, the author rebases it and pushes again. "Compare" on GitHub then mixes the changes of the author with everything that the
+base branch got in between. `--since` takes the version that you have read, and shows only what the author changed after it:
+
+```
+$ rsunseen --since c2e7bbd746 main feature
+rsUnseen: since c2e7bbd746, now 4aa6e2e015
+The author changed 3 files since then.
+1 of them has something that the page of the pull request does not show.
+The two versions differ in 58 files. What came from the base branch is left out here.
+
+  web/config.js  +1 -1
+      ERROR, closed by the same pull request: linguist-generated is set for it in .gitattributes, line 1, and that was not so before this change
+  .gitattributes  +1 -0
+  src/login.js  +1 -1
+
+To read these changes: add --format html > page.html and open that file
+```
+
+With `--format html` you get the lines themselves on one page, also of files that GitHub shows:
+
+<picture><source media="(prefers-color-scheme: light)" srcset="docs/images/since-light.webp"><img width="100%" src="docs/images/since-dark.webp" alt="The page. The closed file stands first with its changed line, and below it the other two files that the author changed."></picture>
+
+It works the same when the author merged the base branch
+or only added commits. When both changed the same lines, the page prints both sides and what the author made of them.
+
+The pull request page names the older version where it says "force-pushed the branch from `c2e7bbd` to `4aa6e2e`". The link there has the whole
+name. After a force push your clone does not have that commit, and `git fetch origin <whole name>` gets it, as long as GitHub still has it. Some old ones are gone.
+
 ## Check every pull request
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/action-light.webp"><img align="right" width="110" src="docs/images/art/action-dark.webp" alt=""></picture>
@@ -99,8 +129,22 @@ shows up to 100 and the job log all of them. The action needs no token. It
 compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 27 on Windows
 for a small change, measured with 0.19.0 to 0.19.2.
 
+To see with every push what changed since the one before, replace the line `- uses: Revengesuzuki/rsUnseen@main` with these:
+
+```yaml
+      - if: github.event.action == 'synchronize'
+        continue-on-error: true
+        run: git fetch origin ${{ github.event.before }}
+      - uses: Revengesuzuki/rsUnseen@main
+        with:
+          since: ${{ github.event.before }}
+```
+
+The job summary then has a second part with these changes, and the page with all of their lines is `${{ runner.temp }}/rsunseen-since.html`. In a private
+repository the fetch needs the login of the checkout step, so leave `persist-credentials: false` out there.
+
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v1.0.0`.
+`Revengesuzuki/rsUnseen@v2.0.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -203,7 +247,7 @@ still encode a change and put it into a real lock file. The report lists the fil
 but without a notice.
 
 Exit code 2 means that something could not be checked, for example because a shallow
-clone has too little history, or because `.git/info/attributes` of your clone has `diff`, `binary` or
+clone has too little history, because the commit for `--since` is not in it, or because `.git/info/attributes` of your clone has `diff`, `binary` or
 `linguist-generated` in it. On Windows it also means that a changed file has a backslash in its name and a
 `.gitattributes` for it, because git for Windows takes the backslash for a folder. The reason is on stderr.
 
@@ -249,8 +293,8 @@ all in the report of 0.19.0, and so were 240 source files in twelve disguises ea
 
 rsUnseen reads the repository through git and changes nothing in it. git is the only program that it starts, and it does not use the
 network. In a clone made with `--filter` some files can be missing. The check then ends with exit code 2 and says how to get them.
-While it works there can be a small file called `rsunseen-` and some numbers in the folder for temporary files. It stays there only when somebody stops
-the program at that moment.
+While it works there can be a folder called `rsunseen-` and some numbers among the temporary files. With `--since` it holds a copy of the files that the pull request
+changes, and only you can read it. The program removes it at the end, and also after Ctrl+C or when a job is cancelled. It stays only when the system kills the program.
 
 It keeps the whole diff in memory. When there is too little of it, the check ends with exit code 2.
 
