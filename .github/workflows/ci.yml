@@ -28,15 +28,28 @@ jobs:
       - name: Add a file that must not take part in building the action
         if: github.event_name == 'pull_request'
         run: printf '' > cmake && chmod +x cmake
+      - name: Get the version before this push
+        if: github.event.action == 'synchronize'
+        continue-on-error: true
+        run: git fetch origin ${{ github.event.before }}
       - name: Run the action on this pull request
         if: github.event_name == 'pull_request'
         uses: ./
+        with:
+          since: ${{ github.event.before }}
       - name: Keep the page
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/rsunseen.html
           archive: false
+      - name: Keep the page about the last push
+        if: always() && github.event.action == 'synchronize'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/rsunseen-since.html
+          archive: false
+          if-no-files-found: ignore
   other:
     if: inputs.system == 'windows' || inputs.system == 'macos'
     runs-on: ${{ inputs.system == 'windows' && 'windows-2022' || 'macos-15' }}
