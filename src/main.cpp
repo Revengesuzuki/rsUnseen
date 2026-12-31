@@ -102,7 +102,10 @@ int main(int argc, char** argv) {
         std::string from;
         if (!older.empty()) {
             older = git.commit(older);
-            from = git.merge_base(base, older);
+            size_t count = 0;
+            from = git.merge_base(base, older, &count);
+            if (count > 1)
+                std::fprintf(stderr, "rsunseen: %s and %s have %zu merge bases, so some changes of the base branch can stand among those of the author.\n", base.substr(0, 10).c_str(), older.substr(0, 10).c_str(), count);
         }
         if (!direct) {
             size_t count = 0;

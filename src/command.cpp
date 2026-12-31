@@ -64,7 +64,6 @@ struct Running {
     std::mutex lock;
     Child child{};
     std::set<std::filesystem::path> folders;
-    bool stopped = false;
 };
 Running& running() {
     static Running* const r = new Running;  // the thread that waits for a stop can outlive main()
@@ -80,8 +79,7 @@ void now_runs(Child c) {
 
 void clean_up() {
     Running& r = running();
-    const std::lock_guard<std::mutex> hold(r.lock);  // it is never given back, so nothing new starts
-    r.stopped = true;
+    r.lock.lock();  // and never unlocked, so the rest of the program waits for its end and says nothing about the git that is gone
 #ifdef _WIN32
     if (r.child) TerminateProcess(r.child, 1), WaitForSingleObject(r.child, 2000);
 #else
@@ -119,7 +117,6 @@ TempFolder::TempFolder() {
     for (int i = 0; i < 4; ++i) name += "-" + std::to_string(random());
     Running& r = running();
     const std::lock_guard<std::mutex> hold(r.lock);
-    if (r.stopped) return;
     for (const auto& folder : folders) {
         const std::filesystem::path p = folder / name;
 #ifdef _WIN32
