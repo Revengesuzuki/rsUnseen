@@ -260,31 +260,36 @@ struct Entry {
     bool only_codes = false;  // the notes are about characters that the page does not show, and nothing else
 };
 
+std::string entry(const Git& git, const std::string& patch, const Entry& f, bool all, const std::string& name = {}) {
+    const Change& c = *f.change;
+    std::string o = "<details" + std::string(f.bad ? " class=bad" : "") + (f.open ? " open" : "") + "><summary><code>" + html(name.empty() ? c.new_path : name) + "</code>";
+    if (name.empty() && c.old_path != c.new_path) o += " <span>from</span> <code>" + html(c.old_path) + "</code>";
+    if (!c.binary) o += " <span>+" + std::to_string(c.added) + " -" + std::to_string(c.removed) + "</span>";
+    o += "</summary>\n";
+    if (!f.notes.empty()) o += "<ul>";
+    for (const std::string& note : f.notes) o += "<li>" + html(note) + "\n";
+    if (!f.notes.empty()) o += "</ul>\n";
+    const std::string text = patch_of(git, patch, c, f.bad);
+    std::vector<Line> lines = lines_of(text);
+    if (f.only_codes)
+        if (auto some = with_codes(lines); !some.empty()) lines = std::move(some);
+    if (!lines.empty()) o += table(lines, all);
+    else if (c.binary) o += "<p>This file has no text, or more than 4 MB. <code>git show " + (there(c.new_mode) ? c.new_id : c.old_id).substr(0, 12) + "</code> writes its content.\n";
+    else o += "<p>No line of the file changed.\n";
+    return o + "</details>\n";
+}
+
+std::string more_files(size_t n) { return n ? "<p class=cut>" + std::to_string(n) + " more files are not here. <code>--all</code> prints them.\n" : ""; }
+
 std::string entries(const Git& git, const std::string& patch, const std::vector<Entry>& files, const std::vector<std::string>& titles, bool all) {
     std::string o;
     size_t rank = titles.size(), skipped = 0;
     for (const Entry& f : files) {
         if (!all && o.size() > kPageBytes) { ++skipped; continue; }
         if (f.rank != rank) o += "<h2>" + titles[rank = f.rank] + ": " + std::to_string(std::count_if(files.begin(), files.end(), [&](const Entry& x) { return x.rank == f.rank; })) + "</h2>\n";
-        const Change& c = *f.change;
-        o += "<details" + std::string(f.bad ? " class=bad" : "") + (f.open ? " open" : "") + "><summary><code>" + html(c.new_path) + "</code>";
-        if (c.old_path != c.new_path) o += " <span>from</span> <code>" + html(c.old_path) + "</code>";
-        if (!c.binary) o += " <span>+" + std::to_string(c.added) + " -" + std::to_string(c.removed) + "</span>";
-        o += "</summary>\n";
-        if (!f.notes.empty()) o += "<ul>";
-        for (const std::string& note : f.notes) o += "<li>" + html(note) + "\n";
-        if (!f.notes.empty()) o += "</ul>\n";
-        const std::string text = patch_of(git, patch, c, f.bad);
-        std::vector<Line> lines = lines_of(text);
-        if (f.only_codes)
-            if (auto some = with_codes(lines); !some.empty()) lines = std::move(some);
-        if (!lines.empty()) o += table(lines, all);
-        else if (c.binary) o += "<p>This file has no text, or more than 4 MB. <code>git show " + (there(c.new_mode) ? c.new_id : c.old_id).substr(0, 12) + "</code> writes its content.\n";
-        else o += "<p>No line of the file changed.\n";
-        o += "</details>\n";
+        o += entry(git, patch, f, all);
     }
-    if (skipped) o += "<p class=cut>" + std::to_string(skipped) + " more files are not here. <code>--all</code> prints them.\n";
-    return o;
+    return o + more_files(skipped);
 }
 
 std::string plain(const std::string& patch, size_t bytes) {
@@ -342,6 +347,41 @@ std::string since_page(const Git& git, const Report& r, const Since& s, bool all
         files.push_back({&f.change, since_notes(f), f.items.empty() ? size_t(1) : size_t(0), bad, true});
     }
     return o + entries(s.small ? *s.small : git, s.patch, files, {"Not all of it stands on the page of the pull request", "The other files"}, all);
+}
+
+std::string audit_page(const Git& git, const Audit& a, bool all) {
+    std::string o = top("What the pages of the merged changes left out", (a.from.empty() ? "" : a.from.substr(0, 10) + "..") + a.head.substr(0, 10));
+    for (const std::string& line : audit_lines(a)) o += html(line) + " ";
+    o += "\n";
+    if (!a.files.empty()) o += kSigns;
+    // Several files can come from the same step, and git reads each step only once.
+    std::map<size_t, std::vector<size_t>> of_step;
+    for (size_t i = 0; i < a.files.size(); ++i) of_step[a.files[i].seen[0].step].push_back(i);
+    std::vector<Step> steps;
+    std::vector<const std::vector<size_t>*> wanted;
+    for (const auto& [step, files] : of_step) steps.push_back(a.steps[step]), wanted.push_back(&files);
+    std::vector<std::string> parts(a.files.size());
+    git.each_change(steps, [&](size_t first, const std::vector<Git::Changes>& lists, const std::vector<sv>& diffs) {
+        for (size_t k = 0; k < lists.size(); ++k)
+            for (const size_t i : *wanted[first + k]) {
+                const Audit::File& f = a.files[i];
+                const Item& item = f.seen[0].item;
+                Change c = lists[k].at(item.change);
+                const std::string patch(diffs[k].substr(c.from, c.to - c.from));
+                c.from = 0, c.to = patch.size();
+                const bool codes = std::all_of(f.seen.begin(), f.seen.end(), [](const Audit::Seen& s) { return s.item.kind == Kind::Characters; });
+                parts[i] = entry(git, patch, {&c, audit_notes(a, f), 0, item.hidden_here, item.hidden_here || item.notice, codes}, all, f.path);
+            }
+    });
+    std::string title;
+    size_t skipped = 0;
+    for (size_t i = 0; i < a.files.size(); ++i) {
+        if (!all && o.size() + parts[i].size() > kPageBytes) { ++skipped; continue; }
+        if (const std::string now = audit_title(a.files[i]); now != title)
+            o += "<h2>" + (title = now) + ": " + std::to_string(std::count_if(a.files.begin(), a.files.end(), [&](const Audit::File& x) { return audit_title(x) == now; })) + "</h2>\n";
+        o += parts[i];
+    }
+    return o + more_files(skipped);
 }
 
 std::string plain_diff(const Git& git, const Report& r, const Item& i, size_t bytes) { return plain(patch_of(git, r.patch, r.changes.at(i.change), i.hidden_here), bytes); }

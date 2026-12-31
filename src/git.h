@@ -62,14 +62,40 @@ struct Carried {
     std::set<std::string> both;      // files with a place that both sides changed. It has the lines of git around it
 };
 
+// One change of a branch: a merged pull request, or a commit that somebody pushed.
+struct Step {
+    std::string before, after;
+    long long time = 0;  // of the commit, in seconds since 1970
+};
+
+// Answers that were read before, for many changes at a time. What is not in here is read when it is needed.
+struct Known {
+    std::map<std::string, unsigned long long> sizes;   // of files, by id
+    std::map<std::string, std::string> files;
+    std::map<std::string, size_t> states;  // commits with the same number have the same .gitattributes files
+    std::map<size_t, std::map<std::string, Mark>> marks;
+};
+
 class Git {
 public:
     explicit Git(std::string dir);
+
+    Known known;
 
     std::string commit(const std::string& name) const;
     // Two branches that were merged into each other have more than one. This is the newest.
     std::string merge_base(const std::string& a, const std::string& b, size_t* count = nullptr) const;
     std::vector<Change> changes(const std::string& base, const std::string& head, std::string* diff = nullptr) const;
+
+    // The changes of a branch along its first parents, the newest first. Without from it is the whole history. The first commit of all is not one of them.
+    std::vector<Step> steps(const std::string& from, const std::string& to) const;
+
+    // What changes() says about each of them. Many go to git at a time, and found gets their numbers, the lists and the diffs.
+    using Changes = std::vector<Change>;
+    void each_change(const std::vector<Step>& steps, const std::function<void(size_t first, const std::vector<Changes>& lists, const std::vector<std::string_view>& diffs)>& found) const;
+
+    // The first line of the message of each commit.
+    std::map<std::string, std::string> subjects(const std::vector<std::string>& commits) const;
 
     // Puts version, which started at from, on to. head is the version that it is compared with. Nothing changes in this repository.
     Carried carried(const std::string& version, const std::string& from, const std::string& to, const std::string& head) const;
@@ -79,6 +105,9 @@ public:
 
     // The diff of two files with these ids, as text whatever is in them. An empty id is no file.
     std::string text_diff(const std::string& old_id, const std::string& new_id) const;
+
+    // Everything in that commit, also links and submodules.
+    void each_entry(const std::string& commit, const std::function<void(std::string_view mode, std::string_view id, std::string_view path)>& found) const;
 
     // Every file of that commit.
     void each_file(const std::string& commit, const std::function<void(const std::string& id, const std::string& path)>& found) const;
@@ -97,6 +126,8 @@ public:
 
     std::map<std::string, std::string> blobs(const std::vector<std::string>& ids) const;
 
+    std::map<std::string, unsigned long long> sizes(const std::set<std::string>& ids) const;
+
     // Reads files about 64 MB at a time, for pictures and programs. Leaves out those
     // with more than largest bytes. More than 512 MB are always binary to git.
     void each(const std::set<std::string>& ids, const std::function<void(const std::string& id, const std::string& data)>& read,
@@ -106,6 +137,7 @@ private:
     Git(std::shared_ptr<TempFolder> folder, std::string empty_tree);
     ProcessResult run(const std::vector<std::string>& args, const std::string& input) const;
     bool filtered() const;  // made with git clone --filter, so files can be missing
+    std::vector<std::string> list_options(bool patch) const;
     CheckError unreadable(const std::string& id) const;
     std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
     std::vector<std::string> macros(const std::string& commit) const;

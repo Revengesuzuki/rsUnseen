@@ -2,6 +2,7 @@
 #include "report.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <map>
 #include <random>
@@ -273,6 +274,11 @@ std::string since_report(const Report& r, const Since& s, bool all) {
     return o;
 }
 
+static std::string fields(const Item& i) {
+    return "\"kind\": " + json_string(name(i.kind)) + ", \"shown\": " + json_string(name(i.shown)) + ", \"added\": " + std::to_string(i.added) + ", \"removed\": " + std::to_string(i.removed) +
+           ", \"error\": " + (i.hidden_here ? "true" : "false") + ", \"notice\": " + (i.notice ? "true" : "false") + ", \"proof\": " + json_string(i.proof);
+}
+
 std::string json_report(const Report& r, const Since* since) {
     std::string o = "{\n  \"base\": " + json_string(r.base) + ",\n  \"head\": " + json_string(r.head) +
                     ",\n  \"files\": " + std::to_string(r.files) + ",\n  \"unseen_files\": " + std::to_string(r.unseen_files) +
@@ -282,10 +288,7 @@ std::string json_report(const Report& r, const Since* since) {
         o += k ? ",\n    {" : "\n    {";
         o += "\"path\": " + json_string(i.path);
         if (!i.old_path.empty()) o += ", \"old_path\": " + json_string(i.old_path);
-        o += ", \"kind\": " + json_string(name(i.kind)) + ", \"shown\": " + json_string(name(i.shown)) +
-             ", \"added\": " + std::to_string(i.added) + ", \"removed\": " + std::to_string(i.removed) +
-             ", \"error\": " + (i.hidden_here ? "true" : "false") +
-             ", \"notice\": " + (i.notice ? "true" : "false") + ", \"proof\": " + json_string(i.proof) + "}";
+        o += ", " + fields(i) + "}";
     }
     o += r.items.empty() ? "]" : "\n  ]";
     if (since) {
@@ -303,12 +306,119 @@ std::string json_report(const Report& r, const Since* since) {
     return o + "\n}\n";
 }
 
+// 2026-12-31, in UTC
+static std::string day(long long seconds) {
+    const std::chrono::year_month_day d{std::chrono::floor<std::chrono::days>(std::chrono::sys_seconds{std::chrono::seconds{seconds}})};
+    char b[32];
+    std::snprintf(b, sizeof b, "%04d-%02u-%02u", int(d.year()), unsigned(d.month()), unsigned(d.day()));
+    return b;
+}
+
+std::vector<std::string> audit_lines(const Audit& a) {
+    if (a.steps.empty()) return {"There are no changes to look at."};
+    std::vector<std::string> v{count_of(a.steps.size(), "change", "changes") + " from " + day(a.steps.back().time) + " to " + day(a.steps.front().time) + ". " +
+                               (a.unseen ? std::to_string(a.unseen) : "None"s) + " of them had something that a pull request page does not show, or may not show."};
+    if (!a.unseen) return v;
+    v.push_back((a.files.empty() ? "Nothing of that is"s : count_of(a.files.size(), "file with something like that is", "files with something like that are")) + " in the project today." +
+                (a.gone ? " " + std::to_string(a.gone) + " more " + (a.gone == 1 ? "is" : "are") + " gone, or not like that any more." : ""));
+    if (!a.files.empty()) v.push_back("This says what the page left out, and not that anything is wrong with it.");
+    return v;
+}
+
+std::string audit_title(const Audit::File& f) {
+    const Item& i = f.seen[0].item;
+    if (i.hidden_here) return "Changed and closed by the same change";
+    if (i.notice && i.kind != Kind::PastLimit) return kNotice;
+    for (const Group& g : kGroups)
+        if (g.kind == i.kind && g.shown == i.shown) return g.title;
+    return "";
+}
+
+std::vector<std::string> audit_notes(const Audit& a, const Audit::File& f) {
+    const Audit::Seen& s = f.seen[0];
+    const Step& step = a.steps[s.step];
+    std::vector<std::string> v{s.item.proof};
+    const std::string size = change(s.item);
+    v.push_back("in " + step.after.substr(0, 10) + ", " + day(step.time) + (size.empty() ? "" : ", " + size) + (f.same ? ", and the file is still the same" : "") + ": " + a.subjects.at(step.after));
+    if (s.item.path != f.path) v.push_back("the file was called " + s.item.path + " then");
+    // Something else about the same file.
+    std::vector<Kind> told{s.item.kind};
+    for (const Audit::Seen& other : f.seen) {
+        if (std::find(told.begin(), told.end(), other.item.kind) != told.end()) continue;
+        told.push_back(other.item.kind);
+        v.push_back("also in " + a.steps[other.step].after.substr(0, 10) + ", " + day(a.steps[other.step].time) + ": " + other.item.proof);
+    }
+    if (f.changes > 1)
+        v.push_back(count_of(f.changes, "", "changes") + " of this file had something like that, the first in " + a.steps[f.oldest].after.substr(0, 10) + ", " + day(a.steps[f.oldest].time));
+    return v;
+}
+
+std::string audit_report(const Audit& a, bool all) {
+    std::string o = "rsUnseen: history of " + a.head.substr(0, 10) + (a.from.empty() ? "" : " since " + a.from.substr(0, 10)) + "\n";
+    for (const std::string& line : audit_lines(a)) o += line + "\n";
+    const size_t limit = all ? size_t(-1) : 20;
+    for (size_t i = 0; i < a.files.size();) {
+        const std::string title = audit_title(a.files[i]);
+        size_t end = i;
+        while (end < a.files.size() && audit_title(a.files[end]) == title) ++end;
+        o += "\n" + title + ": " + std::to_string(end - i) + "\n";
+        if (a.files[i].seen[0].item.kind == Kind::PastLimit && !a.files[i].seen[0].item.hidden_here && !all) {
+            // They come from a few large changes.
+            for (size_t k = i, next; k < end; k = next) {
+                const size_t step = a.files[k].seen[0].step;
+                for (next = k; next < end && a.files[next].seen[0].step == step;) ++next;
+                const std::string& id = a.steps[step].after;
+                o += "  " + count_of(next - k, "file", "files") + " in " + id.substr(0, 10) + ", " + day(a.steps[step].time) + visible(": " + a.subjects.at(id)) + "\n";
+            }
+            o += "  use --all to list the files\n";
+            i = end;
+            continue;
+        }
+        for (size_t k = i; k < end && k - i < limit; ++k) {
+            o += "  " + visible(a.files[k].path) + "\n";
+            for (const std::string& note : audit_notes(a, a.files[k])) o += "      " + visible(note) + "\n";
+        }
+        if (end - i > limit) o += "  and " + std::to_string(end - i - limit) + " more, use --all to list them\n";
+        i = end;
+    }
+    if (!a.files.empty()) o += "\nTo read these changes: add --format html > page.html and open that file, or git diff <commit>^ <commit> -- <file>\n";
+    return o;
+}
+
+std::string audit_json(const Audit& a) {
+    std::string o = "{\n  \"head\": " + json_string(a.head) + (a.from.empty() ? "" : ",\n  \"from\": " + json_string(a.from)) + ",\n  \"changes\": " + std::to_string(a.steps.size()) +
+                    ",\n  \"unseen_changes\": " + std::to_string(a.unseen) + ",\n  \"gone_files\": " + std::to_string(a.gone) + ",\n  \"files\": [";
+    for (size_t k = 0; k < a.files.size(); ++k) {
+        const Audit::File& f = a.files[k];
+        o += std::string(k ? "," : "") + "\n    {\"path\": " + json_string(f.path) + ", \"same\": " + (f.same ? "true" : "false") + ", \"items\": [";
+        for (size_t n = 0; n < f.seen.size(); ++n) {
+            const Item& i = f.seen[n].item;
+            const Step& s = a.steps[f.seen[n].step];
+            o += std::string(n ? "," : "") + "\n      {\"commit\": " + json_string(s.after) + ", \"parent\": " + json_string(s.before) + ", \"date\": " + json_string(day(s.time)) + ", \"subject\": " + json_string(a.subjects.at(s.after)) +
+                 ", \"path\": " + json_string(i.path) + ", " + fields(i) + "}";
+        }
+        o += "\n    ]}";
+    }
+    return o + (a.files.empty() ? "]" : "\n  ]") + "\n}\n";
+}
+
 // The lines go into a block of code. The fence is longer than any row of ` in them.
-static std::string block(const std::string& path, const std::string& lines) {
+static std::string fenced(const char* language, const std::string& lines) {
     size_t most = 2, now = 0;
     for (const char c : lines) now = c == '`' ? now + 1 : 0, most = std::max(most, now);
     const std::string fence(most + 1, '`');
-    return "\n<details open><summary>" + code(path) + "</summary>\n\n" + fence + "diff\n" + lines + fence + "\n\n</details>\n";
+    return fence + language + "\n" + lines + fence + "\n";
+}
+
+static std::string block(const std::string& path, const std::string& lines) {
+    return "\n<details open><summary>" + code(path) + "</summary>\n\n" + fenced("diff", lines) + "\n</details>\n";
+}
+
+std::string audit_summary(const Audit& a) {
+    constexpr size_t kEnough = 900000;  // GitHub drops a summary of more than 1 MiB
+    std::string text = audit_report(a, false);
+    if (text.size() > kEnough) text = text.substr(0, text.rfind('\n', kEnough) + 1) + "The rest is in the job log.\n";
+    return "### rsUnseen\n\n" + fenced("", text);
 }
 
 std::string markdown_report(const Report& r, const std::function<std::string(const Item&)>& diff) {

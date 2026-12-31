@@ -2,6 +2,7 @@
 #pragma once
 #include <string>
 
+#include "audit.h"
 #include "git.h"
 #include "scan.h"
 #include "since.h"
@@ -18,5 +19,8 @@ std::string plain_diff(const Git& git, const Report& r, const Item& i, size_t by
 // The same two for what the author changed since an older version.
 std::string since_page(const Git& git, const Report& r, const Since& s, bool all);
 std::string since_diff(const Git& git, const Since& s, const Since::File& f, size_t bytes);
+
+// The lines of the changes that an audit found, for each file the one that matters most.
+std::string audit_page(const Git& git, const Audit& a, bool all);
 
 }  // namespace rsu

@@ -14,6 +14,7 @@
 #include <unistd.h>
 #endif
 
+#include "audit.h"
 #include "command.h"
 #include "generated.h"
 #include "page.h"
@@ -24,6 +25,7 @@ namespace {
 
 constexpr const char* kUsage =
     "usage: rsunseen [options] <base> <head>\n"
+    "       rsunseen --audit [options] [<from>] <branch>\n"
     "\n"
     "Lists the changes between two commits that GitHub's pull request page\n"
     "keeps closed or does not show. Like the page, it starts from the merge base.\n"
@@ -34,6 +36,8 @@ constexpr const char* kUsage =
     "  --since <commit>  show what the author changed since this older version of the pull\n"
     "                    request, without the changes of the base branch, also after a\n"
     "                    force push\n"
+    "  --audit           go through all merged changes of a branch, or those after <from>, and\n"
+    "                    list what their pages left out, for the files that are there today\n"
     "  --all             list every file in the text report, and print every line with html\n"
     "  --direct          compare the two commits as given, without the merge base\n"
     "  --version         print the version\n"
@@ -41,7 +45,8 @@ constexpr const char* kUsage =
     "\n"
     "exit code: 0 nothing was closed by the change itself\n"
     "           1 a file that existed before is changed and closed by the same change\n"
-    "           2 the check could not be done\n";
+    "           2 the check could not be done\n"
+    "           with --audit it is 0 or 2\n";
 
 int fail(const std::string& why) {
     rsu::print(stderr, "rsunseen: " + rsu::visible(why) + "\n");
@@ -75,7 +80,7 @@ int main(int argc, char** argv) {
     rsu::set_env("GIT_NO_LAZY_FETCH", "1");
     rsu::set_env("GIT_ALLOW_PROTOCOL", "none");
     std::string repo = ".", format = "text", older;
-    bool all = false, direct = false;
+    bool all = false, direct = false, history = false;
     std::vector<std::string> names;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -84,6 +89,7 @@ int main(int argc, char** argv) {
             return print(std::string("rsunseen " RSUNSEEN_VERSION " (Linguist rules ") + rsu::kLinguistVersion + ")\n"), 0;
         if (a == "--all") all = true;
         else if (a == "--direct") direct = true;
+        else if (a == "--audit") history = true;
         else if ((a == "--repo" || a == "--format" || a == "--since") && i + 1 < argc) {
             (a == "--repo" ? repo : a == "--format" ? format : older) = argv[++i];
             if (a == "--since" && older.empty()) return fail("--since needs a commit");
@@ -91,12 +97,32 @@ int main(int argc, char** argv) {
         else if (!a.empty() && a[0] == '-') return fail("unknown or incomplete option " + a);
         else names.push_back(a);
     }
-    if (names.size() != 2) return std::fputs(kUsage, stderr), 2;
+    if (names.size() != 2 && !(history && names.size() == 1)) return std::fputs(kUsage, stderr), 2;
     if (format != "text" && format != "json" && format != "html" && format != "github") return fail("unknown format " + format);
+
+    if (history && (direct || !older.empty())) return fail("--audit does not go with --since and --direct");
+    const auto add_to_summary = [](const auto& text) {
+        const char* p = std::getenv("GITHUB_STEP_SUMMARY");
+        if (!p || !*p) return true;
+        std::ofstream f(p, std::ios::binary | std::ios::app);
+        f << text();
+        return bool(f.flush());
+    };
+    const auto written = [] {
+        // A write that failed earlier leaves nothing to flush, only the error.
+        return std::fflush(stdout) == 0 && !std::ferror(stdout);
+    };
 
     rsu::stop_cleanly();
     try {
         const rsu::Git git(repo);
+        if (history) {
+            const std::string from = names.size() == 2 ? git.commit(names[0]) : "";
+            const rsu::Audit a = rsu::audit(git, from, git.commit(names.back()));
+            print(format == "json" ? rsu::audit_json(a) : format == "html" ? rsu::audit_page(git, a, all) : format == "github" ? rsu::without_commands(rsu::audit_report(a, true)) : rsu::audit_report(a, all));
+            if (format == "github" && !add_to_summary([&] { return rsu::audit_summary(a); })) return fail("could not write the job summary");
+            return written() ? 0 : fail("could not write the report");
+        }
         std::string base = git.commit(names[0]);
         const std::string head = git.commit(names[1]);
         std::string from;
@@ -132,17 +158,15 @@ int main(int argc, char** argv) {
             print(format == "github" ? rsu::without_commands(text) : text);
             if (format == "github") {
                 print(rsu::annotations(r));
-                if (const char* p = std::getenv("GITHUB_STEP_SUMMARY"); p && *p) {
-                    std::ofstream f(p, std::ios::binary | std::ios::app);
+                const bool done = add_to_summary([&] {
                     std::string page = rsu::markdown_report(r, [&](const rsu::Item& i) { return rsu::plain_diff(git, r, i, 20000); });
                     if (since) page += rsu::since_summary(r, s, [&](const rsu::Since::File& c) { return rsu::since_diff(git, s, c, 20000); }, page.size());
-                    f << page;
-                    if (!f.flush()) return fail("could not write the job summary");
-                }
+                    return page;
+                });
+                if (!done) return fail("could not write the job summary");
             }
         }
-        // A write that failed earlier leaves nothing to flush, only the error.
-        if (std::fflush(stdout) != 0 || std::ferror(stdout)) return fail("could not write the report");
+        if (!written()) return fail("could not write the report");
         return r.hidden_here() ? 1 : 0;
     } catch (const std::bad_alloc&) {
         return std::fputs("rsunseen: not enough memory\n", stderr), 2;
