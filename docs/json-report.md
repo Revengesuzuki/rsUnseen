@@ -41,5 +41,5 @@ A file can have several items, for example a new executable file that is generat
 
 Bytes of a name that are not UTF-8 become U+FFFD.
 
-From 1.0.0 on the other fields keep their names and meanings until 2.0.0. New fields
+From 3.0.0 on the other fields keep their names and meanings until 4.0.0. New fields
 and new values of `kind` can come.
