@@ -301,6 +301,11 @@ std::map<std::string, Mark> Git::marks(const std::string& commit, const std::vec
         if (path.substr(name) == ".gitattributes" && folders.count(path.substr(0, name))) ids.insert(id);
     });
     each(ids, [](const std::string&, const std::string&) {});
+#ifdef _WIN32
+    if (!ids.empty())
+        for (const std::string& p : paths)
+            if (p.find('\\') != std::string::npos) throw CheckError("git for Windows takes the \\ in " + p + " for a folder, so its marks are not known here");
+#endif
     return ask({"--attr-source=" + commit}, paths);
 }
 

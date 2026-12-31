@@ -40,6 +40,10 @@ constexpr Run kRuns[] = {{0, 0x80}, {38, 0xA9}, {675, 0x34F}, {820, 0x452}, {793
                          {12439, 0x3400}, {19043, 0x9FA6}, {33469, 0xE76C}, {37801, 0xF900}, {38078, 0xFA2A}, {39116, 0xFE6C}, {39265, 0xFF5F}, {39394, 0xFFE6}};
 constexpr unsigned kRunsEnd = 39420, kPlanes = 189000;  // the first index of U+10000
 
+// Quotes, dashes, the space without a break and other signs in Windows-1250 to 1254, and the Polish, Czech and other letters below C0 there.
+constexpr Range kWindowsSigns[] = {{0x80, 0x80}, {0x82, 0x82}, {0x84, 0x85}, {0x91, 0x97}, {0x99, 0x99}, {0xA0, 0xA0}, {0xA7, 0xA7}, {0xA9, 0xA9}, {0xAB, 0xAB}, {0xAE, 0xAE}, {0xB0, 0xB0}, {0xB7, 0xB7}, {0xBB, 0xBB}};
+constexpr Range kWindowsLetters[] = {{0x9A, 0x9A}, {0x9C, 0x9F}, {0xB3, 0xB3}, {0xB9, 0xB9}, {0xBE, 0xBF}};
+
 constexpr unsigned kBlackFlag = 0x1F3F4, kLastTag = 0xE007F, kKeycap = 0x20E3;
 
 // True when u stands where a script or an emoji needs it. before and after are its
@@ -166,7 +170,7 @@ Guess guess(std::string_view text) {
     // Counts the file as if each letter had two bytes. A letter with one byte often has a space or a sign behind it.
     size_t letters = 0, alone = 0, bytes = 0, upper = 0, hangul = 0, kana = 0;
     const auto count = [&](unsigned c) {
-        if (c >= 0x80 && c != 0xAD) ++bytes, upper += c >= 0xC0;
+        if (c >= 0x80 && c != 0xAD && !in(kWindowsSigns, c)) ++bytes, upper += c >= 0xC0 || in(kWindowsLetters, c);
     };
     for (size_t i = 0; i < text.size(); ++i) {
         const unsigned a = static_cast<unsigned char>(text[i]), b = i + 1 < text.size() ? static_cast<unsigned char>(text[i + 1]) : 0;
@@ -180,7 +184,7 @@ Guess guess(std::string_view text) {
         kana += (a == 0xA4 || a == 0xA5) && b != 0xD4;
     }
     if (letters <= 10) return Guess::Few;
-    // Windows-1250 to 1254 have nearly all letters from C0 on.
+    // Windows-1250 to 1254 have nearly all of their other letters from C0 on.
     if (alone * 20 > letters) return upper * 10 >= bytes * 9 ? Guess::OneByte : Guess::Other;
     return hangul * 2 > letters && kana * 20 < letters ? Guess::Korean : Guess::Other;
 }
