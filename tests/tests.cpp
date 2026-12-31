@@ -1787,10 +1787,10 @@ static void surroundings(const std::string& exe) {
 // Git for Windows takes a backslash in a name for a folder, and the page does not.
 static void backslashes() {
     Repo repo("backslashes");
-    const auto scan = [&](const std::string& marks, const std::string& file = ".gitattributes") -> std::string {
+    const auto scan = [&](const std::string& marks, const std::string& file = ".gitattributes", const std::string& old = "\n") -> std::string {
         try {
             std::string all;
-            for (const auto& [path, what] : said(repo.scan({{"web\\config.js", {"1\n"}}, {"other/a", {"1\n"}}, {file, {"\n"}}}, {{"web\\config.js", {"2\n"}}, {"other/a", {"2\n"}}, {file, {marks}}}))) all += path + " " + what + "\n";
+            for (const auto& [path, what] : said(repo.scan({{"web\\config.js", {"1\n"}}, {"other/a", {"1\n"}}, {file, {old}}}, {{"web\\config.js", {"2\n"}}, {"other/a", {"2\n"}}, {file, {marks}}}))) all += path + " " + what + "\n";
             return all;
         } catch (const rsu::CheckError& e) {
             return e.what();
@@ -1808,6 +1808,8 @@ static void backslashes() {
     }
     const std::string below = scan("*.js linguist-generated\n", "web/.gitattributes"), beside = scan("*.js linguist-generated\n", "other/.gitattributes");
     check(below == open, "a backslash in a name, and marks in the folder that it looks like, got " + below);
+    const std::string kept = scan("*.js linguist-generated\n", "web/.gitattributes", "*.js linguist-generated\n");
+    check(kept == open, "a backslash in a name, and old marks in the folder that it looks like, got " + kept);
     check(beside.empty(), "a backslash in a name, and marks in another folder, got " + beside);
     const auto r = repo.scan({{"web\\config.js", {"1\n"}}}, {{"web\\config.js", {"2\n"}}});
     check(r.items.empty(), "a backslash in a name without marks");
@@ -1892,8 +1894,11 @@ static void windows(const std::string& exe) {
         CloseHandle(screen);
         return utf8(fs::path(all));
     };
-    const HANDLE closed = CreateConsoleScreenBuffer(GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, CONSOLE_TEXTMODE_BUFFER, nullptr);
-    check(closed != INVALID_HANDLE_VALUE && start(after, closed, code) && code == 2, "a console that takes no text, got " + std::to_string(code));
+    const HANDLE closed = CreateFileW(L"CONOUT$", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
+    const DWORD trouble = GetLastError();
+    code = 77;
+    const bool started = closed != INVALID_HANDLE_VALUE && start(after, closed, code);
+    check(started && code == 2, "a console that takes no text, got " + std::to_string(code) + (started ? "" : ", not started, " + std::to_string(trouble)));
     CloseHandle(closed);
     std::string text = shown(after);
     check(code == 1 && text.find("  " + name + "  +1 -1\n") != std::string::npos, "other letters on a console, got " + std::to_string(code) + "\n" + text);
