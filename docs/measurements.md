@@ -2,6 +2,34 @@
 
 25 to 31 December 2026. The tables name the version they were made with.
 
+## Sixth review, 3.0.1
+
+This time with parts that the reviews before had left out. A test failed first for each mistake, the ones about Windows on Windows Server 2022.
+
+| | Tried | What turned up in 3.0.0 |
+| --- | --- | --- |
+| Lines with the byte AD in 18 languages, in Windows-1250 to 1254 | 1,440 files made of translations, one such line in each | 736 lines were missing. One is missing now, in a Swedish text with hardly any such letter at the end of a word |
+| The same files without that byte | 1,440 | nothing |
+| Text in 16 other encodings, from Shift JIS to IBM866 | 3,360 files | 85 Japanese and Spanish files are listed without a reason, the same ones as with 3.0.1 |
+| Lock files from npm 10, pnpm 9 to 12, bun 1.4, uv 0.14, Poetry 2.5, PDM 2.30 and cargo 1.100 | 16 | nothing, each reads like one |
+| Folders for the repository, for temporary files and for the job summary with other letters, on Windows | one each | nothing |
+| No output at all, on Windows | 1 | nothing, it ends with exit code 2 |
+| Other letters on a Windows console, in the report and in an error | 2 | both came out as other letters |
+| A backslash in a file name, on Windows | 2 marks | one counted for the wrong file, and one was missing |
+
+Real files show how often the new rule lists a line that has nothing to hide:
+
+| Files of a Linux machine | How many | Listed by 3.0.0 | More with 3.0.1 |
+| --- | --- | --- | --- |
+| Not in UTF-8 | 796 | 94 | 0 |
+| In UTF-8 with letters outside of ASCII, written again in up to 35 encodings | 129,312 | 453 | 19 |
+
+Nine of the 19 are in GB18030. The other ten are copies of one Python file in encodings of old Macs.
+
+The new rule was broken on purpose in 23 ways. The first tests missed nine of them, and the present ones miss none. The tests have 21 checks more for this.
+
+Not tried: compilers on Windows other than Visual Studio, Windows before Server 2022, and folders with more than 260 letters in their path.
+
 ## Fourth and fifth review, 0.19.2
 
 The same way as in the third review, with new programs. Nothing turned up.

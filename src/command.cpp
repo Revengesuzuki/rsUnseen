@@ -11,6 +11,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <io.h>
 #include <windows.h>
 
 #include <filesystem>
@@ -168,6 +169,23 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
     return r;
 }
 
+void print(std::FILE* to, const std::string& text) {
+    const HANDLE h = _fileno(to) < 0 ? INVALID_HANDLE_VALUE : HANDLE(_get_osfhandle(_fileno(to)));
+    DWORD mode = 0;
+    if (!GetConsoleMode(h, &mode)) {
+        std::fwrite(text.data(), 1, text.size(), to);
+        return;
+    }
+    const std::wstring w = widen(text);
+    for (size_t p = 0; p < w.size();) {
+        size_t n = std::min<size_t>(w.size() - p, 8000);
+        if (n > 1 && w[p + n - 1] >= 0xD800 && w[p + n - 1] <= 0xDBFF) --n;  // the other half comes with the next part
+        DWORD done = 0;
+        if (!WriteConsoleW(h, w.data() + p, DWORD(n), &done, nullptr) || !done) return;
+        p += done;
+    }
+}
+
 #else
 namespace {
 
@@ -249,6 +267,8 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
     else r.status = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
     return r;
 }
+
+void print(std::FILE* to, const std::string& text) { std::fwrite(text.data(), 1, text.size(), to); }
 #endif
 
 }  // namespace rsu

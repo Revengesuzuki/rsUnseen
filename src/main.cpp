@@ -14,6 +14,7 @@
 #include <unistd.h>
 #endif
 
+#include "command.h"
 #include "generated.h"
 #include "report.h"
 
@@ -37,7 +38,7 @@ constexpr const char* kUsage =
     "           2 the check could not be done\n";
 
 int fail(const std::string& why) {
-    std::fprintf(stderr, "rsunseen: %s\n", rsu::visible(why).c_str());
+    rsu::print(stderr, "rsunseen: " + rsu::visible(why) + "\n");
     return 2;
 }
 
@@ -54,7 +55,7 @@ void set_env(const char* name, const char* value) {
 // other line ends or Git LFS it holds something else there. Without an index git reads only commits.
 constexpr const char* kNowhere = "/rsunseen/does/not/exist";
 
-void print(const std::string& s) { std::fwrite(s.data(), 1, s.size(), stdout); }
+void print(const std::string& s) { rsu::print(stdout, s); }
 
 }  // namespace
 

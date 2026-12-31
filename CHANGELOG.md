@@ -1,5 +1,18 @@
 # Changes
 
+**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v3.0.1`.** In these versions a pull request could make its own
+code run in the step of the action, and change what the check says. On Linux this was fixed in 0.19.2, and on Windows in 0.19.1. With `@main` you
+have the fix already.
+
+## 3.0.1
+
+- The report lists lines with the byte AD in more files in Windows-1250 to 1254. The page shows nothing for that byte. It was missed in lines with other letters, when the text had
+  Polish, Czech or Slovak letters, or quotes and spaces as in printed French, German or Spanish. Pull request #71 shows how the page reads such files.
+- On a Windows console, names with letters outside of ASCII came out as other letters. In files, pipes and GitHub Actions they were right.
+- Exit code 2 on Windows when a changed file has a backslash in its name and there is a `.gitattributes` for it. Git for Windows takes the
+  backslash for a folder, so a mark could count for the wrong file.
+- The README starts with what the program is for and one command to try it.
+
 ## 3.0.0
 
 - The program does the same as 0.19.2. Two reviews in a row found no mistake, see [measurements.md](docs/measurements.md) for what was tried.

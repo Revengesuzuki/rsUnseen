@@ -1,6 +1,22 @@
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/banner-light.webp"><img width="100%" src="docs/images/art/banner-dark.webp" alt="rsUnseen. A closed curtain with two shoes showing under the hem."></picture>
 
-A pull request page on GitHub does not show everything that changes. For some
+rsUnseen lists the changes that a pull request page on GitHub does not show you. It is
+for people who review pull requests, and most useful when you do not know who sent them. It runs as a check in
+GitHub Actions or on your own machine.
+
+To try it on Linux or macOS, paste this command. It needs git, CMake and a C++20 compiler, and reads
+[a pull request that hides a change](https://github.com/Revengesuzuki/rsUnseen-example/pull/1):
+
+```
+git clone https://github.com/Revengesuzuki/rsUnseen &&
+git clone https://github.com/Revengesuzuki/rsUnseen-example &&
+cmake -S rsUnseen -B rsUnseen/build && cmake --build rsUnseen/build --target rsunseen &&
+rsUnseen/build/rsunseen --repo rsUnseen-example origin/main origin/closed-by-itself
+```
+
+## What the page leaves out
+
+A pull request page does not show everything that changes. For some
 files it prints a "Load Diff" button instead of the change, for example when it
 takes them for generated code or when the diff is long. It draws an SVG file as a
 picture and keeps the changed lines behind a button. It does not tell you that a
@@ -63,7 +79,7 @@ compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 
 for a small change.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v3.0.0`.
+`Revengesuzuki/rsUnseen@v3.0.1`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -167,7 +183,8 @@ but without a notice.
 
 Exit code 2 means that something could not be checked, for example because a shallow
 clone has too little history, or because `.git/info/attributes` of your clone has `diff`, `binary` or
-`linguist-generated` in it. The reason is on stderr.
+`linguist-generated` in it. On Windows it also means that a changed file has a backslash in its name and a
+`.gitattributes` above it, because git for Windows takes the backslash for a folder. The reason is on stderr.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="docs/images/art/divider-light.webp"><img width="100%" src="docs/images/art/divider-dark.webp" alt=""></picture>
 
@@ -198,7 +215,7 @@ How often an honest change gets an error or a notice:
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page
   guesses the encoding of such a file, and the report only says that a line may have some.
-  Later versions list one more file of that machine, and it is not in UTF-8 either.
+  3.0.0 lists one more file of that machine, and it is not in UTF-8 either.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
   were installed on a Linux machine and had no part in making the rule. 11 of them got
   a notice without a reason, all of them translated texts of a browser.
