@@ -155,7 +155,8 @@ std::string Git::call(std::vector<std::string> args, const std::string& input, c
     all.insert(all.end(), args.begin(), args.end());
     ProcessResult r = run_process(all, input);
     if (r.status != 0) {
-        if (r.err.find("promisor remote") != std::string::npos) throw CheckError(std::string("could not ") + what + kFiltered);
+        const bool gone = r.err.find("promisor remote") != std::string::npos || r.err.find("unable to read") != std::string::npos;
+        if (gone && filtered()) throw CheckError(std::string("could not ") + what + kFiltered);
         std::string why = first_line(r.err);
         throw CheckError(std::string("could not ") + what + (why.empty() ? "" : ": " + why));
     }
@@ -396,10 +397,11 @@ std::map<std::string, size_t> Git::mark_lines(const std::string& commit, const s
     return found;
 }
 
-CheckError Git::unreadable(const std::string& id) const {
-    const bool filtered = run_process({"git", "--no-pager", "-C", dir_, "config", "--get-regexp", "^remote\\..*\\.promisor$"}).status == 0;
-    return CheckError("could not read file " + id + (filtered ? kFiltered : ""));
+bool Git::filtered() const {
+    return run_process({"git", "--no-pager", "-C", dir_, "config", "--get-regexp", "^remote\\..*\\.promisor$"}).status == 0;
 }
+
+CheckError Git::unreadable(const std::string& id) const { return CheckError("could not read file " + id + (filtered() ? kFiltered : "")); }
 
 std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& ids) const {
     std::map<std::string, std::string> out;

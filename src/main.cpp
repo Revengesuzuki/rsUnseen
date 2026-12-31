@@ -38,10 +38,7 @@ constexpr const char* kUsage =
     "           2 the check could not be done\n";
 
 int fail(const std::string& why) {
-    std::string text = rsu::visible(why);
-    // GitHub Actions takes ##[error] for a command anywhere in a line, and a name can have it.
-    for (size_t p = 0; (p = text.find("##[", p)) != std::string::npos;) text.replace(p, 2, "#\\x23");
-    rsu::print(stderr, "rsunseen: " + text + "\n");
+    rsu::print(stderr, "rsunseen: " + rsu::visible(why) + "\n");
     return 2;
 }
 
