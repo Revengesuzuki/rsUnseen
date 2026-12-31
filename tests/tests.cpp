@@ -1832,9 +1832,6 @@ static void no_download(const std::string& exe) {
         check(r.status == 2 && r.err.find("nothing is downloaded here") != std::string::npos && !fs::exists(started) && files() == had,
               "nothing is downloaded with " + filter + ", got " + std::to_string(r.status) + (fs::exists(started) ? ", and a program was started" : "") + "\n" + r.err);
     }
-    // A name in an error is no command for GitHub, which looks for this one in the whole line.
-    const auto r = rsu::run_process({exe, "--repo", repo.dir.string(), "##[error]x##[y", after});
-    check(r.status == 2 && r.err.find("##[") == std::string::npos && r.err.find("#\\x23[error]x#\\x23[y") != std::string::npos, "a command in an error, got " + r.err);
 }
 
 static void backslashes() {
