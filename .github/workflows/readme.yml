@@ -1,0 +1,64 @@
+name: README check
+on:
+  push:
+    branches: [readme-check]
+permissions:
+  contents: read
+jobs:
+  readme:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, macos-15, windows-2022]
+        run: [1, 2, 3]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: The command to try, word for word
+        run: |
+          mkdir -p "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          curl -sSfo README.md https://raw.githubusercontent.com/Revengesuzuki/rsUnseen/v3.0.1/README.md
+          awk '/^```/{n++; next} n==1' README.md > try.sh
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          say "### ${{ matrix.system }} ${{ matrix.run }}: $(git --version), $(cmake --version | head -1)"
+          if [ "$RUNNER_OS" = Windows ]; then exit 0; fi
+          cat try.sh
+          s=$(date +%s); code=0; sh try.sh > out.txt 2>&1 || code=$?; e=$(date +%s)
+          tail -12 out.txt
+          say "- try: exit $code, $((e-s)) s, $(grep -c 'ERROR: 1 file is changed' out.txt) error, $(grep -c -i warning out.txt) warnings, main is $(git -C rsUnseen rev-parse --short HEAD), v3.0.1 is $(git -C rsUnseen rev-parse --short v3.0.1^{commit})"
+      - name: Run it yourself
+        run: |
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          mkdir -p "$RUNNER_TEMP/self" && cd "$RUNNER_TEMP/self"
+          s=$(date +%s)
+          git clone https://github.com/Revengesuzuki/rsUnseen
+          cd rsUnseen
+          cmake -S . -B build
+          cmake --build build --config Release
+          e=$(date +%s)
+          git clone https://github.com/Revengesuzuki/rsUnseen-example path/to/project
+          git -C path/to/project branch feature origin/closed-by-itself
+          code=0
+          if [ "$RUNNER_OS" = Windows ]; then 'build\Release\rsunseen.exe' --repo path/to/project main feature > ../out.txt || code=$?
+          else build/rsunseen --repo path/to/project main feature > ../out.txt || code=$?; fi
+          cat ../out.txt
+          say "- run it yourself: build with tests $((e-s)) s, exit $code, $(grep -c 'ERROR: 1 file is changed' ../out.txt) error"
+          program="$PWD/build/rsunseen"; if [ "$RUNNER_OS" = Windows ]; then program="$PWD/build/Release/rsunseen.exe"; fi
+          git clone https://github.com/Revengesuzuki/rsUnseen ../project && cd ../project
+          git fetch origin refs/pull/13/head
+          code=0; "$program" origin/main FETCH_HEAD > ../out13.txt || code=$?
+          say "- pull request 13: exit $code, $(sed -n 2p ../out13.txt)"
+          "$program" --version | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: echo "START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: Revengesuzuki/rsUnseen@v3.0.1
+        with:
+          base: v3.0.0
+          head: v3.0.1
+      - run: echo "- the action $(( $(date +%s) - START )) s" | tee -a "$GITHUB_STEP_SUMMARY"
