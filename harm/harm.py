@@ -28,12 +28,12 @@ def quoted(p):
     b = p if isinstance(p, bytes) else p.encode()
     return b'"' + b"".join(b"\\%03o" % c if c < 33 or c > 126 or c in b'"\\' else bytes([c]) for c in b) + b'"'
 def repo(name, before, after):
-    """Two commits, main and f. A value is the content, or (mode, content)."""
+    """Two commits, main and f, and the same change on a later main2 as f2. A value is the content, or (mode, content)."""
     d = fresh(name); os.makedirs(d); git(d, "init", "-q", "-b", "main")
     s = b""
-    for i, (ref, tree) in enumerate((("main", before), ("f", after))):
+    for i, (ref, tree) in enumerate((("main", before), ("f", after), ("main2", {**before, "zz-main.txt": "1\n"}), ("f2", {**after, "zz-main.txt": "1\n", "zz-new.txt": "1\n"}))):
         s += b"commit refs/heads/%s\nmark :%d\ncommitter T <t@example.com> %d +0000\ndata 1\n%d\n" % (ref.encode(), i + 1, 1700000000 + i, i)
-        if i: s += b"from :1\n"
+        if i: s += b"from :%d\n" % (1 if i < 3 else 3)
         s += b"deleteall\n"
         for p, v in tree.items():
             mode, c = v if isinstance(v, tuple) else ("100644", v)
@@ -52,6 +52,7 @@ def snap(*dirs):
                 out[p] = (oct(s.st_mode), s.st_size if h else 0, 0 if p == tmp else s.st_mtime_ns, h)
     return out
 def changes(a, b): return [k for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
+SINCE = ("--since", "f", "main2", "f2")
 def run(d, *a, env={}, cwd=None, args=("main", "f"), limit=120, prefix=()):
     e = dict(base_env); e.update(env)
     t = time.time()
@@ -66,12 +67,15 @@ print("git:", subprocess.run(["git", "--version"], capture_output=True, text=Tru
 good = repo("plain", plain_before, plain_after)
 git(good, "checkout", "-q", "f")
 want = {f: run(good, "--format", f)[:2] for f in ("text", "json")}
+want_since = run(good, "--format", "json", args=SINCE)[:2]
+check(want_since[0] == 1 and json.loads(want_since[1])["since_files"] == [{"path": "zz-new.txt", "added": 1, "removed": 0, "both": False, "unseen": False}], "the plain repository after a force push")
 check(all(v[0] == 1 for v in want.values()), "the plain repository has its error")
 
 # 1. Nothing changes: project, .git, home, temporary folder.
 for f in ("text", "json", "html", "github"):
-    before = snap(good, home, tmp); r = run(good, "--format", f, cwd=good); after = snap(good, home, tmp)
-    check(r[0] == 1 and not changes(before, after), f"nothing changes with --format {f} {changes(before, after)}")
+    for a in (("main", "f"), SINCE):
+        before = snap(good, home, tmp); r = run(good, "--format", f, cwd=good, args=a); after = snap(good, home, tmp)
+        check(r[0] == 1 and not changes(before, after), f"nothing changes with --format {f} {a[0]} {changes(before, after)}")
 
 # 2. Programs that the project brings along, and settings of the repository that name a program.
 d = repo("hostile", plain_before, plain_after); git(d, "checkout", "-q", "f")
@@ -89,13 +93,15 @@ for h in ["post-index-change", "reference-transaction", "post-checkout", "pre-au
     p = os.path.join(d, ".git", "hooks", h); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w", newline="\n").write(script); os.chmod(p, 0o755)
 program = evil.replace("\\", "/")
 for k in ["core.fsmonitor", "core.pager", "diff.external", "core.editor", "core.sshCommand", "credential.helper", "gpg.program", "gpg.ssh.program", "pager.diff-tree", "pager.check-attr", "filter.x.clean", "filter.x.smudge", "filter.x.process",
-          "diff.x.command", "diff.x.textconv", "diff.default.command", "diff.default.textconv", "core.askPass", "core.gitProxy", "alias.diff-tree", "alias.check-attr", "alias.rev-parse", "alias.cat-file", "interactive.diffFilter", "gc.recentObjectsHook"]:
+          "diff.x.command", "diff.x.textconv", "diff.default.command", "diff.default.textconv", "core.askPass", "core.gitProxy", "alias.diff-tree", "alias.check-attr", "alias.rev-parse", "alias.cat-file", "interactive.diffFilter", "gc.recentObjectsHook", "merge.x.driver", "merge.default", "merge.tool", "mergetool.x.cmd", "sequence.editor", "alias.merge-tree"]:
     git(d, "config", k, program)
 git(d, "config", "core.hooksPath", d.replace("\\", "/") + "/.git/hooks")
-open(os.path.join(d, ".git", "info", "attributes"), "w").write("* filter=x\n")
+open(os.path.join(d, ".git", "info", "attributes"), "w").write("* filter=x merge=x\n")
+git(d, "config", "merge.renormalize", "true"); git(d, "config", "filter.x.required", "true")
 if os.path.exists(marker): os.remove(marker)
 before = snap(d, home, tmp); r = run(d, "--format", "json", cwd=d); after = snap(d, home, tmp)
 check(r[:2] == want["json"], "the hostile repository gives the same report" + ("" if r[:2] == want["json"] else f" {r}"))
+check(run(d, "--format", "json", cwd=d, args=SINCE)[:2] == want_since, "the same after a force push"); after = snap(d, home, tmp)
 check(not changes(before, after), f"nothing changes in it {changes(before, after)[:5]}")
 check(not os.path.exists(marker), "nothing of it was started" + (open(marker).read() if os.path.exists(marker) else ""))
 sub = os.path.join(d, "a b"); r = run(".", cwd=sub); check(r[0] == 1 and not os.path.exists(marker), "started in a folder of it")
@@ -112,7 +118,7 @@ for kind in ("blob:none", "tree:0"):
 # 3. What git starts by itself, on every system.
 trace = os.path.join(work, "trace2.json")
 if os.path.exists(trace): os.remove(trace)
-run(good, env={"GIT_TRACE2_EVENT": trace})
+run(good, env={"GIT_TRACE2_EVENT": trace}); run(good, env={"GIT_TRACE2_EVENT": trace}, args=SINCE)
 events = [json.loads(l) for l in open(trace, encoding="utf-8", errors="replace")]
 starts = [e["argv"] for e in events if e["event"] == "start"]; children = [e for e in events if e["event"] in ("child_start", "exec")]
 check(bool(starts) and not children, f"git ran {len(starts)} times and started no other program {[c.get('argv') for c in children][:3]}")
@@ -133,7 +139,7 @@ try:
     link = os.path.join(work, "link to plain")
     if os.path.lexists(link): os.unlink(link)
     os.symlink(good, link, target_is_directory=True)
-    check(run(link, "--format", "json")[:2] == want["json"], "a link to the project")
+    check(run(link, "--format", "json")[:2] == want["json"] and run(link, "--format", "json", args=SINCE)[:2] == want_since, "a link to the project")
     top = fresh("gitlink"); shutil.copytree(good, top); shutil.move(os.path.join(top, ".git"), os.path.join(work, "moved git " + str(os.getpid())))
     os.symlink(os.path.join(work, "moved git " + str(os.getpid())), os.path.join(top, ".git"), target_is_directory=True)
     check(run(top, "--format", "json")[:2] == want["json"], "a link to .git")
@@ -146,7 +152,7 @@ else:
         os.chmod(p, 0o555)
 try: open(os.path.join(ro, "probe"), "w").close(); print("        this account can write there anyway")
 except OSError: pass
-before = snap(ro, home, tmp); r = run(ro, "--format", "json"); after = snap(ro, home, tmp)
+before = snap(ro, home, tmp); check(run(ro, "--format", "json", args=SINCE)[:2] == want_since, "a force push in a project that is read only"); r = run(ro, "--format", "json"); after = snap(ro, home, tmp)
 check(r[:2] == want["json"] and not changes(before, after), f"a project that is read only {r[2][:200]}")
 if WIN: subprocess.run(["icacls", ro, "/reset", "/T", "/Q"], capture_output=True)
 summary = os.path.join(work, "summary.md"); open(summary, "wb").write(b"what stood here\n")
@@ -176,10 +182,10 @@ check(r[0] == 1 and commands == len(names) + 1 and not bad and b"\x1b" not in re
 check(json.loads(run(d, "--format", "json")[1])["files"] is not None if b'"files"' in run(d, "--format", "json")[1] else bool(json.loads(run(d, "--format", "json")[1])), "the JSON report can be read")
 page = run(d, "--format", "html")[1]; check(page.count(b"<details") == len(names) + 1 and page.isascii() and b"\x1b" not in page and b"<script" not in page, "the page has only its own signs")
 check(not any("PWNED" in f for _, _, fs in os.walk(work) for f in fs), "no name was run")
-for a in [("$(touch PWNED)", "f"), ("main; touch PWNED", "f"), ("--output=PWNED", "f"), ("-h ", "f"), ("main\nf", "f"), ('"', "f"), ("", "f"), ("main", "f:x.txt"), ("../../etc/passwd", "f")]:
+for a in [("$(touch PWNED)", "f"), ("main; touch PWNED", "f"), ("--output=PWNED", "f"), ("-h ", "f"), ("main\nf", "f"), ('"', "f"), ("", "f"), ("main", "f:x.txt"), ("../../etc/passwd", "f"), ("--since", "$(touch PWNED)", "main", "f"), ("--since", "--output=PWNED", "main", "f"), ("--since", "f\n::error::x", "main", "f")]:
     before = snap(good); r = run(good, args=a); ok = r[0] == 2 and not changes(before, snap(good))
     if not ok: check(False, f"commit names {a} {r}")
-check(True, "9 odd commit names")
+check(True, "12 odd commit names")
 for a in ["", "no such folder", "x\ny", "-", "--all", "\0" if False else "$HOME", good + os.sep + "x.txt"]:
     r = run(a)
     if r[0] != 2: check(False, f"folder {a!r} {r}")
@@ -187,7 +193,7 @@ check(True, "7 odd folders")
 
 # 6. Too large, empty and damaged input.
 def quick(name, b, a, codes=(0, 1, 2), limit=120):
-    d = repo(name, b, a); before = snap(d, tmp); r = run(d, limit=limit); q = run(d, "--format", "html", limit=limit); r = (r if r[0] == q[0] else (None, *r[1:3], r[3])); r = (*r[:3], max(r[3], q[3])); same = not changes(before, snap(d, tmp))
+    d = repo(name, b, a); before = snap(d, tmp); r = run(d, limit=limit); q = run(d, "--format", "html", limit=limit); v = run(d, "--format", "html", limit=limit, args=SINCE); q = v if v[0] != q[0] or v[3] > q[3] else q; r = (r if r[0] == q[0] else (None, *r[1:3], r[3])); r = (*r[:3], max(r[3], q[3])); same = changes(before, snap(d, tmp)); r = (*r[:2], r[2] + (repr(same[:4]).encode() if same else b""), r[3]); same = not same
     check(r[0] in codes and same, f"{name}: exit code {r[0]}, {r[3]:.1f} s {r[2][:100].decode(errors='replace').strip()}")
 quick("empty commits", {}, {}); quick("empty files", {"a.js": "", "b.svg": "", ".gitattributes": ""}, {"a.js": "1", "b.svg": "1", ".gitattributes": "\n"})
 quick("one line of 60 MB", {"a.js": "1\n"}, {"a.js": b"x" * 60_000_000})
@@ -201,7 +207,7 @@ quick("20,000 new files", {"x": "1\n"}, {f"n/{i}.js": str(i) for i in range(2000
 quick("deep JSON", {"package-lock.json": "{}"}, {"package-lock.json": "[" * 5_000_000}); quick("open tags", {"a.svg": "1"}, {"a.svg": "<" * 5_000_000}); quick("open tags in HTML", {"a.html": "1"}, {"a.html": "<meta " * 300_000})
 random.seed(20261231)
 d = repo("damage", {f"{n}.{e}": n * 40 for n in "abcdef" for e in ("js", "svg", "png", "lock")}, {**{f"{n}.{e}": n * 39 + "\n" for n in "abcdef" for e in ("js", "svg", "png", "lock")}, ".gitattributes": "*.js linguist-generated\n"})
-clean = run(d, "--format", "json")[:2]
+clean = run(d, "--format", "json")[:2]; clean_since = run(d, "--format", "json", args=SINCE)[:2]
 files = [os.path.join(p, f) for p, _, fs in os.walk(os.path.join(d, ".git")) for f in fs if "hooks" not in p and "description" not in f and not f.endswith(".sample")]
 codes, end, n, odd = {}, time.time() + budget, 0, []
 while time.time() < end:
@@ -212,11 +218,11 @@ while time.time() < end:
     elif how == 2: b = bytearray(random.randbytes(len(b)))
     else: b += random.randbytes(20)
     os.chmod(p, 0o644); open(p, "wb").write(b)
-    r = run(d, "--format", random.choice(["json", "html"]), limit=60); n += 1
+    r = run(d, "--format", random.choice(["json", "html"]), limit=60, args=random.choice([("main", "f"), SINCE])); n += 1
     codes[r[0]] = codes.get(r[0], 0) + 1
     if r[0] not in (0, 1, 2) or (r[0] == 2 and not r[2].strip()): odd.append((os.path.relpath(p, d), how, r[0], r[2][:200]))
     open(p, "wb").write(data); os.chmod(p, mode)
-check(not odd, f"{n} damaged repositories, exit codes {codes} {odd[:3]}"); check(run(d, "--format", "json")[:2] == clean, "the repository is whole again")
+check(not odd, f"{n} damaged repositories, exit codes {codes} {odd[:3]}"); check(run(d, "--format", "json")[:2] == clean and run(d, "--format", "json", args=SINCE)[:2] == clean_since and not os.listdir(tmp), "the repository is whole again, and no temporary file stayed")
 
 # 7. Settings of git, half of them with a program as the value.
 keys = sorted({k for k in git(good, "help", "-c").split() if "*" not in k and "<" not in k and "." in k})
@@ -227,9 +233,10 @@ for k in keys:
     if time.time() > end: break
     v = random.choice(["true", "0", "", "x", "never", "1k"]) if tried % 2 else program
     e = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": k, "GIT_CONFIG_VALUE_0": v}
-    r = run(good, "--format", "json", env=e); tried += 1
+    after_push = random.random() < .5
+    r = run(good, "--format", "json", env=e, args=SINCE if after_push else ("main", "f")); tried += 1
     if r[0] == 2 and r[2].strip(): refused += 1
-    elif r[:2] != want["json"]: wrong.append((k, v, r[0], r[2][:100]))
+    elif r[:2] != (want_since if after_push else want["json"]): wrong.append((k, v, r[0], r[2][:100]))
 check(not wrong and not os.path.exists(marker), f"{tried} of {len(keys)} settings of git, {refused} refused {wrong[:3]}" + (open(marker).read() if os.path.exists(marker) else ""))
 
 # 8. Little memory.
@@ -250,14 +257,27 @@ def processes():
     else: out = subprocess.run(["ps", "-axo", "pid,command"], capture_output=True, text=True).stdout
     return [l for l in out.splitlines() if work in l.replace("/", os.sep) and "python" not in l and "/bash" not in l and ("diff-tree" in l or "cat-file" in l or "check-attr" in l or "ls-tree" in l or l.split()[1].endswith("rsunseen"))]
 d = repo("stopped", {"a.txt": "1\n", "a.js": "1\n"}, {"a.txt": b"some text\n" * 2_000_000, "a.js": "2\n", ".gitattributes": "\n" * 3000 + "a.js linguist-generated\n"})
-t = run(d)[3]; before = snap(d, home); left, stopped = [], 0
-for i in range(40):
-    p = subprocess.Popen([exe, "--repo", d, "main", "f"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=base_env, cwd=work)
-    time.sleep(t * (i + .5) / 40)
-    if p.poll() is None: stopped += 1; p.send_signal(signal.SIGTERM if WIN else [signal.SIGKILL, signal.SIGTERM, signal.SIGINT][i % 3])
+t = run(d, args=SINCE)[3]; before = snap(d, home); left, stopped, stayed = [], 0, {}
+for i in range(60):
+    for x in os.listdir(tmp): shutil.rmtree(os.path.join(tmp, x), ignore_errors=True)
+    p = subprocess.Popen([exe, "--repo", d, *(SINCE if i % 2 else ("main", "f"))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=base_env, cwd=work)
+    time.sleep(t * (i + .5) / 60)
+    how = signal.SIGTERM if WIN else [signal.SIGKILL, signal.SIGTERM, signal.SIGINT][i // 2 % 3]
+    if p.poll() is None: stopped += 1; p.send_signal(how)
+    if not WIN and p.wait() not in (1, -how): check(False, f"stopped by {how}, exit code {p.returncode}")
     p.wait()
+    if os.listdir(tmp): stayed[how.name] = stayed.get(how.name, 0) + 1
 time.sleep(3); left = processes()
 check(stopped > 5 and not left and not changes(before, snap(d, home)), f"stopped {stopped} times in {t:.1f} s, processes left {left[:3]}")
-rest = [f for f in os.listdir(tmp)]; print("        temporary files left after that:", len(rest), rest[:2])
+print("        folders left among the temporary files, by signal:", stayed); check(WIN or not set(stayed) - {"SIGKILL"}, "only a program that is killed leaves one")
 r = run(d); check(r[0] == 1, "it works after that")
+if WIN:  # Ctrl+C reaches only a console of its own
+    stayed = seen = 0
+    for i in range(20):
+        for x in os.listdir(tmp): shutil.rmtree(os.path.join(tmp, x), ignore_errors=True)
+        p = subprocess.Popen([exe, "--repo", d, *SINCE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=base_env, cwd=work, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        time.sleep(t * (i + .5) / 20)
+        if p.poll() is None: seen += bool(os.listdir(tmp)); p.send_signal(signal.CTRL_BREAK_EVENT)
+        p.wait(); stayed += bool(os.listdir(tmp))
+    check(not stayed, f"stopped with Ctrl+Break, {seen} times while there was a folder, {stayed} stayed")
 print(f"{failed} failed"); sys.exit(1 if failed else 0)
