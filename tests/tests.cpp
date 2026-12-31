@@ -20,6 +20,13 @@
 #include <tuple>
 #include <vector>
 
+#ifdef _WIN32
+#define NOMINMAX
+#define NOGDI
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 #include "characters.h"
 #include "command.h"
 #include "drawn.h"
@@ -1297,6 +1304,16 @@ static void characters() {
     after("", word, true, "a letter in the same line of a short file");
     after(french, word, true, "a letter in the same line below French text");
     after(russian, inside, true, "the byte AD inside of a Russian word");
+    // Quotes, spaces without a break and some letters of these languages stand below C0 in Windows-1250 and 1252.
+    const std::string typeset = repeat("// l\x92" "objet \xAB\xA0" "cr\xE9\xE9\xA0\xBB n\x92" "existe pas\xA0: d\xE9j\xE0 l\xE0\n", 3), polish = repeat("// \xBF\xF3\xB3\xE6 \x9C\x9F \xB9 t\xEA \xB3\xB9k\xEA i s\xB3owo \xB9 \xBF\n", 5);
+    const std::string czech = repeat("// \x9E\xE1" "dn\xFD \x9A p\xF8\xEDli\x9A \x9Elu\x9D n\xE1\x9A k\xF9\xF2\n", 5), german = repeat("// \x84\xFC" "ber\x93 \x84gr\xF6\xDF" "er\x93 \x84sch\xF6n\x93 \x96 f\xFCr \x82" "ja\x91\n", 5);
+    for (const auto& [text, title] : {std::pair{typeset, "French with quotes"}, {polish, "Polish"}, {czech, "Czech"}, {german, "German with quotes"}}) {
+        after(text, word, true, "the byte AD below "s + title);
+        after(text, "a = \"\xE9\";\n", false, title + " without the byte AD"s);
+    }
+    const std::string dos = repeat("// \x8F\xE0\xA8\xA2\xA5\xE2 \xAC\xA8\xE0, \xED\xE2\xAE \xE2\xA5\xAA\xE1\xE2\n", 5), spanish = repeat("// opci\xA2n v\xA0lida, est\xA0 aqu\xA1 el a\xA4o\n", 5);
+    after(dos, "// \xAE\xAD \xAD\xA5 x\n", false, "a Russian letter in IBM866");
+    after(spanish, "// \xADqu\x82 opci\xA2n!\n", false, "a Spanish sign in IBM850");
     after(hangul, filler, true, "U+3164 in EUC-KR");
     after(hangul, soft, true, "U+00AD in EUC-KR");
     after(kana, filler, false, "the same bytes are a letter in EUC-JP");
@@ -1686,6 +1703,11 @@ static void processes() {
     const auto missing = rsu::run_process({"rsunseen-no-such-program"});
 #ifdef _WIN32
     check(missing.status != 0 && missing.err == "cannot start rsunseen-no-such-program", "a program that is not there, got " + missing.err);
+    // This program again, see main().
+    wchar_t self[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    const std::u8string own = fs::path(self).u8string();
+    is(rsu::run_process({std::string(own.begin(), own.end()), "--write-nothing"}), 0, "ab", "cd", "a program that also writes zero bytes");
 #else
     check(missing.status != 0 && missing.err == "cannot start rsunseen-no-such-program: No such file or directory", "a program that is not there, got " + missing.err);
     is(rsu::run_process({"sh", "-c", "echo out; echo \"$1\" >&2; exit 7", "sh", "a  \"b\""}), 7, "out\n", "a  \"b\"\n", "both outputs and the exit code");
@@ -1753,6 +1775,120 @@ static void surroundings(const std::string& exe) {
     check(said_so > 0, "the message is about the memory");
 #endif
 }
+
+// Git for Windows takes a backslash in a name for a folder, and the page does not.
+static void backslashes() {
+    Repo repo("backslashes");
+    const auto scan = [&](const std::string& marks) -> std::string {
+        try {
+            std::string all;
+            for (const auto& [path, what] : said(repo.scan({{"web\\config.js", {"1\n"}}, {".gitattributes", {"\n"}}}, {{"web\\config.js", {"2\n"}}, {".gitattributes", {marks}}}))) all += path + " " + what + "\n";
+            return all;
+        } catch (const rsu::CheckError& e) {
+            return e.what();
+        }
+    };
+#ifdef _WIN32
+    const std::string no = "git for Windows takes the \\ in web\\config.js for a folder, so its marks are not known here";
+    const std::string open = no, closed = no;
+#else
+    const std::string open, closed = "web\\config.js generated closed*\n";
+#endif
+    for (const auto& [marks, want] : {std::pair{"web/*.js linguist-generated\n"s, open}, {"web\\\\config.js linguist-generated\n", closed}}) {
+        const std::string got = scan(marks);
+        check(got == want, "a backslash in a name with " + marks + "got " + got);
+    }
+    const auto r = repo.scan({{"web\\config.js", {"1\n"}}}, {{"web\\config.js", {"2\n"}}});
+    check(r.items.empty(), "a backslash in a name without marks");
+}
+
+#ifdef _WIN32
+// Names with letters outside of ASCII in the places where only Windows has another encoding, and a console.
+static void windows(const std::string& exe) {
+    const auto utf8 = [](const fs::path& p) {
+        const std::u8string s = p.generic_u8string();
+        return std::string(s.begin(), s.end());
+    };
+    const std::string name = "\xC3\xBC \xC5\x9F.js";
+    Repo repo("windows");
+    const std::string before = repo.commit({{name, {"1\n"}}});
+    const std::string after = repo.commit({{name, {"2\n"}}, {".gitattributes", {"*.js linguist-generated\n"}}}, before);
+    const fs::path letters = repo.dir / fs::path(u8"\u00fc \u015f \u624b");
+    fs::create_directories(letters / "tmp");
+    repo.git({"clone", "-q", "--no-checkout", repo.dir.generic_string(), utf8(letters / "clone")});
+    const auto run = [&](std::vector<std::string> more) {
+        more.insert(more.begin(), {exe, "--repo", utf8(letters / "clone")});
+        more.insert(more.end(), {before, after});
+        return rsu::run_process(more);
+    };
+    const std::string want = rsu::run_process({exe, "--repo", utf8(repo.dir), before, after}).out;
+    check(want.find(name + "  +1 -1\n") != std::string::npos && want.find(".gitattributes, line 1") != std::string::npos, "the report to compare with, got\n" + want);
+
+    const std::wstring usual = fs::temp_directory_path().wstring();
+    for (const wchar_t* key : {L"TMP", L"TEMP"}) _wputenv_s(key, (letters / "tmp").c_str());
+    auto r = run({});
+    for (const wchar_t* key : {L"TMP", L"TEMP"}) _wputenv_s(key, usual.c_str());
+    check(r.status == 1 && r.out == want && fs::is_empty(letters / "tmp"), "temporary files in a folder with other letters, got " + std::to_string(r.status) + "\n" + r.out + r.err);
+
+    _wputenv_s(L"GITHUB_STEP_SUMMARY", (letters / "summary.md").c_str());
+    r = run({"--format", "github"});
+    _wputenv_s(L"GITHUB_STEP_SUMMARY", L"");
+    check(r.status == 1 && fs::exists(letters / "summary.md") && fs::file_size(letters / "summary.md") > 100, "a job summary in a folder with other letters, got " + std::to_string(r.status) + "\n" + r.err);
+
+    fs::create_directories(letters / "clone" / ".git" / "info");
+    std::ofstream(letters / "clone" / ".git" / "info" / "attributes") << "* linguist-generated\n";
+    r = run({});
+    check(r.status == 2 && r.err.find("sets linguist-generated on this machine only") != std::string::npos && r.err.find("\xC3\xBC") != std::string::npos, "local marks in a folder with other letters, got " + std::to_string(r.status) + "\n" + r.err);
+
+    // What a console shows, and the exit code. Without a handle the program gets no output at all.
+    const auto start = [&](const std::string& last, HANDLE to, DWORD& code) {
+        const auto quoted = [](const fs::path& p) { return L"\"" + p.wstring() + L"\" "; };
+        std::wstring line = quoted(fs::absolute(exe)) + L"--repo " + quoted(repo.dir) + fs::path(before).wstring() + L" \"" + fs::path(std::u8string(last.begin(), last.end())).wstring() + L"\"";
+        STARTUPINFOW si{};
+        si.cb = sizeof si;
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = si.hStdError = to;
+        PROCESS_INFORMATION pi{};
+        if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &pi)) return false;
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &code);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        return true;
+    };
+    DWORD code = 0;
+    check(start(after, nullptr, code) && code == 2, "without an output, got " + std::to_string(code));
+
+    const bool own = GetConsoleCP() == 0 && AllocConsole();
+    const UINT page = GetConsoleOutputCP();
+    SetConsoleOutputCP(437);
+    SECURITY_ATTRIBUTES inherit{sizeof inherit, nullptr, TRUE};
+    const auto shown = [&](const std::string& last) -> std::string {
+        // A screen of its own, so that nothing is left on the one that somebody looks at.
+        const HANDLE screen = CreateConsoleScreenBuffer(GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, CONSOLE_TEXTMODE_BUFFER, nullptr);
+        if (screen == INVALID_HANDLE_VALUE) return "no console";
+        SetConsoleScreenBufferSize(screen, {200, 300});
+        CONSOLE_SCREEN_BUFFER_INFO info{};
+        std::wstring all;
+        if (start(last, screen, code) && GetConsoleScreenBufferInfo(screen, &info)) {
+            for (SHORT y = 0; y <= info.dwCursorPosition.Y; ++y) {
+                std::wstring row(size_t(info.dwSize.X), L' ');
+                DWORD n = 0;
+                ReadConsoleOutputCharacterW(screen, row.data(), DWORD(row.size()), {0, y}, &n);
+                all += row.substr(0, row.find_last_not_of(L' ') + 1) + L"\n";
+            }
+        }
+        CloseHandle(screen);
+        return utf8(fs::path(all));
+    };
+    std::string text = shown(after);
+    check(code == 1 && text.find("  " + name + "  +1 -1\n") != std::string::npos, "other letters on a console, got " + std::to_string(code) + "\n" + text);
+    text = shown(name);
+    check(code == 2 && text.find("rsunseen: could not find commit " + name) != std::string::npos, "other letters in an error on a console, got " + std::to_string(code) + "\n" + text);
+    SetConsoleOutputCP(page);
+    if (own) FreeConsole();
+}
+#endif
 
 // What stops a check, and what is left behind.
 static void stops() {
@@ -2605,6 +2741,14 @@ static void lock_readers() {
 int main(int argc, char** argv) {
     const std::string exe = argc > 1 ? argv[1] : "";
     const std::string part = argc > 2 ? argv[2] : "";
+#ifdef _WIN32
+    if (exe == "--write-nothing") {
+        DWORD n = 0;
+        for (const char* s : {"ac", "", "bd"})
+            for (const auto& [to, at] : {std::pair{STD_OUTPUT_HANDLE, 0}, {STD_ERROR_HANDLE, 1}}) WriteFile(GetStdHandle(to), *s ? s + at : s, *s ? 1 : 0, &n, nullptr);
+        return 0;
+    }
+#endif
     if (exe.empty()) return std::cout << "usage: rsunseen_tests <path to rsunseen> [part]\n", 2;
     set_env("GITHUB_STEP_SUMMARY", "");
     // Each part takes about as long as the others, so that ctest can run them side by side.
@@ -2612,7 +2756,11 @@ int main(int argc, char** argv) {
         {lock_files},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
-         names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }}};
+         names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, backslashes,
+#ifdef _WIN32
+         [&] { windows(exe); },
+#endif
+        }};
     for (size_t i = 0; i < parts.size(); ++i)
         if (part.empty() || part == std::to_string(i + 1))
             for (const auto& test : parts[i]) test();
