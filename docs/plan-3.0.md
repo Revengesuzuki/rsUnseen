@@ -51,10 +51,15 @@ now on. 3.0.0 comes out by 14 January 2027, and it needs two reviews in a row th
 - [x] Run the tests and the action of 0.19.0 on Windows and macOS. Linux runs with every pull request.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [x] Follow the README without an account, now that the repository is public.
-- [ ] First review: all of the code with damaged, empty, very large and hostile input. It found four mistakes, see 0.19.1
+- [x] First review: all of the code with damaged, empty, very large and hostile input. It found four mistakes, see 0.19.1
       in the [list of changes](../CHANGELOG.md), so it does not count as one of the two.
-- [ ] Try the released action in another public repository.
-- [ ] Two reviews in a row that find nothing.
+- [x] Try the released action in another public repository, on all three systems, see
+      [rsUnseen-example](https://github.com/Revengesuzuki/rsUnseen-example).
+- [x] Second review. The report was compared with a calculation of its own on 1,260 random repositories, and the rules for
+      generated files with Linguist 9.8.2 on 500,000 random files. The tests notice 6 of 11
+      changes to the new lines of 0.19.1. The other 5 are about too little memory or too few threads, and were read.
+      No mistake was found, so this is the first of the two.
+- [ ] Third review, the second one in a row that finds nothing.
 - [ ] Set the version to 3.0.0.
 
 ## Not possible so far
