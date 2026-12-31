@@ -2,12 +2,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <new>
 #include <string>
 #include <vector>
 
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 #include "generated.h"
@@ -57,6 +61,10 @@ void print(const std::string& s) { std::fwrite(s.data(), 1, s.size(), stdout); }
 int main(int argc, char** argv) {
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
+#else
+    // A pipe to git would take the number of a closed stream. Nobody can write to this output, and that is an error below.
+    for (int fd = 0; fd < 3; ++fd)
+        if (fcntl(fd, F_GETFD) < 0 && open("/dev/null", fd == 1 ? O_RDONLY : O_RDWR) < 0) return 2;
 #endif
     set_env("GIT_ATTR_NOSYSTEM", "1");
     set_env("GIT_DIFF_OPTS", "");
@@ -111,6 +119,8 @@ int main(int argc, char** argv) {
         }
         if (std::fflush(stdout) != 0) return fail("could not write the report");
         return r.hidden_here() ? 1 : 0;
+    } catch (const std::bad_alloc&) {
+        return std::fputs("rsunseen: not enough memory\n", stderr), 2;
     } catch (const std::exception& e) {
         return fail(e.what());
     }

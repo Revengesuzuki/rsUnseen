@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <array>
+#include <exception>
+#include <functional>
 #include <thread>
 
 #ifdef _WIN32
@@ -10,6 +12,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+
+#include <filesystem>
 #else
 #include <cerrno>
 #include <csignal>
@@ -20,6 +24,32 @@
 #endif
 
 namespace rsu {
+namespace {
+
+// Feeds the program and reads both streams. Each function closes its end of the pipe, also when it fails. The
+// program then ends on its own, because nobody reads what it writes. Returns false when memory or threads run out.
+bool talk(const std::function<void()>& feed, const std::function<void()>& close_feed, const std::function<bool()>& read_errors,
+          const std::function<void()>& close_errors, const std::function<bool()>& read_output, const std::function<void()>& close_output) {
+    std::thread writer, errors;
+    bool started = false, errors_fine = false, output_fine = false;
+    try {
+        writer = std::thread(feed);
+        errors = std::thread([&] { errors_fine = read_errors(); });
+        started = true;
+    } catch (const std::exception&) {
+        if (!writer.joinable()) close_feed();
+        close_errors();
+        close_output();
+    }
+    if (started) output_fine = read_output();
+    if (writer.joinable()) writer.join();
+    if (errors.joinable()) errors.join();
+    return started && errors_fine && output_fine;
+}
+
+constexpr const char* kTooLittle = "not enough memory for what git prints";
+
+}  // namespace
 
 #ifdef _WIN32
 namespace {
@@ -46,11 +76,34 @@ std::wstring quote(const std::wstring& a) {
     return r + L'"';
 }
 
-void read_all(HANDLE h, std::string& to) {
-    std::array<char, 65536> buf;
-    DWORD n = 0;
-    while (ReadFile(h, buf.data(), DWORD(buf.size()), &n, nullptr) && n) to.append(buf.data(), n);
+bool read_all(HANDLE h, std::string& to) {
+    bool fine = true;
+    try {
+        std::array<char, 65536> buf;
+        DWORD n = 0;
+        while (ReadFile(h, buf.data(), DWORD(buf.size()), &n, nullptr) && n) to.append(buf.data(), n);
+    } catch (const std::exception&) {
+        fine = false;
+    }
     CloseHandle(h);
+    return fine;
+}
+
+// Windows looks for a program in the current folder before it looks in PATH, and that folder can come from
+// somebody else. This looks only in the full paths of PATH. Returns nothing when it is not there.
+std::wstring in_path(const std::wstring& name) {
+    std::wstring all(GetEnvironmentVariableW(L"PATH", nullptr, 0), L'\0');
+    all.resize(all.empty() ? 0 : GetEnvironmentVariableW(L"PATH", all.data(), DWORD(all.size())));
+    for (size_t p = 0; p <= all.size();) {
+        const size_t end = std::min(all.find(L';', p), all.size());
+        std::wstring folder = all.substr(p, end - p);
+        p = end + 1;
+        std::erase(folder, L'"');
+        const std::filesystem::path file = std::filesystem::path(folder) / (name + L".exe");
+        std::error_code e;
+        if (file.is_absolute() && std::filesystem::is_regular_file(file, e)) return file.wstring();
+    }
+    return {};
 }
 
 }  // namespace
@@ -59,6 +112,12 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
     ProcessResult r;
     std::wstring line;
     for (const auto& a : args) line += (line.empty() ? L"" : L" ") + quote(widen(a));
+    std::wstring program = widen(args[0]);
+    if (program.find_first_of(L"/\\:") == std::wstring::npos) program = in_path(program);
+    if (program.empty()) {
+        r.err = "cannot start " + args[0];
+        return r;
+    }
 
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     HANDLE in_r, in_w, out_r, out_w, err_r, err_w;
@@ -77,7 +136,7 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
     si.hStdOutput = out_w;
     si.hStdError = err_w;
     PROCESS_INFORMATION pi{};
-    BOOL ok = CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    BOOL ok = CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
     CloseHandle(in_r);
     CloseHandle(out_w);
     CloseHandle(err_w);
@@ -88,38 +147,44 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
         r.err = "cannot start " + args[0];
         return r;
     }
-    std::thread writer([&] {
-        size_t done = 0;
-        DWORD n = 0;
-        while (done < input.size() &&
-               WriteFile(in_w, input.data() + done, DWORD(std::min<size_t>(input.size() - done, 1 << 20)), &n, nullptr))
-            done += n;
-        CloseHandle(in_w);
-    });
-    std::thread errors([&] { read_all(err_r, r.err); });
-    read_all(out_r, r.out);
-    writer.join();
-    errors.join();
+    const bool fine = talk(
+        [&] {
+            size_t done = 0;
+            DWORD n = 0;
+            while (done < input.size() &&
+                   WriteFile(in_w, input.data() + done, DWORD(std::min<size_t>(input.size() - done, 1 << 20)), &n, nullptr))
+                done += n;
+            CloseHandle(in_w);
+        },
+        [&] { CloseHandle(in_w); }, [&] { return read_all(err_r, r.err); }, [&] { CloseHandle(err_r); },
+        [&] { return read_all(out_r, r.out); }, [&] { CloseHandle(out_r); });
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
-    r.status = int(code);
+    if (fine) r.status = int(code);
+    else r.err = kTooLittle;
     return r;
 }
 
 #else
 namespace {
 
-void read_all(int fd, std::string& to) {
-    std::array<char, 65536> buf;
-    for (;;) {
-        ssize_t n = read(fd, buf.data(), buf.size());
-        if (n > 0) to.append(buf.data(), size_t(n));
-        else if (n == 0 || errno != EINTR) break;
+bool read_all(int fd, std::string& to) {
+    bool fine = true;
+    try {
+        std::array<char, 65536> buf;
+        for (;;) {
+            ssize_t n = read(fd, buf.data(), buf.size());
+            if (n > 0) to.append(buf.data(), size_t(n));
+            else if (n == 0 || errno != EINTR) break;
+        }
+    } catch (const std::exception&) {
+        fine = false;
     }
     close(fd);
+    return fine;
 }
 
 }  // namespace
@@ -162,25 +227,25 @@ ProcessResult run_process(const std::vector<std::string>& args, const std::strin
         r.err = "cannot start " + args[0];
         return r;
     }
-    std::thread writer([&] {
-        size_t done = 0;
-        while (done < input.size()) {
-            ssize_t n = write(in[1], input.data() + done, input.size() - done);
-            if (n > 0) done += size_t(n);
-            else if (errno != EINTR) break;
-        }
-        close(in[1]);
-    });
-    std::thread errors([&] { read_all(err[0], r.err); });
-    read_all(out[0], r.out);
-    writer.join();
-    errors.join();
+    const bool fine = talk(
+        [&] {
+            size_t done = 0;
+            while (done < input.size()) {
+                ssize_t n = write(in[1], input.data() + done, input.size() - done);
+                if (n > 0) done += size_t(n);
+                else if (errno != EINTR) break;
+            }
+            close(in[1]);
+        },
+        [&] { close(in[1]); }, [&] { return read_all(err[0], r.err); }, [&] { close(err[0]); },
+        [&] { return read_all(out[0], r.out); }, [&] { close(out[0]); });
     int e = 0;
     bool not_started = read(failed[0], &e, sizeof e) == sizeof e;
     close(failed[0]);
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
     if (not_started) r.err = "cannot start " + args[0] + ": " + std::strerror(e);
+    else if (!fine) r.err = kTooLittle;
     else r.status = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
     return r;
 }
