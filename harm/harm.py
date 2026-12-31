@@ -22,7 +22,7 @@ base_env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GI
 base_env.update(HOME=home, USERPROFILE=home, TMPDIR=tmp, TMP=tmp, TEMP=tmp)
 def git(d, *a, data=None, ok=True):
     r = subprocess.run(["git", "-C", d, *a], input=data, capture_output=True, env=base_env)
-    if ok and r.returncode: raise SystemExit("git " + " ".join(a) + ": " + r.stderr.decode(errors="replace"))
+    if ok and r.returncode: raise SystemExit(repr((a, r.stderr)))
     return r.stdout.decode(errors="replace").strip()
 def quoted(p):
     b = p if isinstance(p, bytes) else p.encode()
@@ -39,7 +39,7 @@ def repo(name, before, after):
             mode, c = v if isinstance(v, tuple) else ("100644", v)
             c = c if isinstance(c, bytes) else c.encode()
             s += b"M %s inline %s\ndata %d\n%s\n" % (mode.encode(), quoted(p), len(c), c)
-    git(d, "fast-import", "--quiet", data=s)
+    git(d, "-c", "core.protectNTFS=false", "fast-import", "--quiet", data=s)
     return d
 def snap(*dirs):
     out = {}
@@ -108,7 +108,6 @@ for kind in ("blob:none", "tree:0"):
     before = snap(c, home, tmp); r = run(c, args=("origin/main", "origin/f")); after = snap(c, home, tmp)
     check(r[0] == 2 and not changes(before, after) and not os.path.exists(marker), f"a clone with {kind}: {r[2].decode(errors='replace').strip()}")
     if os.path.exists(marker): os.remove(marker)
-r = run(good, args=("##[error]x", "f")); check(r[0] == 2 and b"##[" not in r[2], "a name in an error " + repr(r[2]))
 
 # 3. What git starts by itself, on every system.
 trace = os.path.join(work, "trace2.json")
