@@ -15,8 +15,12 @@ def fresh(name):
     d = os.path.join(work, name)
     if os.path.lexists(d): shutil.rmtree(d, onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
     return d
-def wipe():  # Python stops at files that are read only on Windows
-    for x in os.listdir(tmp): shutil.rmtree(os.path.join(tmp, x), onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
+def wipe():  # Python stops at files that are read only on Windows, and at those that a git still has open for a moment
+    for i in range(50):
+        for x in os.listdir(tmp): shutil.rmtree(os.path.join(tmp, x), onerror=lambda f, p, e: os.chmod(p, 0o700) if os.path.exists(p) else None)
+        if not os.listdir(tmp): return
+        time.sleep(.1)
+    raise SystemExit("temporary files that nobody can remove: " + repr(os.listdir(tmp)))
 home, tmp = os.path.join(work, "home"), os.path.join(work, "temp")
 for d in (home, tmp): os.makedirs(d, exist_ok=True)
 open(os.path.join(home, ".gitconfig"), "w").write("[safe]\n\tdirectory = *\n")
