@@ -73,6 +73,10 @@ int main(int argc, char** argv) {
     set_env("GIT_NO_REPLACE_OBJECTS", "1");
     set_env("GIT_GRAFT_FILE", kNowhere);
     set_env("GIT_INDEX_FILE", kNowhere);
+    // In a clone made with --filter git downloads what is missing, with programs that the settings of the repository can
+    // name. Git 2.41 to 2.44 may not know the first variable. With the second one no way to download is allowed.
+    set_env("GIT_NO_LAZY_FETCH", "1");
+    set_env("GIT_ALLOW_PROTOCOL", "none");
     std::string repo = ".", format = "text";
     bool all = false, direct = false;
     std::vector<std::string> names;

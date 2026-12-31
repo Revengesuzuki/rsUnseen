@@ -76,10 +76,10 @@ stands below the line in `.gitattributes` that closed it. The page leaves out th
 when the name of the file has letters like `ü`. GitHub keeps ten errors, the job summary
 shows up to 100 and the job log all of them. The action needs no token. It
 compiles rsUnseen first, and takes 3 to 14 seconds on Linux and macOS and 17 to 27 on Windows
-for a small change, measured with 0.19.0 to 3.0.1.
+for a small change, measured with 0.19.0 to 0.19.2.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v3.0.2`.
+`Revengesuzuki/rsUnseen@v0.19.3`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.
@@ -202,8 +202,8 @@ depends on the size of the window and on scrolling.
 
 How often an honest change gets an error or a notice:
 
-- The latest 200 merged changes of 30 well known projects, 6,000 in all, were read with 3.0.2. None got an error, 7 got a
-  notice and 779 had something else in the list. 3.0.0 says the same about each of them. These projects had been used before.
+- The latest 200 merged changes of 30 well known projects, 6,000 in all, were read shortly before 0.19.3 came out. None got an error, 7 got a
+  notice and 779 had something else in the list. 0.19.2 says the same about each of them. These projects had been used before.
 - Merged changes of 130 public projects, 25,542 in all, were read with 0.8.0. Four got
   an error. One marks test output, and three are JavaScript files written by hand that
   the page closes because their lines are long. 28 got a notice, and in 24 of them the
@@ -217,7 +217,7 @@ How often an honest change gets an error or a notice:
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page
   guesses the encoding of such a file, and the report only says that a line may have some.
-  3.0.0 lists one more file of that machine, and it is not in UTF-8 either.
+  0.19.2 lists one more file of that machine, and it is not in UTF-8 either.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
   were installed on a Linux machine and had no part in making the rule, read with 0.11.0 and 0.12.0. 11 of them got
   a notice without a reason, all of them translated texts of a browser.
@@ -226,8 +226,12 @@ How often it finds what somebody hides: 210 real changes, hidden in up to 16 way
 all in the report of 0.19.0, and so were 240 source files in twelve disguises each.
 [docs/measurements.md](docs/measurements.md) has the tables.
 
-rsUnseen reads the repository through git and changes nothing in it. It keeps the whole diff in memory. When
-there is too little of it, the check ends with exit code 2.
+rsUnseen reads the repository through git and changes nothing in it. git is the only program that it starts, and it does not use the
+network. In a clone made with `--filter` some files can be missing. The check then ends with exit code 2 and says how to get them.
+While it works there can be a small file called `rsunseen-` and some numbers in the folder for temporary files. It stays there only when somebody stops
+the program at that moment.
+
+It keeps the whole diff in memory. When there is too little of it, the check ends with exit code 2.
 
 With 0.5.0, the report was compared with what the page itself says about 797 files.
 One was different, and that is fixed.

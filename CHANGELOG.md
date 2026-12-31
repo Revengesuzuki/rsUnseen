@@ -1,30 +1,33 @@
 # Changes
 
-**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v3.0.2`.** In these versions a pull request could make its own
+**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v0.19.3`.** In these versions a pull request could make its own
 code run in the step of the action, and change what the check says. On Linux this was fixed in 0.19.2, and on Windows in 0.19.1. With `@main` you
 have the fix already.
 
-## 3.0.2
+**Do you use `v3.0.0`, `v3.0.1` or `v3.0.2`? Change the tag to `v0.19.3` too.** These three came out on 31 December 2026 and were withdrawn on the same day,
+because they had corrections and nothing new. All of it is in 0.19.3.
 
-- Exit code 2 when a long report cannot be written, for example because the disk is full. The program wrote a part of it or nothing, and
-  ended as if all was well. Short reports were right.
-- The same for a Windows console that takes no text. 3.0.1 had this mistake, 3.0.0 not.
-- On Windows, a file such as `web\config.js` in the top folder counted as marked when `web/.gitattributes` had a mark for it that was there before. The check ends
-  with exit code 2 now. It no longer does so because of a `.gitattributes` in some other folder.
-- The README says which version its older numbers come from.
+## 0.19.3
 
-## 3.0.1
+Please update. This version has corrections in how the program works with git. The next change of this file says more about them.
 
-- The report lists lines with the byte AD in more files in Windows-1250 to 1254. The page shows nothing for that byte. It was missed in lines with other letters, when the text had
+- A clone made with `--filter` ends with exit code 2 when files are missing in it, and the program says how to get them. **If your workflow has
+  `filter:` in the checkout step, take that line out.**
+
+The report:
+
+- It lists lines with the byte AD in more files in Windows-1250 to 1254. The page shows nothing for that byte. It was missed in lines with other letters, when the text had
   Polish, Czech or Slovak letters, or quotes and spaces as in printed French, German or Spanish. Pull request #71 shows how the page reads such files.
+- Exit code 2 when a long report cannot be written, for example because the disk is full. The program wrote a part of it or nothing, and
+  ended as if all was well. Short reports were right. The same goes for a Windows console that takes no text.
 - On a Windows console, names with letters outside of ASCII came out as other letters. In files, pipes and GitHub Actions they were right.
 - Exit code 2 on Windows when a changed file has a backslash in its name and there is a `.gitattributes` for it. Git for Windows takes the
   backslash for a folder, so a mark could count for the wrong file.
-- The README starts with what the program is for and one command to try it.
 
-## 3.0.0
+The texts:
 
-- The program does the same as 0.19.2. Two reviews in a row found no mistake, see [measurements.md](docs/measurements.md) for what was tried.
+- The README starts with what the program is for and one command to try it. It says which version its older numbers come from, what the program
+  starts, and what it leaves in the folder for temporary files.
 - The names and meanings of the fields in the JSON report stay until 4.0.0, except for the words of `proof`, see [json-report.md](docs/json-report.md).
 
 ## 0.19.2

@@ -25,6 +25,8 @@ constexpr const char* kNothing = "NUL";
 constexpr const char* kNothing = "/dev/null";
 #endif
 
+constexpr const char* kFiltered = ": files are missing in this clone, as after git clone --filter, and nothing is downloaded here. To get them: git fetch --refetch --no-filter";
+
 std::string first_line(const std::string& s) { return s.substr(0, s.find_first_of("\r\n")); }
 
 // A path that git printed, without the line end.
@@ -137,7 +139,7 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
         if (local_words_.count(word)) throw CheckError(file.string() + " sets " + word + " on this machine only, remove it first");
 
     // The text behind the @@ of a hunk counts for the size of a diff, and nothing puts this one back to its default.
-    if (run_process({"git", "-C", dir_, "config", "--get-regexp", "^diff\\.default\\.x?funcname$"}).status == 0)
+    if (run_process({"git", "--no-pager", "-C", dir_, "config", "--get-regexp", "^diff\\.default\\.x?funcname$"}).status == 0)
         throw CheckError("the settings of git have diff.default.funcname or diff.default.xfuncname, remove it first");
 }
 
@@ -145,12 +147,16 @@ std::string Git::call(std::vector<std::string> args, const std::string& input, c
     // The user's own attributes file says nothing about what GitHub does.
     // On Windows and macOS git sets core.ignoreCase, and marks would then match names that GitHub leaves alone.
     // The two limits are the defaults of git. Lower ones turn files into binary ones and moved files into new ones.
-    std::vector<std::string> all{"git", "-C", dir_, "-c", std::string("core.attributesFile=") + kNothing,
+    // The settings of the repository can name programs for hooks, for its own watcher and for showing output.
+    std::vector<std::string> all{"git", "--no-pager", "-C", dir_, "-c", std::string("core.hooksPath=") + kNothing, "-c", "core.fsmonitor=false",
+                                 "-c", std::string("core.attributesFile=") + kNothing,
                                  "-c", "core.ignoreCase=false", "-c", "diff.suppressBlankEmpty=false",
                                  "-c", "core.bigFileThreshold=512m", "-c", "diff.renameLimit=1000", "-c", "diff.default.binary=auto"};
     all.insert(all.end(), args.begin(), args.end());
     ProcessResult r = run_process(all, input);
     if (r.status != 0) {
+        const bool gone = r.err.find("promisor remote") != std::string::npos || r.err.find("unable to read") != std::string::npos;
+        if (gone && filtered()) throw CheckError(std::string("could not ") + what + kFiltered);
         std::string why = first_line(r.err);
         throw CheckError(std::string("could not ") + what + (why.empty() ? "" : ": " + why));
     }
@@ -391,6 +397,12 @@ std::map<std::string, size_t> Git::mark_lines(const std::string& commit, const s
     return found;
 }
 
+bool Git::filtered() const {
+    return run_process({"git", "--no-pager", "-C", dir_, "config", "--get-regexp", "^remote\\..*\\.promisor$"}).status == 0;
+}
+
+CheckError Git::unreadable(const std::string& id) const { return CheckError("could not read file " + id + (filtered() ? kFiltered : "")); }
+
 std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& ids) const {
     std::map<std::string, std::string> out;
     if (ids.empty()) return out;
@@ -400,12 +412,12 @@ std::map<std::string, std::string> Git::blobs(const std::vector<std::string>& id
     size_t p = 0;
     for (const auto& id : ids) {
         size_t n = text.find('\n', p);
-        if (n == std::string::npos) throw CheckError("could not read file " + id);
+        if (n == std::string::npos) throw unreadable(id);
         const std::string head = text.substr(p, n - p);
         unsigned long long size = 0;
         if (head.compare(0, id.size(), id) != 0 || std::sscanf(head.c_str() + id.size(), " blob %llu", &size) != 1 ||
             size > text.size() - n - 1)
-            throw CheckError("could not read file " + id);
+            throw unreadable(id);
         out[id] = text.substr(n + 1, size_t(size));
         p = n + 1 + size_t(size) + 1;
     }
@@ -428,7 +440,7 @@ void Git::each(const std::set<std::string>& ids, const std::function<void(const 
     for (const auto& id : ids) {
         unsigned long long size = 0;
         if (std::string line; !std::getline(sizes, line) || std::sscanf(line.c_str(), "blob %llu", &size) != 1)
-            throw CheckError("could not read file " + id);
+            throw unreadable(id);
         if (size > largest) continue;
         some.push_back(id);
         if ((sum += size) > 64000000) next();
