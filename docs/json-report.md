@@ -62,3 +62,33 @@ An entry of `since_files`:
 | `added`, `removed` | lines. Both are 0 for a binary file |
 | `both` | the base branch changed the same place. `removed` then counts both sides and the lines of git around them |
 | `unseen` | `items` has an entry for this path |
+
+## With --audit
+
+This report has nothing from above except the fields of an item.
+
+| Field | Meaning |
+| --- | --- |
+| `head` | full id of the last commit |
+| `from` | full id of the commit that the history starts after. Only when there is one |
+| `changes` | how many changes were read |
+| `unseen_changes` | how many of them had something that the page does not show, or may not show |
+| `gone_files` | files with something like that which are gone, or are not like that any more |
+| `files` | the others, the ones that matter most first |
+
+An entry of `files`:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | the file today |
+| `same` | nobody changed the file since the first entry of `items` |
+| `items` | what the pages left out of it. The one that matters most comes first |
+
+An entry of `items` has `kind`, `shown`, `added`, `removed`, `error`, `notice` and `proof` as above, and these:
+
+| Field | Meaning |
+| --- | --- |
+| `commit`, `parent` | full ids. `git diff <parent> <commit>` is the change |
+| `date` | day of the commit, in UTC |
+| `subject` | first line of its message |
+| `path` | the name of the file at that time |
