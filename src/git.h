@@ -31,6 +31,7 @@ struct Change {
     long added = 0;
     long removed = 0;
     bool binary = false;
+    size_t from = 0, to = 0;  // its part of the diff
 
     // Characters in the added lines that the page does not show, see characters.h. Lines that
     // are not in UTF-8 and may have some count too.
@@ -57,7 +58,10 @@ public:
     std::string commit(const std::string& name) const;
     // Two branches that were merged into each other have more than one. This is the newest.
     std::string merge_base(const std::string& a, const std::string& b, size_t* count = nullptr) const;
-    std::vector<Change> changes(const std::string& base, const std::string& head) const;
+    std::vector<Change> changes(const std::string& base, const std::string& head, std::string* diff = nullptr) const;
+
+    // The diff of two files with these ids, as text whatever is in them. An empty id is no file.
+    std::string text_diff(const std::string& old_id, const std::string& new_id) const;
 
     // Every file of that commit.
     void each_file(const std::string& commit, const std::function<void(const std::string& id, const std::string& path)>& found) const;

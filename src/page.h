@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <string>
+
+#include "git.h"
+#include "scan.h"
+
+namespace rsu {
+
+// The changes that the pull request page leaves out, as one HTML file that needs nothing else.
+// Long ones are cut unless all is set, and the page says so. r has to come from scan() with keep.
+std::string html_report(const Git& git, const Report& r, bool all);
+
+// The same change as text, for a Markdown code block. Ends after about so many bytes.
+std::string plain_diff(const Git& git, const Report& r, const Item& i, size_t bytes);
+
+}  // namespace rsu

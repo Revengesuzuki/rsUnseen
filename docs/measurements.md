@@ -3,6 +3,24 @@
 25 to 31 December 2026. The tables name the version they were made with. 3.0.0, 3.0.1 and 3.0.2 were withdrawn, and what they
 corrected is in 0.19.3.
 
+## The page, 1.0.0
+
+Every line on a page was compared with the files that git has, by a program that has nothing in common with rsUnseen.
+
+| | Tried | What turned up |
+| --- | --- | --- |
+| Random changes full of quotes, tags, zero bytes, lines like `@@ -1 +1 @@` and broken letters | 5,329 files, 34,817 lines | nothing in the last run |
+| The latest 120 changes of 12 public projects | 1,440 changes. 128 have a page, with 346 files and 109,678 lines | nothing. The longest took 0.2 s, and the largest page has 1.1 MB |
+| One line of 60 MB, 5 million lines, 20,000 files, and the other repositories of the eighth review | 21 | without `--all` a line of 60 MB made a page of 60 MB, so a line is cut after 100,000 bytes now |
+| The same files with programs, tags and commands of GitHub in their names | 16 | nothing |
+
+A short file with a few zero bytes counted as one without text at first. A file that was open before is always printed as text now.
+A long line also lost characters without width in the part that stayed the same, although the report counts them. That part is printed now.
+
+The checks for harm of the eighth review ran again with this version on all three systems, with the page as well, and nothing turned up. The code
+of the page was broken on purpose in 45 ways. The tests noticed 30, and the ones about lengths and codes got six more checks after that. The other changes were read.
+Nobody has tried yet how the page opens in a browser from GitHub. It was looked at as a file.
+
 ## Eighth review, 0.19.3
 
 The question was whether the program can do any harm: change files, start something, use the network, hang or leave something behind. Repositories

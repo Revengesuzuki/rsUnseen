@@ -1,11 +1,20 @@
 # Changes
 
-**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v0.19.3`.** In these versions a pull request could make its own
+**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v1.0.0`.** In these versions a pull request could make its own
 code run in the step of the action, and change what the check says. On Linux this was fixed in 0.19.2, and on Windows in 0.19.1. With `@main` you
 have the fix already.
 
-**Do you use `v3.0.0`, `v3.0.1` or `v3.0.2`? Change the tag to `v0.19.3` too.** These three came out on 31 December 2026 and were withdrawn on the same day,
-because they had corrections and nothing new. All of it is in 0.19.3.
+**Do you use `v3.0.0`, `v3.0.1` or `v3.0.2`? Change the tag to `v1.0.0` too.** These three came out on 31 December 2026 and were withdrawn on the same day,
+because they had corrections and nothing new. All of it is in 0.19.3 and later.
+
+## 1.0.0
+
+- New: `--format html` writes one page with the changes themselves that the pull request page leaves out. Until now the report had only the names of the files. The page
+  prints the changed part of a very long line, codes in place of characters that nobody can see, and the text of a file that only a zero byte makes binary.
+- The job summary of the action has the lines behind each error and each notice, up to 20 files with 20,000 bytes each.
+- The action writes the page to `${{ runner.temp }}/rsunseen.html`. The README has the step that keeps it.
+
+The list of files, the errors, the notices, the exit codes and the JSON report are the same as with 0.19.3.
 
 ## 0.19.3
 

@@ -37,6 +37,8 @@ const Group kGroups[] = {
     {Kind::PastLimit, Shown::Closed, "Past the 3,000 files the page lists"},
 };
 
+constexpr size_t kBlocks = 20;  // changes in the job summary
+
 constexpr const char* kNotice = "New files that may take the place of removed or moved ones";
 
 std::vector<const Item*> pick(const Report& r, const Group& g) {
@@ -49,15 +51,6 @@ std::vector<const Item*> pick(const Report& r, const Group& g) {
 std::string change(const Item& i) {
     if (i.kind == Kind::Binary || i.kind == Kind::Submodule || (i.kind != Kind::Deleted && i.added + i.removed == 0)) return "";
     return "+" + std::to_string(i.added) + " -" + std::to_string(i.removed);
-}
-
-std::string summary(const Report& r) {
-    if (r.files == 0) return "No files changed.";
-    if (r.items.empty())
-        return (r.files == 1 ? "The only changed file is" : "All " + std::to_string(r.files) + " changed files are") +
-               " open on the page, going by the rules this tool knows.";
-    return std::to_string(r.unseen_files) + " of " + std::to_string(r.files) +
-           (r.files == 1 ? " changed file has" : " changed files have") + " something the page does not show, or may not show.";
 }
 
 std::string many(const Report& r) {
@@ -157,6 +150,15 @@ std::string without_commands(const std::string& text) {
     return "::stop-commands::" + token + "\n" + text + "::" + token + "::\n";
 }
 
+std::string summary(const Report& r) {
+    if (r.files == 0) return "No files changed.";
+    if (r.items.empty())
+        return (r.files == 1 ? "The only changed file is" : "All " + std::to_string(r.files) + " changed files are") +
+               " open on the page, going by the rules this tool knows.";
+    return std::to_string(r.unseen_files) + " of " + std::to_string(r.files) +
+           (r.files == 1 ? " changed file has" : " changed files have") + " something the page does not show, or may not show.";
+}
+
 std::string visible(const std::string& s) {
     std::string o;
     char b[16];
@@ -242,7 +244,15 @@ std::string json_report(const Report& r) {
     return o + (r.items.empty() ? "]\n}\n" : "\n  ]\n}\n");
 }
 
-std::string markdown_report(const Report& r) {
+// The lines go into a block of code. The fence is longer than any row of ` in them.
+static std::string block(const Item& i, const std::string& lines) {
+    size_t most = 2, now = 0;
+    for (const char c : lines) now = c == '`' ? now + 1 : 0, most = std::max(most, now);
+    const std::string fence(most + 1, '`');
+    return "\n<details open><summary>" + code(i.path) + "</summary>\n\n" + fence + "diff\n" + lines + fence + "\n\n</details>\n";
+}
+
+std::string markdown_report(const Report& r, const std::function<std::string(const Item&)>& diff) {
     const size_t limit = 100, enough = 700000;  // GitHub drops a summary of more than 1 MiB
     std::string o = "### rsUnseen\n\n" + summary(r) + "\n";
     if (std::string m = many(r); !m.empty()) o += "\n" + m + "\n";
@@ -258,16 +268,28 @@ std::string markdown_report(const Report& r) {
         }
         if (v.size() > i) o += "\n" + (i ? "and "s : ""s) + std::to_string(v.size() - i) + " more in the job log\n";
     };
+    size_t blocks = 0;
+    const auto show = [&](const std::vector<const Item*>& v) {
+        for (const Item* i : v) {
+            if (!diff || blocks == kBlocks) return;
+            const std::string lines = diff(*i);
+            if (lines.empty() || o.size() + 2 * lines.size() > enough / 2) continue;
+            o += block(*i, lines);
+            ++blocks;
+        }
+    };
     std::vector<const Item*> bad;
     for (const Item& i : r.items)
         if (i.hidden_here) bad.push_back(&i);
     if (!bad.empty()) {
         o += "\n#### Changed and closed by the same pull request: " + std::to_string(bad.size()) + "\n";
         table(bad);
+        show(bad);
     }
     if (const auto v = r.notices(); !v.empty()) {
         o += "\n#### " + std::string(kNotice) + ": " + std::to_string(v.size()) + "\n";
         table(v);
+        show(v);
     }
     for (const Group& g : kGroups) {
         const auto v = pick(r, g);

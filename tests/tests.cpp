@@ -32,6 +32,7 @@
 #include "drawn.h"
 #include "generated.h"
 #include "lockfile.h"
+#include "page.h"
 #include "report.h"
 #include "scan.h"
 
@@ -1785,6 +1786,104 @@ static void surroundings(const std::string& exe) {
 }
 
 // Git for Windows takes a backslash in a name for a folder, and the page does not.
+// The page with the changes themselves, and the ones in the job summary.
+static void pages(const std::string& exe) {
+    Repo repo("pages");
+    std::string mini;
+    for (int i = 0; i < 3000; ++i) mini += "function f" + std::to_string(i) + "(a){return a*" + std::to_string(i) + "}";
+    std::string changed = mini;
+    changed.insert(changed.find("return a*1500}"), "evil(a);");
+    std::string many, more;
+    for (int i = 0; i < 4000; ++i) many += "line " + std::to_string(i) + "\n", more += "row " + std::to_string(i) + "\n";
+    const Tree old{{"a.js", {"let host = 'a.example';\nlet b = 2;\n"}}, {"zero.js", {"let x = 1;\n"}}, {"dist/x.min.js", {mini + "\n"}}, {"long.js", {many}}, {"gone.js", {"let gone = 1;\n"}},
+                   {"data.bin", {std::string(800, '\1') + '\0'}}, {"seen.txt", {"1\n"}}};
+    const Tree now{{"a.js", {"let host = 'b.example';\nlet b = 2;\n"}}, {"zero.js", {"let x = 7; //"s + std::string(40, '\0') + "\n"}}, {"dist/x.min.js", {changed + "\n"}}, {"long.js", {more}},
+                   {"data.bin", {std::string(900, '\2') + '\0'}}, {"seen.txt", {"2\n"}}, {"run.sh", {"#!/bin/sh\n", "100755"}}, {"<script>.js", {"x\xE2\x80\x8By ``` \xC3\xBC\n"}},
+                   {".gitattributes", {"a.js linguist-generated\nlong.js linguist-generated\n"}}};
+    const std::string before = repo.commit(old), after = repo.commit(now, before);
+    const auto run = [&](std::vector<std::string> more_options) {
+        more_options.insert(more_options.begin(), {exe, "--repo", repo.dir.string()});
+        more_options.insert(more_options.end(), {before, after});
+        return rsu::run_process(more_options);
+    };
+    const auto r = run({"--format", "html"});
+    const std::string& p = r.out;
+    const auto in = [&](const std::string& s, const std::string& what) { check(p.find(s) != std::string::npos, "the page has " + what); };
+    check(r.status == 1 && r.err.empty(), "the page has the exit code of the report");
+    in("let host = &#39;<b>a</b>.example&#39;;", "the old line");
+    in("let host = &#39;<b>b</b>.example&#39;;", "the new line with its changed part");
+    in("<mark>\\x00</mark>", "a zero byte");
+    in("bytes that are the same before and after]</u>", "a note in place of a long part");
+    in("<b>evil(a);</b>return a*1500}", "the small change in a long line");
+    in("<code>&lt;script&gt;.js</code>", "a name with the signs of HTML");
+    in("x<mark>\\u200b</mark>y ``` &#252;", "a character without width");
+    in("let gone = 1;", "the content of a deleted file");
+    in("This file has no text, or more than 4 MB.", "a word about a file without text");
+    in("#!/bin/sh", "the new program");
+    in("more lines of this change are not here.", "a word about lines that did not fit");
+    check(p.find("seen.txt") == std::string::npos, "a file that is open on the pull request page is not in it");
+    check(p.find("<script") == std::string::npos && p.find("http") == p.find("http-equiv") && p.find("http", p.find("http-equiv") + 1) == std::string::npos, "no program and no address in the page");
+    check(std::all_of(p.begin(), p.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80 && (c >= ' ' || c == '\n'); }), "only ASCII in the page");
+    const std::string whole = run({"--format", "html", "--all"}).out;
+    check(whole.find("<b>row</b> 3999") != std::string::npos && whole.find("<b>line</b> 3999") != std::string::npos && whole.find("not here") == std::string::npos, "--all prints every line");
+    check(p.size() < whole.size() && p.find("<b>line</b> 2000") != std::string::npos && p.find("<b>row</b> 3999") == std::string::npos, "without it the page is shorter");
+
+    // One line that is too long, with a letter of two bytes where it is cut.
+    const std::string wide = repo.commit({{"a.js", {std::string(99999, 'x') + "\xC3\xBC" + std::string(70000, 'y') + "END\n"}}, {".gitattributes", {"a.js linguist-generated\n"}}}, before);
+    const auto cut = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", before, wide}), full = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", "--all", before, wide});
+    check(cut.out.find("x<u class=cut>[70005 more bytes of this line are not here. --all prints them]</u>") != std::string::npos && cut.out.find("yEND") == std::string::npos, "a line that is cut says so");
+    // Exactly these parts of a long line stay, on the page and in the job summary.
+    const size_t at = mini.find("return a*1500}");
+    const std::string note = " bytes that are the same before and after]", front = "[" + std::to_string(at - 160) + note, back = "[" + std::to_string(mini.size() - at - 160) + note;
+    in("<td>+<td><u>" + front + "</u>" + mini.substr(at - 160, 160) + "<b>evil(a);</b>" + mini.substr(at, 160) + "<u>" + back + "</u>\n", "160 letters on both sides of a change");
+    in("<tr class=r><td>1<td><td>-<td><u>" + front + "</u>" + mini.substr(at - 160, 320) + "<u>" + back + "</u>\n", "the same part of the old line");
+    in("<p class=cut>5001 more lines of this change are not here.", "the number of lines that did not fit");
+    const std::string m1 = repo.commit({{"m.js", {mini + "\n"}}}), m2 = repo.commit({{"m.js", {changed + "\n"}}}, m1);
+    const rsu::Git reader(repo.dir.string());
+    const rsu::Report long_line = rsu::scan(reader, m1, m2, true);
+    check(long_line.items.size() == 1 && rsu::plain_diff(reader, long_line, long_line.items[0], 20000) ==
+              "@@ -1 +1 @@\n-" + front + mini.substr(at - 160, 320) + back + "\n+" + front + mini.substr(at - 160, 160) + "evil(a);" + mini.substr(at, 160) + back + "\n",
+          "a long line in the job summary, got\n" + rsu::plain_diff(reader, long_line, long_line.items.at(0), 20000).substr(0, 2000));
+    // The page has a code for every sign that changes the text around it. Only the parts with such a character are printed.
+    const std::string s1 = repo.commit({{"s.txt", {rows(60, 20)}}}), s2 = repo.commit({{"s.txt", {"open\n" + rows(60, 20) + "a\xE2\x80\x8B\xEF\xBF\xB9\xE2\x81\xA6\xE2\x80\xAE\x7F\n"}}}, s1);
+    const std::string signs = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", s1, s2}).out;
+    check(signs.find("a<mark>\\u200b</mark><mark>\\ufff9</mark><mark>\\u2066</mark><mark>\\u202e</mark><mark>\\x7f</mark>\n") != std::string::npos && signs.find("<td>open") == std::string::npos, "signs that change the text, got\n" + signs.substr(signs.find("<h1>")));
+
+    // The report counts a character in the part that is the same, so the page has to show it.
+    const std::string pad(2000, 'x'), quiet = pad + "\xE2\x80\x8B" + pad;
+    const std::string k1 = repo.commit({{"k.js", {quiet + "1\n"}}}), k2 = repo.commit({{"k.js", {quiet + "2\n"}}}, k1);
+    check(rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", k1, k2}).out.find("x<mark>\\u200b</mark>x") != std::string::npos, "a character in the part of a line that stayed the same");
+    check(full.out.find("x&#252;y") != std::string::npos && full.out.find("yEND") != std::string::npos, "--all prints the whole line");
+
+    const fs::path summary = repo.dir / "summary.md";
+    set_env("GITHUB_STEP_SUMMARY", summary.string());
+    const auto g = run({"--format", "github"});
+    set_env("GITHUB_STEP_SUMMARY", "");
+    std::ifstream file(summary, std::ios::binary);
+    const std::string s{std::istreambuf_iterator<char>(file), {}};
+    check(g.status == 1 && s.find("```diff\n@@ -1,2 +1,2 @@\n-let host = 'a.example';\n+let host = 'b.example';\n let b = 2;\n```\n") != std::string::npos, "an error with its lines in the job summary, got\n" + s.substr(0, 3000));
+    check(s.find("+let x = 7; //\\x00\\x00") != std::string::npos && s.find("more lines are not here]\n```") != std::string::npos, "a zero byte and a long change in the job summary");
+    check(s.find("evil(a)") == std::string::npos, "no lines for the rest");
+    // Rows of ` in a change do not end the block of code.
+    const std::string fence = rsu::markdown_report(rsu::scan(rsu::Git(repo.dir.string()), before, after), [](const rsu::Item&) { return "+````\n"s; });
+    check(fence.find("\n`````diff\n+````\n`````\n") != std::string::npos, "a longer fence around rows of `");
+
+    // Nothing to show, CR LF, a missing line end, a link, a moved file and one that becomes a link.
+    const std::string b2 = repo.commit({{"w.svg", {"<a/>\r\n<b/>\r\n"}}, {"m.svg", {"<a/>\n<b/>\n"}}, {"n.svg", {"x"}}, {"t", {"text\n"}}, {"old/x.sh", {rows(30, 40)}}});
+    const std::string a2 = repo.commit({{"w.svg", {"<a/>\r\n<c/>\r\n"}}, {"m.svg", {"<a/>\n<b/>\r\n"}}, {"n.svg", {"y"}}, {"t", {"target", "120000"}}, {"new/x.sh", {rows(30, 40), "100755"}}}, b2);
+    const auto q = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", b2, a2});
+    const auto has = [&](const std::string& t, const std::string& what) { check(q.out.find(t) != std::string::npos, "the second page has " + what); };
+    has("Every line ends with CR LF.", "a word about CR LF");
+    has("&lt;b/&gt;<b><mark>\\x0d</mark></b>", "a line end that changed");
+    has("No newline at end of file", "a missing line end");
+    has("<td>text\n", "the text that became a link");
+    has("<td>target\n", "the target of the link");
+    has("<span>from</span> <code>old/x.sh</code>", "the old name");
+    has("No line of the file changed.", "a file that only moved");
+    const auto none = rsu::run_process({exe, "--repo", repo.dir.string(), "--format", "html", b2, b2});
+    check(none.status == 0 && none.out.find("No files changed.") != std::string::npos, "a page about nothing");
+}
+
 // Hooks and settings of the repository that name a program. The report does not need any of them.
 static void no_programs(const std::string& exe) {
     Repo repo("no-programs");
@@ -2816,7 +2915,7 @@ int main(int argc, char** argv) {
         {lock_files},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
-         names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, [&] { no_programs(exe); }, [&] { no_download(exe); }, backslashes,
+         names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, [&] { pages(exe); }, [&] { no_programs(exe); }, [&] { no_download(exe); }, backslashes,
 #ifdef _WIN32
          [&] { windows(exe); },
 #endif

@@ -31,6 +31,12 @@ jobs:
       - name: Run the action on this pull request
         if: github.event_name == 'pull_request'
         uses: ./
+      - name: Keep the page
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/rsunseen.html
+          archive: false
   other:
     if: inputs.system == 'windows' || inputs.system == 'macos'
     runs-on: ${{ inputs.system == 'windows' && 'windows-2022' || 'macos-15' }}
@@ -51,3 +57,9 @@ jobs:
         with:
           base: HEAD~1
           head: HEAD
+      - name: Keep the page
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/rsunseen.html
+          archive: false
