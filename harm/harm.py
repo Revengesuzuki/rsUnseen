@@ -100,6 +100,16 @@ check(not changes(before, after), f"nothing changes in it {changes(before, after
 check(not os.path.exists(marker), "nothing of it was started" + (open(marker).read() if os.path.exists(marker) else ""))
 sub = os.path.join(d, "a b"); r = run(".", cwd=sub); check(r[0] == 1 and not os.path.exists(marker), "started in a folder of it")
 
+# A clone without all files, and a name in an error.
+git(good, "config", "uploadpack.allowFilter", "true")
+for kind in ("blob:none", "tree:0"):
+    c = fresh("filtered"); git(good, "clone", "-q", "--no-checkout", "--filter=" + kind, "file://" + ("/" if WIN else "") + good.replace("\\", "/"), c)
+    git(c, "config", "remote.origin.url", "ssh://nobody@example.invalid/x"); git(c, "config", "core.sshCommand", program)
+    before = snap(c, home, tmp); r = run(c, args=("origin/main", "origin/f")); after = snap(c, home, tmp)
+    check(r[0] == 2 and not changes(before, after) and not os.path.exists(marker), f"a clone with {kind}: {r[2].decode(errors='replace').strip()}")
+    if os.path.exists(marker): os.remove(marker)
+r = run(good, args=("##[error]x", "f")); check(r[0] == 2 and b"##[" not in r[2], "a name in an error " + repr(r[2]))
+
 # 3. What git starts by itself, on every system.
 trace = os.path.join(work, "trace2.json")
 if os.path.exists(trace): os.remove(trace)
@@ -130,7 +140,7 @@ try:
     check(run(top, "--format", "json")[:2] == want["json"], "a link to .git")
 except OSError as e: print("        no links here:", e)
 ro = fresh("read only"); shutil.copytree(good, ro, symlinks=True)
-if WIN: subprocess.run(["icacls", ro, "/inheritance:r", "/grant", "*S-1-1-0:(OI)(CI)RX", "/T", "/Q"], capture_output=True)
+if WIN: subprocess.run(["icacls", ro, "/deny", "*S-1-1-0:(OI)(CI)(WD,AD,WEA,WA,DE,DC)", "/Q"], capture_output=True)
 else:
     for p, ds, fs in os.walk(ro, topdown=False):
         for n in fs: os.chmod(os.path.join(p, n), 0o444)
