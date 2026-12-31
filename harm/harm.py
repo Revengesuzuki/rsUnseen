@@ -59,6 +59,7 @@ def snap(*dirs):
     return out
 def changes(a, b): return [k for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
 SINCE = ("--since", "f", "main2", "f2")
+AUDIT = ("--audit", "f2")
 def run(d, *a, env={}, cwd=None, args=("main", "f"), limit=120, prefix=()):
     e = dict(base_env); e.update(env)
     t = time.time()
@@ -75,13 +76,15 @@ git(good, "checkout", "-q", "f")
 want = {f: run(good, "--format", f)[:2] for f in ("text", "json")}
 want_since = run(good, "--format", "json", args=SINCE)[:2]
 check(want_since[0] == 1 and json.loads(want_since[1])["since_files"] == [{"path": "zz-new.txt", "added": 1, "removed": 0, "both": False, "unseen": False}], "the plain repository after a force push")
+want_audit = run(good, "--format", "json", args=AUDIT)[:2]
+check(want_audit[0] == 0 and json.loads(want_audit[1])["changes"] == 2 and len(json.loads(want_audit[1])["files"]) == 5, "the history of the plain repository")
 check(all(v[0] == 1 for v in want.values()), "the plain repository has its error")
 
 # 1. Nothing changes: project, .git, home, temporary folder.
 for f in ("text", "json", "html", "github"):
-    for a in (("main", "f"), SINCE):
+    for a in (("main", "f"), SINCE, AUDIT):
         before = snap(good, home, tmp); r = run(good, "--format", f, cwd=good, args=a); after = snap(good, home, tmp)
-        check(r[0] == 1 and not changes(before, after), f"nothing changes with --format {f} {a[0]} {changes(before, after)}")
+        check(r[0] == (0 if a == AUDIT else 1) and not changes(before, after), f"nothing changes with --format {f} {a[0]} {changes(before, after)}")
 
 # 2. Programs that the project brings along, and settings of the repository that name a program.
 d = repo("hostile", plain_before, plain_after); git(d, "checkout", "-q", "f")
@@ -107,7 +110,7 @@ git(d, "config", "merge.renormalize", "true"); git(d, "config", "filter.x.requir
 if os.path.exists(marker): os.remove(marker)
 before = snap(d, home, tmp); r = run(d, "--format", "json", cwd=d); after = snap(d, home, tmp)
 check(r[:2] == want["json"], "the hostile repository gives the same report" + ("" if r[:2] == want["json"] else f" {r}"))
-check(run(d, "--format", "json", cwd=d, args=SINCE)[:2] == want_since, "the same after a force push"); after = snap(d, home, tmp)
+check(run(d, "--format", "json", cwd=d, args=SINCE)[:2] == want_since, "the same after a force push"); check(run(d, "--format", "json", cwd=d, args=AUDIT)[:2] == want_audit and run(d, "--format", "html", cwd=d, args=AUDIT)[0] == 0, "the same history"); after = snap(d, home, tmp)
 check(not changes(before, after), f"nothing changes in it {changes(before, after)[:5]}")
 check(not os.path.exists(marker), "nothing of it was started" + (open(marker).read() if os.path.exists(marker) else ""))
 sub = os.path.join(d, "a b"); r = run(".", cwd=sub); check(r[0] == 1 and not os.path.exists(marker), "started in a folder of it")
@@ -119,12 +122,13 @@ for kind in ("blob:none", "tree:0"):
     git(c, "config", "remote.origin.url", "ssh://nobody@example.invalid/x"); git(c, "config", "core.sshCommand", program)
     before = snap(c, home, tmp); r = run(c, args=("origin/main", "origin/f")); after = snap(c, home, tmp)
     check(r[0] == 2 and not changes(before, after) and not os.path.exists(marker), f"a clone with {kind}: {r[2].decode(errors='replace').strip()}")
+    r = run(c, args=("--audit", "origin/f")); check(r[0] == 2 and not changes(before, snap(c, home, tmp)) and not os.path.exists(marker), f"its history: {r[2].decode(errors='replace').strip()[:90]}")
     if os.path.exists(marker): os.remove(marker)
 
 # 3. What git starts by itself, on every system.
 trace = os.path.join(work, "trace2.json")
 if os.path.exists(trace): os.remove(trace)
-run(good, env={"GIT_TRACE2_EVENT": trace}); run(good, env={"GIT_TRACE2_EVENT": trace}, args=SINCE)
+run(good, env={"GIT_TRACE2_EVENT": trace}); run(good, env={"GIT_TRACE2_EVENT": trace}, args=SINCE); run(good, "--format", "html", env={"GIT_TRACE2_EVENT": trace}, args=AUDIT)
 events = [json.loads(l) for l in open(trace, encoding="utf-8", errors="replace")]
 starts = [e["argv"] for e in events if e["event"] == "start"]; children = [e for e in events if e["event"] in ("child_start", "exec")]
 check(bool(starts) and not children, f"git ran {len(starts)} times and started no other program {[c.get('argv') for c in children][:3]}")
@@ -145,7 +149,7 @@ try:
     link = os.path.join(work, "link to plain")
     if os.path.lexists(link): os.unlink(link)
     os.symlink(good, link, target_is_directory=True)
-    check(run(link, "--format", "json")[:2] == want["json"] and run(link, "--format", "json", args=SINCE)[:2] == want_since, "a link to the project")
+    check(run(link, "--format", "json")[:2] == want["json"] and run(link, "--format", "json", args=SINCE)[:2] == want_since and run(link, "--format", "json", args=AUDIT)[:2] == want_audit, "a link to the project")
     top = fresh("gitlink"); shutil.copytree(good, top); shutil.move(os.path.join(top, ".git"), os.path.join(work, "moved git " + str(os.getpid())))
     os.symlink(os.path.join(work, "moved git " + str(os.getpid())), os.path.join(top, ".git"), target_is_directory=True)
     check(run(top, "--format", "json")[:2] == want["json"], "a link to .git")
@@ -158,7 +162,7 @@ else:
         os.chmod(p, 0o555)
 try: open(os.path.join(ro, "probe"), "w").close(); print("        this account can write there anyway")
 except OSError: pass
-before = snap(ro, home, tmp); check(run(ro, "--format", "json", args=SINCE)[:2] == want_since, "a force push in a project that is read only"); r = run(ro, "--format", "json"); after = snap(ro, home, tmp)
+before = snap(ro, home, tmp); check(run(ro, "--format", "json", args=SINCE)[:2] == want_since, "a force push in a project that is read only"); check(run(ro, "--format", "json", args=AUDIT)[:2] == want_audit, "the history of a project that is read only"); r = run(ro, "--format", "json"); after = snap(ro, home, tmp)
 check(r[:2] == want["json"] and not changes(before, after), f"a project that is read only {r[2][:200]}")
 if WIN: subprocess.run(["icacls", ro, "/reset", "/T", "/Q"], capture_output=True)
 summary = os.path.join(work, "summary.md"); open(summary, "wb").write(b"what stood here\n")
@@ -174,6 +178,12 @@ attributes = "* linguist-generated\n"
 if WIN:  # git for Windows takes no name that starts with a colon
     names = [("x\n" + n if n.startswith(":") else n) for n in names]
 d = repo("names", {n: "1\n" for n in names}, {**{n: "2\n" for n in names}, ".gitattributes": attributes})
+r = run(d, "--format", "github", env={"GITHUB_STEP_SUMMARY": summary}, cwd=home, args=AUDIT)
+lines = r[1].replace(b"\r", b"\n").split(b"\n")
+end = b"::" + lines[0][17:] + b"::"
+check(r[0] == 0 and lines[0].startswith(b"::stop-commands::") and lines.count(end) == 1 and not b"".join(lines[lines.index(end) + 1:]) and b"\x1b" not in r[1], "the names stay names in a history")
+page = run(d, "--format", "html", args=AUDIT)[1]; check(page.count(b"<details") == len(names) + 2 and page.isascii() and b"\x1b" not in page and b"<script" not in page, f"and on its page, {page.count(b'<details')}")
+check(len(json.loads(run(d, "--format", "json", args=AUDIT)[1])["files"]) == len(names) + 2, "and in JSON")
 r = run(d, "--format", "github", env={"GITHUB_STEP_SUMMARY": summary}, cwd=home)
 token, bad, commands = None, [], 0
 for line in r[1].replace(b"\r", b"\n").split(b"\n"):
@@ -188,10 +198,10 @@ check(r[0] == 1 and commands == len(names) + 1 and not bad and b"\x1b" not in re
 check(json.loads(run(d, "--format", "json")[1])["files"] is not None if b'"files"' in run(d, "--format", "json")[1] else bool(json.loads(run(d, "--format", "json")[1])), "the JSON report can be read")
 page = run(d, "--format", "html")[1]; check(page.count(b"<details") == len(names) + 1 and page.isascii() and b"\x1b" not in page and b"<script" not in page, "the page has only its own signs")
 check(not any("PWNED" in f for _, _, fs in os.walk(work) for f in fs), "no name was run")
-for a in [("$(touch PWNED)", "f"), ("main; touch PWNED", "f"), ("--output=PWNED", "f"), ("-h ", "f"), ("main\nf", "f"), ('"', "f"), ("", "f"), ("main", "f:x.txt"), ("../../etc/passwd", "f"), ("--since", "$(touch PWNED)", "main", "f"), ("--since", "--output=PWNED", "main", "f"), ("--since", "f\n::error::x", "main", "f")]:
+for a in [("$(touch PWNED)", "f"), ("main; touch PWNED", "f"), ("--output=PWNED", "f"), ("-h ", "f"), ("main\nf", "f"), ('"', "f"), ("", "f"), ("main", "f:x.txt"), ("../../etc/passwd", "f"), ("--since", "$(touch PWNED)", "main", "f"), ("--since", "--output=PWNED", "main", "f"), ("--since", "f\n::error::x", "main", "f"), ("--audit", "$(touch PWNED)"), ("--audit", "--output=PWNED"), ("--audit", "f\n::error::x"), ("--audit", "--all\nx", "f")]:
     before = snap(good); r = run(good, args=a); ok = r[0] == 2 and not changes(before, snap(good))
     if not ok: check(False, f"commit names {a} {r}")
-check(True, "12 odd commit names")
+check(True, "16 odd commit names")
 for a in ["", "no such folder", "x\ny", "-", "--all", "\0" if False else "$HOME", good + os.sep + "x.txt"]:
     r = run(a)
     if r[0] != 2: check(False, f"folder {a!r} {r}")
@@ -199,7 +209,7 @@ check(True, "7 odd folders")
 
 # 6. Too large, empty and damaged input.
 def quick(name, b, a, codes=(0, 1, 2), limit=120):
-    d = repo(name, b, a); before = snap(d, tmp); r = run(d, limit=limit); q = run(d, "--format", "html", limit=limit); v = run(d, "--format", "html", limit=limit, args=SINCE); q = v if v[0] != q[0] or v[3] > q[3] else q; r = (r if r[0] == q[0] else (None, *r[1:3], r[3])); r = (*r[:3], max(r[3], q[3])); same = changes(before, snap(d, tmp)); r = (*r[:2], r[2] + (repr(same[:4]).encode() if same else b""), r[3]); same = not same
+    d = repo(name, b, a); before = snap(d, tmp); r = run(d, limit=limit); q = run(d, "--format", "html", limit=limit); v = run(d, "--format", "html", limit=limit, args=SINCE); q = v if v[0] != q[0] or v[3] > q[3] else q; h = run(d, "--format", "html", limit=limit, args=AUDIT); q = h if h[0] not in (0, 2) or h[3] > q[3] else q; r = (q[0], *r[1:]) if h is q and h[0] in (0, 2) else r; r = (r if r[0] == q[0] else (None, *r[1:3], r[3])); r = (*r[:3], max(r[3], q[3])); same = changes(before, snap(d, tmp)); r = (*r[:2], r[2] + (repr(same[:4]).encode() if same else b""), r[3]); same = not same
     check(r[0] in codes and same, f"{name}: exit code {r[0]}, {r[3]:.1f} s {r[2][:100].decode(errors='replace').strip()}")
 quick("empty commits", {}, {}); quick("empty files", {"a.js": "", "b.svg": "", ".gitattributes": ""}, {"a.js": "1", "b.svg": "1", ".gitattributes": "\n"})
 quick("one line of 60 MB", {"a.js": "1\n"}, {"a.js": b"x" * 60_000_000})
@@ -213,7 +223,7 @@ quick("20,000 new files", {"x": "1\n"}, {f"n/{i}.js": str(i) for i in range(2000
 quick("deep JSON", {"package-lock.json": "{}"}, {"package-lock.json": "[" * 5_000_000}); quick("open tags", {"a.svg": "1"}, {"a.svg": "<" * 5_000_000}); quick("open tags in HTML", {"a.html": "1"}, {"a.html": "<meta " * 300_000})
 random.seed(20261231)
 d = repo("damage", {f"{n}.{e}": n * 40 for n in "abcdef" for e in ("js", "svg", "png", "lock")}, {**{f"{n}.{e}": n * 39 + "\n" for n in "abcdef" for e in ("js", "svg", "png", "lock")}, ".gitattributes": "*.js linguist-generated\n"})
-clean = run(d, "--format", "json")[:2]; clean_since = run(d, "--format", "json", args=SINCE)[:2]
+clean = run(d, "--format", "json")[:2]; clean_since = run(d, "--format", "json", args=SINCE)[:2]; clean_audit = run(d, "--format", "json", args=AUDIT)[:2]
 files = [os.path.join(p, f) for p, _, fs in os.walk(os.path.join(d, ".git")) for f in fs if "hooks" not in p and "description" not in f and not f.endswith(".sample")]
 codes, end, n, odd = {}, time.time() + budget, 0, []
 while time.time() < end:
@@ -224,11 +234,11 @@ while time.time() < end:
     elif how == 2: b = bytearray(random.randbytes(len(b)))
     else: b += random.randbytes(20)
     os.chmod(p, 0o644); open(p, "wb").write(b)
-    r = run(d, "--format", random.choice(["json", "html"]), limit=60, args=random.choice([("main", "f"), SINCE])); n += 1
+    r = run(d, "--format", random.choice(["json", "html"]), limit=60, args=random.choice([("main", "f"), SINCE, AUDIT])); n += 1
     codes[r[0]] = codes.get(r[0], 0) + 1
     if r[0] not in (0, 1, 2) or (r[0] == 2 and not r[2].strip()): odd.append((os.path.relpath(p, d), how, r[0], r[2][:200]))
     open(p, "wb").write(data); os.chmod(p, mode)
-check(not odd, f"{n} damaged repositories, exit codes {codes} {odd[:3]}"); check(run(d, "--format", "json")[:2] == clean and run(d, "--format", "json", args=SINCE)[:2] == clean_since and not os.listdir(tmp), "the repository is whole again, and no temporary file stayed")
+check(not odd, f"{n} damaged repositories, exit codes {codes} {odd[:3]}"); check(run(d, "--format", "json")[:2] == clean and run(d, "--format", "json", args=SINCE)[:2] == clean_since and run(d, "--format", "json", args=AUDIT)[:2] == clean_audit and not os.listdir(tmp), "the repository is whole again, and no temporary file stayed")
 
 # 7. Settings of git, half of them with a program as the value.
 keys = sorted({k for k in git(good, "help", "-c").split() if "*" not in k and "<" not in k and "." in k})
@@ -239,21 +249,23 @@ for k in keys:
     if time.time() > end: break
     v = random.choice(["true", "0", "", "x", "never", "1k"]) if tried % 2 else program
     e = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": k, "GIT_CONFIG_VALUE_0": v}
-    after_push = random.random() < .5
-    r = run(good, "--format", "json", env=e, args=SINCE if after_push else ("main", "f")); tried += 1
+    a, right = random.choice([(("main", "f"), want["json"]), (SINCE, want_since), (AUDIT, want_audit)])
+    r = run(good, "--format", "json", env=e, args=a); tried += 1
     if r[0] == 2 and r[2].strip(): refused += 1
-    elif r[:2] != (want_since if after_push else want["json"]): wrong.append((k, v, r[0], r[2][:100]))
+    elif r[:2] != right: wrong.append((k, v, r[0], r[2][:100]))
 check(not wrong and not os.path.exists(marker), f"{tried} of {len(keys)} settings of git, {refused} refused {wrong[:3]}" + (open(marker).read() if os.path.exists(marker) else ""))
 
 # 8. Little memory.
 if not MAC:
     seen = []
     big = repo("memory", {"a.txt": "1\n"}, {"a.txt": b"some text\n" * 3_000_000})
-    whole = run(big, "--format", "json")[:2]
+    whole = run(big, "--format", "json")[:2]; whole_audit = run(big, "--format", "json", args=AUDIT)[:2]
     for mb in (30, 60, 90, 120, 200, 400, 1200):
         if WIN: prefix = (sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "limit.py"), str(mb))
         else: prefix = ("bash", "-c", f"ulimit -v {mb * 1024}; exec \"$@\"", "x")
         r = run(big, "--format", "json", prefix=prefix); seen.append((mb, r[0]))
+        r2 = run(big, "--format", "json", prefix=prefix, args=AUDIT)
+        if not (r2[:2] == whole_audit or (r2[0] == 2 and r2[2].strip()) or (r2[0] == 127 and not WIN)): check(False, f"{mb} MB of memory for a history: {r2[0]} {r2[2][:200]}")
         if not (r[:2] == whole or (r[0] == 2 and r[2].strip()) or (r[0] == 127 and not WIN)): check(False, f"{mb} MB of memory: {r[0]} {r[2][:200]}")
     check(any(c == 2 for _, c in seen) and any(c == whole[0] for _, c in seen), f"little memory, exit codes {seen}")
 
@@ -266,13 +278,13 @@ d = repo("stopped", {"a.txt": "1\n", "a.js": "1\n"}, {"a.txt": b"some text\n" * 
 t = run(d, args=SINCE)[3]; before = snap(d, home); left, stopped, stayed = [], 0, {}
 for i in range(60):
     wipe()
-    p = subprocess.Popen([exe, "--repo", d, *(SINCE if i % 2 else ("main", "f"))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=base_env, cwd=work)
+    p = subprocess.Popen([exe, "--repo", d, *(AUDIT if i % 4 == 3 else SINCE if i % 2 else ("main", "f"))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=base_env, cwd=work)
     time.sleep(t * (i + .5) / 60)
     how = signal.SIGTERM if WIN else [signal.SIGKILL, signal.SIGTERM, signal.SIGINT][i // 2 % 3]
     if p.poll() is None: stopped += 1; p.send_signal(how)
     try: p.wait(30)
     except subprocess.TimeoutExpired: check(False, f"stopped by {how}, and it did not end in 30 s"); p.kill()
-    if not WIN and p.wait() not in (1, -how): check(False, f"stopped by {how}, exit code {p.returncode}")
+    if not WIN and p.wait() not in (0 if i % 4 == 3 else 1, -how): check(False, f"stopped by {how}, exit code {p.returncode}")
     p.wait()
     if os.listdir(tmp): stayed[how.name] = stayed.get(how.name, 0) + 1
 time.sleep(3); left = processes()
