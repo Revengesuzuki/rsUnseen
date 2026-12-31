@@ -48,7 +48,7 @@ that only mistakes get fixed, and 1.0.0 comes out on 23 January.
 - [x] Break the new rule and the new texts on purpose, see [measurements.md](measurements.md).
 - [x] The action compiles the program in every run. That took 8 to 14 s on Linux, 17 to 27 s on Windows and 3 to 5 s on macOS in the last eight runs of each. A cache is not safe: a pull request could store
       a changed program, and later runs of the same pull request would use it. `-O1` is used on Linux and macOS now, see [measurements.md](measurements.md).
-- [ ] Run the tests and the action of 0.19.0 on all three systems, look at the new time of the action, and merge it. GitHub did not start any workflow on 31 December 2026.
+- [x] Run the tests and the action of 0.19.0 on Windows and macOS. Linux runs with every pull request.
 - [ ] Go through [page-check.md](page-check.md) one last time, with part 2.
 - [ ] Set the version to 1.0.0.
 

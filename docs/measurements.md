@@ -114,7 +114,8 @@ The build of the action on a Linux machine with two processors, three times each
 | Compile | 7.7 to 7.9 s | 5.2 to 5.3 s |
 | 22 changes of nine projects, the best of three runs added up | 19.6 s | 21.7 s |
 
-Both gave the same reports. 18 of the 22 took at most 0.02 s longer with `-O1`. The largest loss was 1.3 s, on a change whose JSON report has 11 MB. macOS was not tried.
+Both gave the same reports. 18 of the 22 took at most 0.02 s longer with `-O1`. The largest loss was 1.3 s, on a change whose JSON report has 11 MB. On GitHub the action
+took 9 s on macOS and 21 s on Windows, once each. That macOS machine was slower than those before, the whole run took 85 s and not 48, so it says nothing about `-O1`.
 
 ## New projects, 0.18.1
 
