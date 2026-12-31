@@ -20,6 +20,10 @@ comparison of the two versions, as on GitHub, lists 16 to 132 files there in the
 
 Projects were used for these numbers that had no part in writing the code: 23 of the pushes and 90 of the merges. What nobody tried: a pull request with more than one merge base, on a real project.
 
+The check for harm ran with this version on all three systems, now with `--since` in most of its parts. In the last run on
+each system 124 to 4,027 damaged repositories and 168 to 895 settings of git gave nothing wrong, and no program was started. On Windows, Ctrl+Break came 6 times while there was a folder, and it was
+gone each time.
+
 ## The page, 1.0.0
 
 Every line on a page was compared with the files that git has, by a program that has nothing in common with rsUnseen.
@@ -36,7 +40,7 @@ A long line also lost characters without width in the part that stayed the same,
 
 The checks for harm of the eighth review ran again with this version on all three systems, with the page as well, and nothing turned up. The code
 of the page was broken on purpose in 45 ways. The tests noticed 30, and the ones about lengths and codes got six more checks after that. The other changes were read.
-Nobody had tried at that time how the page opens in a browser from GitHub.
+The page of a run opens in Chrome with a click on `rsunseen.html`, with its colors, and nothing gets saved. Other browsers were not tried.
 
 ## Eighth review, 0.19.3
 
