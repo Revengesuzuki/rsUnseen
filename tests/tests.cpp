@@ -35,6 +35,7 @@
 #include "page.h"
 #include "report.h"
 #include "scan.h"
+#include "since.h"
 
 namespace fs = std::filesystem;
 using namespace std::string_literals;
@@ -1965,6 +1966,35 @@ static void versions(const std::string& exe) {
     base_moved["lib/a.js"] = base_moved["a.js"], base_moved.erase("a.js");
     const std::string b2 = repo.commit(base_moved, b0);
     is(files(v1, b2, repo.commit(with(base_moved, {{"lib/a.js", {numbered({{10, "one"}, {30, "main"}})}}, {"new.txt", {"1\n"}}}), b2)), "", "a file that the base branch moved");
+
+    // The author takes the change back, and the file has another name by then.
+    const std::string back = repo.commit(with(base_moved, {{"new.txt", {"1\n"}}}), b2);
+    is(files(v1, b2, back), entry("lib/a.js", 1, 1) + "\n  ", "a change that is gone from a file that the base branch moved");
+    // A new file in a folder that the base branch moved.
+    Tree folder = start, elsewhere = start;
+    for (const std::string n : {"1", "2", "3"}) folder["in/" + n] = {numbered({{1, n}})}, elsewhere["out/" + n] = {numbered({{1, n}})};
+    const std::string f0 = repo.commit(folder), f1 = repo.commit(elsewhere, f0), f2 = repo.commit(with(folder, {{"in/4", {"4\n"}}}), f0), f3 = repo.commit(with(elsewhere, {{"out/4", {"4\n"}}}), f1);
+    is(files(f2, f1, f3), "", "a new file in a folder that the base branch moved");
+    // Nothing from the author in either version.
+    is(files(b0, b1, b1), "", "a version without a change");
+    // A submodule, a deleted file and a mode.
+    const std::string m1 = repo.commit(with(start, {{"sub", {b0, "160000"}}, {"run.sh", {"1\n"}}, {"new.txt", {"1\n"}}}), b0);
+    const std::string m2 = repo.commit(with(later, {{"sub", {b1, "160000"}}, {"run.sh", {"1\n", "100755"}}}), b1);
+    const auto m = run({"--since", m1}, b1, m2);
+    check(m.out.find("\n  sub  +1 -1\n") != std::string::npos && m.out.find("\n  new.txt  +0 -1\n      the file is not there any more\n") != std::string::npos && m.out.find("\n  run.sh  +0 -0\n      the mode was 100644 and is 100755\n") != std::string::npos,
+          "a submodule, a deleted file and a mode, got\n" + m.out + m.err);
+    // Variables that say where the repository of the user is.
+    rsu::set_env("GIT_DIR", (repo.dir / ".git").string());
+    is(files(v1, b1, v3), entry("a.js", 1, 1) + "," + entry("main.txt", 1, 1) + "," + entry("new.txt", 0, 1) + "\n  ", "GIT_DIR");
+    rsu::set_env("GIT_DIR", "");
+    // More files than the job summary has lines for.
+    Tree crowd = later;
+    for (int i = 0; i < 25; ++i) crowd["many/" + std::to_string(i)] = {"1\n"};
+    const rsu::Git reader(repo.dir.string());
+    const rsu::Report report = rsu::scan(reader, b1, repo.commit(crowd, b1), true);
+    const rsu::Since since = rsu::since(reader, b0, b0, report);
+    const std::string brief = rsu::since_summary(report, since, [&](const rsu::Since::File& f) { return rsu::since_diff(reader, since, f, 20000); }, 0);
+    check(since.files.size() == 25 && brief.find("\n5 more files have their lines only on the page that `--format html` writes.\n") != std::string::npos, "a long list in the job summary, got\n" + brief.substr(0, 3000));
 
     // What the page closes stands first, with the reason, and the exit code stays the one of the whole pull request.
     const std::string closed = repo.commit(with(same, {{".gitattributes", {"b.txt linguist-generated\n"}}, {"b.txt", {"2\n"}}}), b1);
