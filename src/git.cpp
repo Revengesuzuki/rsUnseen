@@ -179,7 +179,7 @@ std::string Git::merge_base(const std::string& a, const std::string& b, size_t* 
     return base;
 }
 
-std::vector<Change> Git::changes(const std::string& base, const std::string& head) const {
+std::vector<Change> Git::changes(const std::string& base, const std::string& head, std::string* diff) const {
     // Renames depend on whether a file counts as binary, so the list needs the same attributes as the diff below.
     // GitHub ignores -diff and binary, and both use an empty tree.
     const std::string raw = call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-z", "--raw", "--no-abbrev", "-M", "--ignore-submodules=none", base, head}, "", "list the changes");
@@ -208,7 +208,7 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
         list.push_back(std::move(c));
     }
 
-    const std::string patch =
+    std::string patch =
         call({"--attr-source=" + empty_tree_, "diff-tree", "-r", "-p", "-M", "-U3", "--inter-hunk-context=0",
               "--full-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--indent-heuristic",
               "--submodule=short", "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/", base, head},
@@ -223,6 +223,7 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
         size_t n = patch.find('\n', p);
         if (n == std::string::npos) n = patch.size();
         sv line(patch.data() + p, n - p);
+        const size_t start = p;
         p = n + 1;
         if (line.substr(0, 11) == "diff --git ") {
             if (cur && cur->status == 'T' && !second) {
@@ -231,7 +232,9 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
                 cur->lines = cur->bytes = 0;
             } else {
                 if (next >= list.size()) throw CheckError("the diff does not match the list of changes");
+                if (cur) cur->to = start;
                 cur = &list[next++];
+                cur->from = start;
                 second = false;
             }
             body = false;
@@ -263,7 +266,26 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
         if (!line.empty() && line[0] == '-') ++cur->removed;
     }
     if (next != list.size()) throw CheckError("the diff does not match the list of changes");
+    if (cur) cur->to = patch.size();
+    if (diff) *diff = std::move(patch);
     return list;
+}
+
+std::string Git::text_diff(const std::string& old_id, const std::string& new_id) const {
+    std::string text = "@@ -1 +1 @@\n";
+    if (old_id.empty() || new_id.empty()) {
+        // Git may not have an empty file to compare with, and nothing gets written here.
+        const std::string& id = old_id.empty() ? new_id : old_id;
+        const std::string all = blobs({id}).at(id);
+        for (size_t p = 0; p < all.size();) {
+            const size_t end = std::min(all.find('\n', p), all.size());
+            text += (old_id.empty() ? "+" : "-") + all.substr(p, end - p) + "\n";
+            p = end + 1;
+        }
+        return text;
+    }
+    return call({"--attr-source=" + empty_tree_, "diff", "--text", "-U3", "--inter-hunk-context=0", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers",
+                 "--indent-heuristic", "--src-prefix=a/", "--dst-prefix=b/", old_id, new_id}, "", "read the diff");
 }
 
 void Git::each_file(const std::string& commit, const std::function<void(const std::string& id, const std::string& path)>& found) const {

@@ -16,6 +16,7 @@
 
 #include "command.h"
 #include "generated.h"
+#include "page.h"
 #include "report.h"
 
 namespace {
@@ -27,8 +28,9 @@ constexpr const char* kUsage =
     "keeps closed or does not show. Like the page, it starts from the merge base.\n"
     "\n"
     "  --repo <dir>      repository to read, default is the current directory\n"
-    "  --format <name>   text, json or github, default is text\n"
-    "  --all             list every file in the text report\n"
+    "  --format <name>   text, json, html or github, default is text. html is a page\n"
+    "                    with the changes themselves, for example: --format html > page.html\n"
+    "  --all             list every file in the text report, and print every line with html\n"
     "  --direct          compare the two commits as given, without the merge base\n"
     "  --version         print the version\n"
     "  --help            print this text\n"
@@ -92,7 +94,7 @@ int main(int argc, char** argv) {
         else names.push_back(a);
     }
     if (names.size() != 2) return std::fputs(kUsage, stderr), 2;
-    if (format != "text" && format != "json" && format != "github") return fail("unknown format " + format);
+    if (format != "text" && format != "json" && format != "html" && format != "github") return fail("unknown format " + format);
 
     try {
         const rsu::Git git(repo);
@@ -106,10 +108,12 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "rsunseen: these commits have %zu merge bases, and this starts from %s. The page of a pull request that is older than "
                                      "one of them can start from another one and list other files.\n", count, base.substr(0, 10).c_str());
         }
-        const rsu::Report r = rsu::scan(git, base, head);
+        const rsu::Report r = rsu::scan(git, base, head, format == "html" || format == "github");
 
         if (format == "json") {
             print(rsu::json_report(r));
+        } else if (format == "html") {
+            print(rsu::html_report(git, r, all));
         } else {
             const std::string text = rsu::text_report(r, all || format == "github");
             print(format == "github" ? rsu::without_commands(text) : text);
@@ -117,7 +121,7 @@ int main(int argc, char** argv) {
                 print(rsu::annotations(r));
                 if (const char* p = std::getenv("GITHUB_STEP_SUMMARY"); p && *p) {
                     std::ofstream f(p, std::ios::binary | std::ios::app);
-                    f << rsu::markdown_report(r);
+                    f << rsu::markdown_report(r, [&](const rsu::Item& i) { return rsu::plain_diff(git, r, i, 20000); });
                     if (!f.flush()) return fail("could not write the job summary");
                 }
             }

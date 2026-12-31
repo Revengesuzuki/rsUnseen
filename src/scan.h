@@ -28,6 +28,7 @@ struct Item {
     bool hidden_here = false;  // existed before, was open before, this change closes it
     bool notice = false;       // new and closed or past the limit, and the change removes or moves a file that was open
     int likeness = 0;          // of a notice: how much its path is like the old one, 0 to 7
+    size_t change = 0;         // its place among the changed files
 };
 
 struct Report {
@@ -35,13 +36,16 @@ struct Report {
     size_t files = 0;
     std::vector<Item> items;
     size_t unseen_files = 0;  // files with at least one item
+    std::vector<Change> changes;  // these two only when they were asked for
+    std::string patch;
 
     size_t hidden_here() const;
     std::vector<const Item*> notices() const;  // the most alike first
 };
 
 // Compares two commits. Throws CheckError when a part cannot be checked.
-Report scan(const Git& git, const std::string& base, const std::string& head);
+// With keep the report also has the changes themselves.
+Report scan(const Git& git, const std::string& base, const std::string& head, bool keep = false);
 
 const char* name(Kind k);
 const char* name(Shown s);

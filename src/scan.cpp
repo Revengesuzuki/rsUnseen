@@ -236,11 +236,10 @@ bool too_large(long lines, long bytes, size_t files) {
     return lines > std::max(400L, 3000 / n) || bytes > std::max(16000L, 120000 / n);
 }
 
-Report scan(const Git& git, const std::string& base, const std::string& head) {
+static Report look(const Git& git, const std::string& base, const std::string& head, const std::vector<Change>& changes) {
     Report rep;
     rep.base = base;
     rep.head = head;
-    const std::vector<Change> changes = git.changes(base, head);
     rep.files = changes.size();
 
     std::vector<std::string> old_paths, new_paths;
@@ -351,6 +350,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             unseen.insert(c.new_path);
             rep.items.push_back({k, s, c.new_path, c.old_path == c.new_path ? "" : c.old_path, c.added, c.removed,
                                  std::move(proof)});
+            rep.items.back().change = at;
             return rep.items.back();
         };
         // Git and the page use the same order here.
@@ -566,6 +566,7 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
             arrived.push_back({rep.items.size(), c});
             unseen.insert(c->new_path);
             rep.items.push_back({Kind::Picture, Shown::Partly, c->new_path, "", c->added, c->removed, "the page draws it as a picture and does not show the text in it"});
+            rep.items.back().change = size_t(c - changes.data());
         }
         rep.unseen_files = unseen.size();
     }
@@ -601,6 +602,14 @@ Report scan(const Git& git, const std::string& base, const std::string& head) {
         else it.proof += best->status == 'R' ? "moves " + best->old_path + " to " + best->new_path : "removes " + best->old_path;
     }
     return rep;
+}
+
+Report scan(const Git& git, const std::string& base, const std::string& head, bool keep) {
+    std::string patch;
+    std::vector<Change> changes = git.changes(base, head, keep ? &patch : nullptr);
+    Report r = look(git, base, head, changes);
+    if (keep) r.changes = std::move(changes), r.patch = std::move(patch);
+    return r;
 }
 
 }  // namespace rsu
