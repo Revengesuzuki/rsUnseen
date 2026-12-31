@@ -15,6 +15,8 @@ def fresh(name):
     d = os.path.join(work, name)
     if os.path.lexists(d): shutil.rmtree(d, onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
     return d
+def wipe():  # Python stops at files that are read only on Windows
+    for x in os.listdir(tmp): shutil.rmtree(os.path.join(tmp, x), onerror=lambda f, p, e: (os.chmod(p, 0o700), f(p)))
 home, tmp = os.path.join(work, "home"), os.path.join(work, "temp")
 for d in (home, tmp): os.makedirs(d, exist_ok=True)
 open(os.path.join(home, ".gitconfig"), "w").write("[safe]\n\tdirectory = *\n")
@@ -259,7 +261,7 @@ def processes():
 d = repo("stopped", {"a.txt": "1\n", "a.js": "1\n"}, {"a.txt": b"some text\n" * 2_000_000, "a.js": "2\n", ".gitattributes": "\n" * 3000 + "a.js linguist-generated\n"})
 t = run(d, args=SINCE)[3]; before = snap(d, home); left, stopped, stayed = [], 0, {}
 for i in range(60):
-    for x in os.listdir(tmp): shutil.rmtree(os.path.join(tmp, x), ignore_errors=True)
+    wipe()
     p = subprocess.Popen([exe, "--repo", d, *(SINCE if i % 2 else ("main", "f"))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=base_env, cwd=work)
     time.sleep(t * (i + .5) / 60)
     how = signal.SIGTERM if WIN else [signal.SIGKILL, signal.SIGTERM, signal.SIGINT][i // 2 % 3]
@@ -274,7 +276,7 @@ r = run(d); check(r[0] == 1, "it works after that")
 if WIN:  # Ctrl+C reaches only a console of its own
     stayed = seen = 0
     for i in range(20):
-        for x in os.listdir(tmp): shutil.rmtree(os.path.join(tmp, x), ignore_errors=True)
+        wipe()
         p = subprocess.Popen([exe, "--repo", d, *SINCE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=base_env, cwd=work, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
         time.sleep(t * (i + .5) / 20)
         if p.poll() is None: seen += bool(os.listdir(tmp)); p.send_signal(signal.CTRL_BREAK_EVENT)
