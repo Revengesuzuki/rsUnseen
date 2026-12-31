@@ -1725,15 +1725,17 @@ static void surroundings(const std::string& exe) {
     }
 #endif
 #if defined(__linux__) && !defined(__SANITIZE_ADDRESS__)
-    // The diff has 40 MB. From some size on there is enough memory, below it the program has to say so.
-    size_t too_little = 0;
+    // The diff has 40 MB. From some size on there is enough memory, below it the program has to say what is missing.
+    size_t too_little = 0, said_so = 0;
     for (int kb = 20000; kb <= 220000; kb += 20000) {
         const auto c = shell("ulimit -v " + std::to_string(kb) + "; exec \"$@\"");
         if (c.status == 1 && c.out == want) continue;
         ++too_little;
-        check(c.status == 2 || c.status == 127, "with " + std::to_string(kb) + " KB of memory, got " + std::to_string(c.status) + "\n" + c.err);
+        said_so += c.err.find("not enough memory for what git prints") != std::string::npos;
+        check((c.status == 2 && c.err.rfind("rsunseen: ", 0) == 0 && c.err.find("bad_alloc") == std::string::npos && c.err.find(": ", 10) != std::string::npos) || c.status == 127, "with " + std::to_string(kb) + " KB of memory, got " + std::to_string(c.status) + "\n" + c.err);
     }
     check(too_little > 2, "the memory was too little sometimes, got " + std::to_string(too_little));
+    check(said_so > 0, "the message is about the memory");
 #endif
 }
 
