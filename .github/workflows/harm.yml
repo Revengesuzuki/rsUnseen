@@ -28,6 +28,7 @@ jobs:
           persist-credentials: false
       - name: Look at the example before
         run: |
+          echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
           python3 check/harm/look.py before "$RUNNER_TEMP/before.json" "$PWD/example" "$HOME"
           echo "BASE=$(git -C example rev-parse origin/main)" >> "$GITHUB_ENV"
           echo "HEAD=$(git -C example rev-parse origin/closed-by-itself)" >> "$GITHUB_ENV"
@@ -42,7 +43,7 @@ jobs:
       - name: Look at it after
         run: |
           echo "the action: ${{ steps.example.outcome }}"
-          python3 check/harm/look.py after "$RUNNER_TEMP/before.json" "$PWD/example" "$HOME"
+          python3 check/harm/look.py after "$RUNNER_TEMP/before.json" "$PWD/example" "$HOME" | tee -a "$OUT"
           ls -A "$RUNNER_TEMP"
       - name: Odd inputs
         id: odd
@@ -58,6 +59,7 @@ jobs:
         run: |
           echo "the action: ${{ steps.odd.outcome }}"
           if find . "$RUNNER_TEMP" -name 'PWNED*' | grep .; then exit 1; fi
+          echo "example ${{ steps.example.outcome }}, odd inputs ${{ steps.odd.outcome }}, and nothing of them ran" | tee -a "$OUT"
           test "${{ steps.example.outcome }} ${{ steps.odd.outcome }}" = "failure failure"
       - name: Build the released version in a folder with a space
         run: |
@@ -77,10 +79,13 @@ jobs:
         run: |
           sudo apt-get install -y strace > /dev/null 2>&1 || true
           strace -f -qq -o "$RUNNER_TEMP/trace" -e trace=%network,execve,openat,creat,unlink,unlinkat,rename,mkdir,chmod "$PROGRAM" --repo example "$BASE" "$HEAD" > /dev/null || echo "exit code $?"
+          {
           echo "programs:"; grep execve "$RUNNER_TEMP/trace" | grep -v ENOENT | sed 's/^[0-9]* *//;s/, \[.*//' | sort | uniq -c
-          echo "network:"; grep -E 'socket|connect|bind|sendto' "$RUNNER_TEMP/trace" || echo none
-          echo "written:"; grep -E 'O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod' "$RUNNER_TEMP/trace" | sed 's/^[0-9]* *//;s/rsunseen-[0-9-]*/rsunseen-N/' | sort | uniq -c
-          sudo unshare -n sudo -u "$USER" "$PROGRAM" --repo example "$BASE" "$HEAD" | tail -n 3
+          echo "network:"; grep -E '^[0-9]* *(socket|connect|bind|sendto|sendmsg)\(' "$RUNNER_TEMP/trace" || echo none
+          echo "written:"; grep -vE ' execve\(' "$RUNNER_TEMP/trace" | grep -E 'O_WRONLY|O_RDWR|O_CREAT|unlink|rename|mkdir|chmod' | sed 's/^[0-9]* *//;s/rsunseen-[0-9-]*/rsunseen-N/' | sort | uniq -c
+          } | tee -a "$OUT"
+          sudo unshare -n sudo -u "$USER" "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/alone" || true
+          "$PROGRAM" --repo example "$BASE" "$HEAD" | cmp - "$RUNNER_TEMP/alone" && echo "same report without a network" | tee -a "$OUT"
       - name: Watch programs and connections, Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -90,10 +95,13 @@ jobs:
           Start-Sleep 2; $since = Get-Date
           & $env:PROGRAM --repo example $env:BASE $env:HEAD | Select-Object -Last 3
           Start-Sleep 5
+          $lines = & {
           "programs:"
           Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4688; StartTime=$since} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Properties[13].Value) -> $($_.Properties[5].Value)" } | Where-Object { $_ -match 'rsunseen|git' } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }
           "network:"
           Get-WinEvent -FilterHashtable @{LogName='Security'; Id=5156,5157,5158; StartTime=$since} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Properties[1].Value)" } | Where-Object { $_ -match 'rsunseen|git' } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }
+          }
+          $lines; $lines | Out-File -Append -Encoding utf8 $env:OUT
           exit 0
       - name: Watch programs and connections, macOS
         if: runner.os == 'macOS'
@@ -104,7 +112,11 @@ jobs:
             '(allow process-exec* (regex #"/git$") (regex #"/rsunseen$"))' > "$RUNNER_TEMP/rules"
           "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/free" || echo "exit code $?"
           sandbox-exec -f "$RUNNER_TEMP/rules" "$PROGRAM" --repo example "$BASE" "$HEAD" > "$RUNNER_TEMP/bound" || echo "exit code $?"
-          cmp "$RUNNER_TEMP/free" "$RUNNER_TEMP/bound" && echo "same report without network, other programs and other files"
+          cmp "$RUNNER_TEMP/free" "$RUNNER_TEMP/bound" && echo "same report without network, other programs and other files" | tee -a "$OUT"
       - name: Made up repositories
         run: |
-          python3 check/harm/harm.py "$PROGRAM" "$RUNNER_TEMP/w" 90
+          python3 check/harm/harm.py "$PROGRAM" "$RUNNER_TEMP/w" 90 | tee -a "$OUT"
+      - name: Show it
+        if: always()
+        run: |
+          { echo '```'; cat "$OUT"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
