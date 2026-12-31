@@ -10,4 +10,5 @@ if not k.SetInformationJobObject(job, 9, ctypes.byref(e), ctypes.sizeof(e)): sys
 p = subprocess.Popen(sys.argv[2:], creationflags=4)  # suspended
 if not k.AssignProcessToJobObject(job, int(p._handle)): sys.exit("no job")
 ctypes.WinDLL("ntdll").NtResumeProcess(w.HANDLE(int(p._handle)))
-sys.exit(p.wait() & 0xFFFFFFFF if p.returncode in (0, 1, 2) else 99)
+code = p.wait()
+sys.exit(code if code in (0, 1, 2) else 99)
