@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <random>
 #include <sstream>
 #include <string_view>
 
@@ -55,49 +54,42 @@ sv field(sv& s) {
     return f;
 }
 
-class TempFile {
-public:
-    // TMPDIR can name a folder that is not there. It can also be a relative one, and git runs in another folder.
-    TempFile() {
-        std::error_code e;
-        std::vector<std::filesystem::path> folders;
-        std::filesystem::path usual = std::filesystem::temp_directory_path(e);
-        if (!e) usual = std::filesystem::absolute(usual, e);
-        if (!e) folders.push_back(usual);
-#ifdef _WIN32
-        if (const char* local = std::getenv("LOCALAPPDATA")) folders.push_back(std::filesystem::path(local) / "Temp");
-#else
-        folders.push_back("/tmp");
-#endif
-        std::random_device random;
-        std::string name = "rsunseen";
-        for (int i = 0; i < 4; ++i) name += "-" + std::to_string(random());
-        for (const auto& folder : folders) {
-            path_ = folder / name;
-            if (write("")) return;
-        }
-        path_.clear();
-    }
-    ~TempFile() {
-        std::error_code e;
-        if (!path_.empty()) std::filesystem::remove(path_, e);
-    }
-    TempFile(const TempFile&) = delete;
-    TempFile& operator=(const TempFile&) = delete;
+std::string text_of(const std::filesystem::path& p) {
+    const std::u8string s = p.generic_u8string();
+    return {s.begin(), s.end()};
+}
 
-    std::string path() const {
-        const std::u8string s = path_.generic_u8string();
-        return {s.begin(), s.end()};
+bool write(const std::filesystem::path& p, const std::string& text) {
+    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+    f << text;
+    return bool(f.flush());
+}
+
+// A path for git fast-import.
+std::string in_quotes(const std::string& path) {
+    std::string o = "\"";
+    for (const char c : path) o += c == '\n' ? "\\n" : c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+    return o + "\"";
+}
+
+// Sets variables for one call of git, and puts back what was there.
+class Env {
+public:
+    explicit Env(const std::vector<std::pair<const char*, std::string>>& values) {
+        for (const auto& [name, value] : values) {
+            const char* old = std::getenv(name);
+            before_.emplace_back(name, old ? old : "");
+            set_env(name, value);
+        }
     }
-    bool write(const std::string& text) const {
-        if (path_.empty()) return false;
-        std::ofstream f(path_, std::ios::binary | std::ios::trunc);
-        f << text;
-        return bool(f.flush());
+    ~Env() {
+        for (const auto& [name, value] : before_) set_env(name, value);
     }
+    Env(const Env&) = delete;
+    Env& operator=(const Env&) = delete;
 
 private:
-    std::filesystem::path path_;
+    std::vector<std::pair<const char*, std::string>> before_;
 };
 
 }  // namespace
@@ -143,6 +135,8 @@ Git::Git(std::string dir) : dir_(std::move(dir)) {
         throw CheckError("the settings of git have diff.default.funcname or diff.default.xfuncname, remove it first");
 }
 
+Git::Git(std::shared_ptr<TempFolder> folder, std::string empty_tree) : folder_(std::move(folder)), dir_(text_of(folder_->path())), empty_tree_(std::move(empty_tree)) {}
+
 std::string Git::call(std::vector<std::string> args, const std::string& input, const char* what) const {
     // The user's own attributes file says nothing about what GitHub does.
     // On Windows and macOS git sets core.ignoreCase, and marks would then match names that GitHub leaves alone.
@@ -153,7 +147,7 @@ std::string Git::call(std::vector<std::string> args, const std::string& input, c
                                  "-c", "core.ignoreCase=false", "-c", "diff.suppressBlankEmpty=false",
                                  "-c", "core.bigFileThreshold=512m", "-c", "diff.renameLimit=1000", "-c", "diff.default.binary=auto"};
     all.insert(all.end(), args.begin(), args.end());
-    ProcessResult r = run_process(all, input);
+    ProcessResult r = run(all, input);
     if (r.status != 0) {
         const bool gone = r.err.find("promisor remote") != std::string::npos || r.err.find("unable to read") != std::string::npos;
         if (gone && filtered()) throw CheckError(std::string("could not ") + what + kFiltered);
@@ -269,6 +263,85 @@ std::vector<Change> Git::changes(const std::string& base, const std::string& hea
     if (cur) cur->to = patch.size();
     if (diff) *diff = std::move(patch);
     return list;
+}
+
+ProcessResult Git::run(const std::vector<std::string>& args, const std::string& input) const {
+    if (!folder_) return run_process(args, input);
+    // The folder is no repository of the user, so nothing that says where theirs is or how it is set up counts here.
+    const Env env({{"GIT_DIR", ""}, {"GIT_COMMON_DIR", ""}, {"GIT_WORK_TREE", ""}, {"GIT_NAMESPACE", ""}, {"GIT_OBJECT_DIRECTORY", ""}, {"GIT_ALTERNATE_OBJECT_DIRECTORIES", ""}, {"GIT_CEILING_DIRECTORIES", ""},
+                   {"GIT_CONFIG", ""}, {"GIT_CONFIG_PARAMETERS", ""}, {"GIT_CONFIG_COUNT", ""}, {"GIT_CONFIG_NOSYSTEM", "1"}, {"GIT_CONFIG_GLOBAL", kNothing}});
+    return run_process(args, input);
+}
+
+std::vector<std::string> Git::names(const std::string& a, const std::string& b, const char* which) const {
+    const std::string text = call({"diff-tree", "-r", "-z", "--name-only", which ? "--no-renames" : "-M", "--ignore-submodules=none", std::string("--diff-filter=") + (which ? which : "ACDMRTUXB"), a, b}, "", "list the changes");
+    std::vector<std::string> out;
+    for (sv s = text; !s.empty();) out.emplace_back(field(s));
+    return out;
+}
+
+Carried Git::carried(const std::string& version, const std::string& from, const std::string& to, const std::string& head) const {
+    // A merge writes objects, and where git finds one that is there already it changes the date of that file, also in a
+    // repository that it only reads from. The settings and attributes of a repository can name programs for a merge too.
+    // So the files that matter are copied into an empty repository among the temporary files, and git merges there.
+    const char* what = "put the older version on the new state of the base branch";
+    std::set<std::string> paths, folders;
+    const auto folder_of = [](const std::string& p) { return p.substr(0, p.rfind('/') + 1); };
+    for (const auto& [a, b] : {std::pair{from, version}, std::pair{to, head}}) {
+        for (std::string& p : names(a, b, "ACDMTUXB")) paths.insert(std::move(p));
+        for (const std::string& p : names(a, b, "A")) folders.insert(folder_of(p));
+    }
+    Carried out;
+    if (paths.empty()) return out;
+    // The base branch may have moved one of them. Git finds that out when it has all files that came and went.
+    const std::vector<std::string> gone = names(from, to, "D");
+    if (std::any_of(gone.begin(), gone.end(), [&](const std::string& p) { return paths.count(p) || folders.count(folder_of(p)); })) {
+        paths.insert(gone.begin(), gone.end());
+        for (std::string& p : names(from, to, "A")) paths.insert(std::move(p));
+    }
+
+    std::set<std::string> ids;
+    std::string trees = "feature done\n";
+    int mark = 0;
+    for (const auto& [name, commit] : {std::pair{"start", from}, std::pair{"before", version}, std::pair{"base-branch", to}, std::pair{"now", head}}) {
+        trees += std::string("commit refs/heads/") + name + "\nmark :" + std::to_string(++mark) + "\ncommitter rsUnseen <> 0 +0000\ndata 0\n";
+        const std::string text = call({"ls-tree", "-r", "-z", "--full-tree", commit}, "", "list the files");
+        for (sv s = text; !s.empty();) {
+            // 100644 blob <id><tab><path>
+            const sv line = field(s);
+            const size_t tab = line.find('\t'), id = line.rfind(' ', tab) + 1;
+            if (tab == sv::npos || id == 0) throw CheckError("git printed something unexpected");
+            const std::string path(line.substr(tab + 1));
+            if (!paths.count(path)) continue;
+            const std::string mode(line.substr(0, line.find(' '))), blob(line.substr(id, tab - id));
+            if (mode != "160000") ids.insert(blob);
+            trees += "M " + mode + " " + blob + " " + in_quotes(path) + "\n";
+        }
+        trees += "\n";
+    }
+    trees += "done\n";
+    std::string list;
+    for (const std::string& id : ids) list += id + "\n";
+
+    const auto folder = std::make_shared<TempFolder>();
+    const std::filesystem::path inside = folder->path() / ".git";
+    std::error_code e;
+    if (!folder->path().empty()) std::filesystem::create_directories(inside / "refs" / "heads", e), std::filesystem::create_directories(inside / "objects", e);
+    if (folder->path().empty() || !write(inside / "HEAD", "ref: refs/heads/none\n") ||
+        !write(inside / "config", empty_tree_.size() == 64 ? "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectFormat = sha256\n" : "[core]\n\trepositoryformatversion = 0\n"))
+        throw CheckError(std::string("could not ") + what + ": there is no folder for temporary files");
+    const std::shared_ptr<Git> git(new Git(folder, empty_tree_));
+    git->call({"index-pack", "--stdin"}, call({"pack-objects", "--stdout", "-q", "--window=0"}, list, what), what);
+    git->call({"-c", "core.protectNTFS=false", "-c", "core.protectHFS=false", "-c", "fastimport.unpackLimit=1", "fast-import", "--quiet"}, trees, what);
+    const ProcessResult r = git->run({"git", "--no-pager", "-C", git->dir_, "--attr-source=" + empty_tree_, "merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", "--merge-base=start", "before", "base-branch"}, "");
+    if (r.status != 0 && r.status != 1) throw CheckError(std::string("could not ") + what + ": " + first_line(r.err));
+    sv s = r.out;
+    out.before = std::string(field(s));
+    if (out.before.size() != empty_tree_.size()) throw CheckError("git printed something unexpected");
+    while (!s.empty()) out.both.insert(std::string(field(s)));
+    out.now = git->commit("now");
+    out.git = git;
+    return out;
 }
 
 std::string Git::text_diff(const std::string& old_id, const std::string& new_id) const {
@@ -393,14 +466,15 @@ std::map<std::string, size_t> Git::mark_lines(const std::string& commit, const s
     // Git does not say which line decided. It reads from the last line up and the
     // first answer counts, so the end of the file from that line on is enough for
     // the mark. Git gets these ends as the user's own attributes file.
-    const TempFile file;
+    const TempFolder folder_for_it;
+    const std::filesystem::path file = folder_for_it.path().empty() ? folder_for_it.path() : folder_for_it.path() / "attributes";
     auto marked = [&](size_t from) {
         std::string end = top;
         for (size_t i = from; i < lines.size(); ++i) end += lines[i] + "\n";
         std::vector<std::string> names, hits;
         for (const std::string& p : paths) names.push_back(p.substr(folder));
-        if (!file.write(end)) return hits;
-        for (const auto& [name, mark] : ask({"-c", "core.attributesFile=" + file.path(), "--attr-source=" + empty_tree_}, names))
+        if (file.empty() || !write(file, end)) return hits;
+        for (const auto& [name, mark] : ask({"-c", "core.attributesFile=" + text_of(file), "--attr-source=" + empty_tree_}, names))
             if (mark == Mark::Generated) hits.push_back(attributes.substr(0, folder) + name);
         return hits;
     };
@@ -420,7 +494,7 @@ std::map<std::string, size_t> Git::mark_lines(const std::string& commit, const s
 }
 
 bool Git::filtered() const {
-    return run_process({"git", "--no-pager", "-C", dir_, "config", "--get-regexp", "^remote\\..*\\.promisor$"}).status == 0;
+    return run({"git", "--no-pager", "-C", dir_, "config", "--get-regexp", "^remote\\..*\\.promisor$"}, "").status == 0;
 }
 
 CheckError Git::unreadable(const std::string& id) const { return CheckError("could not read file " + id + (filtered() ? kFiltered : "")); }

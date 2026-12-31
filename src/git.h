@@ -3,6 +3,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "characters.h"
+#include "command.h"
 
 namespace rsu {
 
@@ -51,6 +53,15 @@ bool is_binary(std::string_view data);
 
 enum class Mark { None, Generated, NotGenerated };
 
+class Git;
+
+// An older version of a pull request as it would be on another state of the base branch.
+struct Carried {
+    std::shared_ptr<const Git> git;  // a repository in the folder for temporary files, with the files that the author changed. Nothing when there are none
+    std::string before, now;         // the older version there, and the one to compare it with
+    std::set<std::string> both;      // files with a place that both sides changed. It has the lines of git around it
+};
+
 class Git {
 public:
     explicit Git(std::string dir);
@@ -59,6 +70,12 @@ public:
     // Two branches that were merged into each other have more than one. This is the newest.
     std::string merge_base(const std::string& a, const std::string& b, size_t* count = nullptr) const;
     std::vector<Change> changes(const std::string& base, const std::string& head, std::string* diff = nullptr) const;
+
+    // Puts version, which started at from, on to. head is the version that it is compared with. Nothing changes in this repository.
+    Carried carried(const std::string& version, const std::string& from, const std::string& to, const std::string& head) const;
+
+    // The files that are different in two versions. which has letters of git diff --diff-filter, and a moved file counts twice then.
+    std::vector<std::string> names(const std::string& a, const std::string& b, const char* which = nullptr) const;
 
     // The diff of two files with these ids, as text whatever is in them. An empty id is no file.
     std::string text_diff(const std::string& old_id, const std::string& new_id) const;
@@ -86,11 +103,14 @@ public:
               unsigned long long largest = 512ull << 20) const;
 
 private:
+    Git(std::shared_ptr<TempFolder> folder, std::string empty_tree);
+    ProcessResult run(const std::vector<std::string>& args, const std::string& input) const;
     bool filtered() const;  // made with git clone --filter, so files can be missing
     CheckError unreadable(const std::string& id) const;
     std::string call(std::vector<std::string> args, const std::string& input, const char* what) const;
     std::vector<std::string> macros(const std::string& commit) const;
     std::map<std::string, Mark> ask(std::vector<std::string> options, const std::vector<std::string>& paths) const;
+    std::shared_ptr<TempFolder> folder_;  // of a small repository that carried() made
     std::string dir_;
     std::string empty_tree_;
     std::set<std::string> local_words_;  // attributes and macros named in info/attributes

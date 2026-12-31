@@ -18,6 +18,7 @@
 #include "generated.h"
 #include "page.h"
 #include "report.h"
+#include "since.h"
 
 namespace {
 
@@ -30,6 +31,9 @@ constexpr const char* kUsage =
     "  --repo <dir>      repository to read, default is the current directory\n"
     "  --format <name>   text, json, html or github, default is text. html is a page\n"
     "                    with the changes themselves, for example: --format html > page.html\n"
+    "  --since <commit>  show what the author changed since this older version of the pull\n"
+    "                    request, without the changes of the base branch, also after a\n"
+    "                    force push\n"
     "  --all             list every file in the text report, and print every line with html\n"
     "  --direct          compare the two commits as given, without the merge base\n"
     "  --version         print the version\n"
@@ -42,15 +46,6 @@ constexpr const char* kUsage =
 int fail(const std::string& why) {
     rsu::print(stderr, "rsunseen: " + rsu::visible(why) + "\n");
     return 2;
-}
-
-void set_env(const char* name, const char* value) {
-#ifdef _WIN32
-    _putenv_s(name, value);  // an empty value removes it
-#else
-    if (*value) setenv(name, value, 1);
-    else unsetenv(name);
-#endif
 }
 
 // Git takes a file from the working folder when the index says that it is the one of the commit. With
@@ -69,17 +64,17 @@ int main(int argc, char** argv) {
     for (int fd = 0; fd < 3; ++fd)
         if (fcntl(fd, F_GETFD) < 0 && open("/dev/null", fd == 1 ? O_RDONLY : O_RDWR) < 0) return 2;
 #endif
-    set_env("GIT_ATTR_NOSYSTEM", "1");
-    set_env("GIT_DIFF_OPTS", "");
+    rsu::set_env("GIT_ATTR_NOSYSTEM", "1");
+    rsu::set_env("GIT_DIFF_OPTS", "");
     // Replaced objects and grafts are on this machine only.
-    set_env("GIT_NO_REPLACE_OBJECTS", "1");
-    set_env("GIT_GRAFT_FILE", kNowhere);
-    set_env("GIT_INDEX_FILE", kNowhere);
+    rsu::set_env("GIT_NO_REPLACE_OBJECTS", "1");
+    rsu::set_env("GIT_GRAFT_FILE", kNowhere);
+    rsu::set_env("GIT_INDEX_FILE", kNowhere);
     // In a clone made with --filter git downloads what is missing, with programs that the settings of the repository can
     // name. Git 2.41 to 2.44 may not know the first variable. With the second one no way to download is allowed.
-    set_env("GIT_NO_LAZY_FETCH", "1");
-    set_env("GIT_ALLOW_PROTOCOL", "none");
-    std::string repo = ".", format = "text";
+    rsu::set_env("GIT_NO_LAZY_FETCH", "1");
+    rsu::set_env("GIT_ALLOW_PROTOCOL", "none");
+    std::string repo = ".", format = "text", older;
     bool all = false, direct = false;
     std::vector<std::string> names;
     for (int i = 1; i < argc; ++i) {
@@ -89,17 +84,26 @@ int main(int argc, char** argv) {
             return print(std::string("rsunseen " RSUNSEEN_VERSION " (Linguist rules ") + rsu::kLinguistVersion + ")\n"), 0;
         if (a == "--all") all = true;
         else if (a == "--direct") direct = true;
-        else if ((a == "--repo" || a == "--format") && i + 1 < argc) (a == "--repo" ? repo : format) = argv[++i];
+        else if ((a == "--repo" || a == "--format" || a == "--since") && i + 1 < argc) {
+            (a == "--repo" ? repo : a == "--format" ? format : older) = argv[++i];
+            if (a == "--since" && older.empty()) return fail("--since needs a commit");
+        }
         else if (!a.empty() && a[0] == '-') return fail("unknown or incomplete option " + a);
         else names.push_back(a);
     }
     if (names.size() != 2) return std::fputs(kUsage, stderr), 2;
     if (format != "text" && format != "json" && format != "html" && format != "github") return fail("unknown format " + format);
 
+    rsu::stop_cleanly();
     try {
         const rsu::Git git(repo);
         std::string base = git.commit(names[0]);
         const std::string head = git.commit(names[1]);
+        std::string from;
+        if (!older.empty()) {
+            older = git.commit(older);
+            from = git.merge_base(base, older);
+        }
         if (!direct) {
             size_t count = 0;
             base = git.merge_base(base, head, &count);
@@ -109,19 +113,27 @@ int main(int argc, char** argv) {
                                      "one of them can start from another one and list other files.\n", count, base.substr(0, 10).c_str());
         }
         const rsu::Report r = rsu::scan(git, base, head, format == "html" || format == "github");
+        rsu::Since s;
+        if (!older.empty()) s = rsu::since(git, older, from, r);
+        const rsu::Since* const since = older.empty() ? nullptr : &s;
 
         if (format == "json") {
-            print(rsu::json_report(r));
+            print(rsu::json_report(r, since));
         } else if (format == "html") {
-            print(rsu::html_report(git, r, all));
+            print(since ? rsu::since_page(git, r, s, all) : rsu::html_report(git, r, all));
         } else {
-            const std::string text = rsu::text_report(r, all || format == "github");
+            std::string text = since ? rsu::since_report(r, s, all || format == "github") : "";
+            // The action shows both.
+            if (since && format == "github") text += "\n";
+            if (!since || format == "github") text += rsu::text_report(r, all || format == "github");
             print(format == "github" ? rsu::without_commands(text) : text);
             if (format == "github") {
                 print(rsu::annotations(r));
                 if (const char* p = std::getenv("GITHUB_STEP_SUMMARY"); p && *p) {
                     std::ofstream f(p, std::ios::binary | std::ios::app);
-                    f << rsu::markdown_report(r, [&](const rsu::Item& i) { return rsu::plain_diff(git, r, i, 20000); });
+                    std::string page = rsu::markdown_report(r, [&](const rsu::Item& i) { return rsu::plain_diff(git, r, i, 20000); });
+                    if (since) page += rsu::since_summary(r, s, [&](const rsu::Since::File& c) { return rsu::since_diff(git, s, c, 20000); }, page.size());
+                    f << page;
                     if (!f.flush()) return fail("could not write the job summary");
                 }
             }

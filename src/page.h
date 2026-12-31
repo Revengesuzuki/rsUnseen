@@ -4,6 +4,7 @@
 
 #include "git.h"
 #include "scan.h"
+#include "since.h"
 
 namespace rsu {
 
@@ -13,5 +14,9 @@ std::string html_report(const Git& git, const Report& r, bool all);
 
 // The same change as text, for a Markdown code block. Ends after about so many bytes.
 std::string plain_diff(const Git& git, const Report& r, const Item& i, size_t bytes);
+
+// The same two for what the author changed since an older version.
+std::string since_page(const Git& git, const Report& r, const Since& s, bool all);
+std::string since_diff(const Git& git, const Since& s, const Since::File& f, size_t bytes);
 
 }  // namespace rsu
