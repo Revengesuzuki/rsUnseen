@@ -4,6 +4,7 @@ how, to, dirs = sys.argv[1], sys.argv[2], sys.argv[3:]
 out = {}
 for top in dirs:
     for d, ds, fs in os.walk(top):
+        if top != dirs[0] and d.count(os.sep) + d.count("/") * (os.sep != "/") - top.count(os.sep) - top.count("/") * (os.sep != "/") >= 3: ds.clear()  # the home folder is large
         for n in [""] + fs:
             p = os.path.join(d, n) if n else d
             try:
