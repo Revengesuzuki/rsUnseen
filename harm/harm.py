@@ -69,7 +69,7 @@ want = {f: run(good, "--format", f)[:2] for f in ("text", "json")}
 check(all(v[0] == 1 for v in want.values()), "the plain repository has its error")
 
 # 1. Nothing changes: project, .git, home, temporary folder.
-for f in ("text", "json", "github"):
+for f in ("text", "json", "html", "github"):
     before = snap(good, home, tmp); r = run(good, "--format", f, cwd=good); after = snap(good, home, tmp)
     check(r[0] == 1 and not changes(before, after), f"nothing changes with --format {f} {changes(before, after)}")
 
@@ -174,6 +174,7 @@ for line in r[1].replace(b"\r", b"\n").split(b"\n"):
     elif line.strip(): bad.append(line)
 check(r[0] == 1 and commands == len(names) + 1 and not bad and b"\x1b" not in re.sub(rb"file=[^:]*,line=", b"", r[1]), f"{len(names)} names stay names, {commands} commands, {bad[:2]}")
 check(json.loads(run(d, "--format", "json")[1])["files"] is not None if b'"files"' in run(d, "--format", "json")[1] else bool(json.loads(run(d, "--format", "json")[1])), "the JSON report can be read")
+page = run(d, "--format", "html")[1]; check(page.count(b"<details") == len(names) + 1 and page.isascii() and b"\x1b" not in page and b"<script" not in page, "the page has only its own signs")
 check(not any("PWNED" in f for _, _, fs in os.walk(work) for f in fs), "no name was run")
 for a in [("$(touch PWNED)", "f"), ("main; touch PWNED", "f"), ("--output=PWNED", "f"), ("-h ", "f"), ("main\nf", "f"), ('"', "f"), ("", "f"), ("main", "f:x.txt"), ("../../etc/passwd", "f")]:
     before = snap(good); r = run(good, args=a); ok = r[0] == 2 and not changes(before, snap(good))
@@ -186,7 +187,7 @@ check(True, "7 odd folders")
 
 # 6. Too large, empty and damaged input.
 def quick(name, b, a, codes=(0, 1, 2), limit=120):
-    d = repo(name, b, a); before = snap(d, tmp); r = run(d, limit=limit); same = not changes(before, snap(d, tmp))
+    d = repo(name, b, a); before = snap(d, tmp); r = run(d, limit=limit); q = run(d, "--format", "html", limit=limit); r = (r if r[0] == q[0] else (None, *r[1:3], r[3])); r = (*r[:3], max(r[3], q[3])); same = not changes(before, snap(d, tmp))
     check(r[0] in codes and same, f"{name}: exit code {r[0]}, {r[3]:.1f} s {r[2][:100].decode(errors='replace').strip()}")
 quick("empty commits", {}, {}); quick("empty files", {"a.js": "", "b.svg": "", ".gitattributes": ""}, {"a.js": "1", "b.svg": "1", ".gitattributes": "\n"})
 quick("one line of 60 MB", {"a.js": "1\n"}, {"a.js": b"x" * 60_000_000})
@@ -211,7 +212,7 @@ while time.time() < end:
     elif how == 2: b = bytearray(random.randbytes(len(b)))
     else: b += random.randbytes(20)
     os.chmod(p, 0o644); open(p, "wb").write(b)
-    r = run(d, "--format", "json", limit=60); n += 1
+    r = run(d, "--format", random.choice(["json", "html"]), limit=60); n += 1
     codes[r[0]] = codes.get(r[0], 0) + 1
     if r[0] not in (0, 1, 2) or (r[0] == 2 and not r[2].strip()): odd.append((os.path.relpath(p, d), how, r[0], r[2][:200]))
     open(p, "wb").write(data); os.chmod(p, mode)
