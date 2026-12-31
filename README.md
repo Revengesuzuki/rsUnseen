@@ -8,7 +8,8 @@ To try it on Linux or macOS, paste this command. It needs git, CMake and a C++20
 [a pull request that hides a change](https://github.com/Revengesuzuki/rsUnseen-example/pull/1):
 
 ```
-git clone https://github.com/Revengesuzuki/rsUnseen && git clone https://github.com/Revengesuzuki/rsUnseen-example &&
+git clone https://github.com/Revengesuzuki/rsUnseen &&
+git clone https://github.com/Revengesuzuki/rsUnseen-example &&
 cmake -S rsUnseen -B rsUnseen/build && cmake --build rsUnseen/build --target rsunseen &&
 rsUnseen/build/rsunseen --repo rsUnseen-example origin/main origin/closed-by-itself
 ```
@@ -214,7 +215,7 @@ How often an honest change gets an error or a notice:
   in making the rule, because of characters that the page does not show. 86 really have them, most
   often in tables of characters and in translations. The other 39 are not in UTF-8. The page
   guesses the encoding of such a file, and the report only says that a line may have some.
-  Later versions list one more file of that machine, and it is not in UTF-8 either.
+  3.0.0 lists one more file of that machine, and it is not in UTF-8 either.
 - For the notices about pictures, PDF files and binary files there are 23,409 files that
   were installed on a Linux machine and had no part in making the rule. 11 of them got
   a notice without a reason, all of them translated texts of a browser.
