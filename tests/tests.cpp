@@ -2422,7 +2422,7 @@ static void options(const std::string& exe) {
     const std::string base = repo.commit(a), head = repo.commit(b, base), same = repo.commit(a, base);
 
     const auto help = run({"--help"});
-    check(help.status == 0 && help.err.empty() && help.out.rfind("usage: rsunseen [options] <base> <head>\n\nLists the changes", 0) == 0, "--help, got\n" + help.out);
+    check(help.status == 0 && help.err.empty() && help.out.rfind("usage: rsunseen [options] <base> <head>\n       rsunseen --audit [options] [<from>] <branch>\n\nLists the changes", 0) == 0, "--help, got\n" + help.out);
     for (const char* s : {"\nkeeps closed or does not show.", "\n  --repo <dir> ", "\n  --format <name> ", "\n  --all ", "\n  --direct ", "\n  --version ", "\n  --help ", "\nexit code: 0 ", "\n           1 a file", "\n           2 the check"})
         check(help.out.find(s) != std::string::npos, "--help has a line that starts with "s + s);
     shows(run({"-h"}), 0, help.out, "", "-h"), shows(run({}), 2, "", help.out, "no commits"), shows(run({base, head, head}), 2, "", help.out, "three commits");
@@ -3234,7 +3234,28 @@ static void over() {
     std::string names;
     for (const auto& f : a.files) names += f.path + (f.path == "\u200Bname" ? "" : " " + rsu::audit_title(f) + " " + std::to_string(f.changes)) + "\n";
     const std::string type = " Changed into a symbolic link or back, old content not shown 1\n";
-    check(names == "\u200Bname\nbinary" + type + "link" + type + "was-file" + type + "was-link" + type, "what is over: " + names);
+    check(names == "\u200Bname\nbinary" + type + "link" + type + "was-file" + type + "was-link" + type + "module Submodules, changed lines not shown 1\n", "what is over: " + names);
+
+    // The same question for what is not over.
+    const Repo q("not-over");
+    std::string french;
+    for (int i = 0; i < 40; ++i) french += "\xE9t\xE9 ";
+    Tree t{{"a.txt", file}, {"moved.sh", {"#!/bin/sh\necho moved\n", "100755"}}, {"back.sh", {"#!/bin/sh\necho back\n", "100755"}}};
+    std::vector<Tree> all{t};
+    t["fr.js"].content = french + "\na = \"\xE9x\xADy\";\n", t["chars"].content = zero, t["to-link"].content = zero;
+    t["sh/moved.sh"] = {t["moved.sh"].content, "100644"}, t["sh/back.sh"] = {t["back.sh"].content, "100644"}, t.erase("moved.sh"), t.erase("back.sh");
+    all.push_back(t);
+    t["fr.js"].content = "// one more line\n" + t["fr.js"].content, t["chars"] = module, t["to-link"] = link, t["sh/back.sh"].mode = "100755";
+    all.push_back(t);
+    const auto later = q.import(all, {});
+    names.clear();
+    for (const auto& f : rsu::audit(rsu::Git(q.dir.string()), "", later[2]).files) names += f.path + " " + rsu::name(f.seen[0].item.kind) + "\n";
+    check(names == "fr.js characters\nsh/moved.sh executable\nto-link file-type\nchars submodule\n", "what is not over: " + names);
+    // A date that no calendar has.
+    const std::string tree = q.git({"rev-parse", later[2] + "^{tree}"});
+    const std::string odd = q.git({"hash-object", "-t", "commit", "-w", "--stdin", "--literally"}, "tree " + tree + "\nparent " + later[2] + "\nauthor T <t@example.invalid> 0 +0000\ncommitter T <t@example.invalid> 9999999999999999 +0000\n\nx\n");
+    const std::string text = rsu::audit_report(rsu::audit(rsu::Git(q.dir.string()), "", odd), false);
+    check(text.find("3 changes from 1970-01-01 to 9999-12-31.") != std::string::npos, "a date that no calendar has: " + text.substr(0, 90));
 }
 
 // More files than the page lists, twice, and many small changes.
@@ -3249,6 +3270,7 @@ static void long_history() {
     Tree moved{{"a.txt", {"1\u200B\n", "100644"}}};
     for (const auto& [path, file] : t)
         if (path != "a.txt") moved["m" + path.substr(1)] = file;
+    moved["m/9"] = {"a.txt", "120000"}, moved["z"] = {"a.txt", "120000"};
     all.push_back(moved);
     const auto ids = r.import(all, {});
     std::vector<Tree> small;
@@ -3257,10 +3279,10 @@ static void long_history() {
     small.back()["a.txt"].content = "\u200B 2\n";
     const rsu::Git git(r.dir.string());
     const rsu::Audit a = rsu::audit(git, "", ids.back());
-    check(a.files.size() == 11 && a.files[0].path == "a.txt" && a.files[1].seen[0].item.kind == rsu::Kind::PastLimit, "the files past the limit come last: " + std::to_string(a.files.size()));
+    check(a.files.size() == 13 && a.files[0].path == "a.txt" && a.files[1].seen[0].item.kind == rsu::Kind::PastLimit, "the files past the limit come last: " + std::to_string(a.files.size()));
     check(a.files.back().changes == 1 && a.files.back().path == "m/13009.txt" && a.files.back().seen[0].item.path == "n/13009.txt", "a file that only moved past the limit has nothing new in it");
     const std::string text = rsu::audit_report(a, false);
-    check(a.files.back().seen[0].item.notice && text.find("Past the 3,000 files the page lists: 10\n") != std::string::npos, "they stay together, also with a notice");
+    check(a.files.back().seen[0].item.notice && text.find("Past the 3,000 files the page lists: 12\n") != std::string::npos, "they stay together, also with a notice");
     check(text.find("\n  10 files in " + ids[1].substr(0, 10) + ", 1970-01-01: x\n  use --all") != std::string::npos && rsu::audit_report(a, true).find("  m/13005.txt\n") != std::string::npos, "one line for the change that brought them");
     const auto many = r.import(small, {});
     const rsu::Audit b = rsu::audit(git, "", many.back());
