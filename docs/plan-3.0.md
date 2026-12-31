@@ -68,6 +68,8 @@ fixed from now on. More reviews follow until 4 January 2027, and all work ends o
 - [x] Set the version to 3.0.0.
 - [x] Sixth review, of parts that the others had left out: consoles and names on Windows, lock files of the newest package managers, and
       text in the encodings of Windows. It found three mistakes, see 3.0.1 in the [list of changes](../CHANGELOG.md) and [measurements.md](measurements.md).
+- [x] Seventh review: the new lines of 3.0.1, the commands of the README on clean machines, settings and variables of git, links, too little memory, very large
+      changes and damaged repositories. It found three mistakes, see 3.0.2 there.
 
 ## Not possible so far
 
