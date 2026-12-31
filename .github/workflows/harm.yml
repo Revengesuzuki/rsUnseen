@@ -117,8 +117,6 @@ jobs:
       - name: Made up repositories
         run: |
           python3 check/harm/harm.py "$PROGRAM" "$RUNNER_TEMP/w" 90 2>&1 | tee -a "$OUT"
-      - name: How the runner takes a command in the middle of a line
-        run: echo "in the middle ##[warning]of a line"
       - name: Show it
         if: always()
         run: |
