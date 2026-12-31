@@ -15,7 +15,7 @@ comparison of the two versions, as on GitHub, lists 16 to 132 files there in the
 | The small copy that git merges in, against a merge of the whole project | 690 | the same page every time |
 | Files, dates and permissions of the project and of `.git` | with every format, on all three systems | the first version of the code let git change the date of objects that were there already. Nothing since git merges in a copy of the files that matter |
 | Programs for merges and filters, named in the settings and attributes of the repository | 1 test, and the check for harm | git alone starts them, rsUnseen does not |
-| Stopped in the middle, 300 times on Linux | SIGINT, SIGTERM and SIGKILL | in the first version the program said on macOS that git failed, instead of just ending. Now only SIGKILL leaves a folder, 18 of them |
+| Stopped in the middle, 300 times on Linux | SIGINT, SIGTERM and SIGKILL | on macOS the first version said that git failed, instead of just ending, and the second one did not end at all. There is a test for it now. Now only SIGKILL leaves a folder, 18 of them |
 | New code broken on purpose | 17 ways | the tests noticed 2 of the first 15, and got six more checks. With them they notice 13. The other 4 were read, and they change an empty line or nothing in the cases at hand |
 
 Projects were used for these numbers that had no part in writing the code: 23 of the pushes and 90 of the merges. What nobody tried: a pull request with more than one merge base, on a real project.
