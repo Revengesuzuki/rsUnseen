@@ -3,6 +3,23 @@
 25 to 31 December 2026. The tables name the version they were made with. 3.0.0, 3.0.1 and 3.0.2 were withdrawn, and what they
 corrected is in 0.19.3.
 
+## Since an older version, 2.0.0
+
+The question before any code was whether git can take the changes of the base branch out. So 900 merged changes of 6 public projects were carried to a base that is 5 to 600 commits older, and
+compared with the real ones. Nothing should be left. 891 came out empty, and in the other 9 a line of the author is one that the base branch had taken out in between. A
+comparison of the two versions, as on GitHub, lists 16 to 132 files there in the middle project of each.
+
+| | Tried | What turned up |
+| --- | --- | --- |
+| Real force pushes, read from the pages of merged pull requests of 8 projects | 150. In 48 the base had moved. GitHub did not have one of the two commits of 52 others any more | a comparison lists 1,516 files, `--since` 213, and none in 57 pushes that only moved the branch. No file that only the base branch changed, and none of the author missing |
+| The small copy that git merges in, against a merge of the whole project | 690 | the same page every time |
+| Files, dates and permissions of the project and of `.git` | with every format, on all three systems | the first version of the code let git change the date of objects that were there already. Nothing since git merges in a copy of the files that matter |
+| Programs for merges and filters, named in the settings and attributes of the repository | 1 test, and the check for harm | git alone starts them, rsUnseen does not |
+| Stopped in the middle, 300 times on Linux | SIGINT, SIGTERM and SIGKILL | in the first version the program said on macOS that git failed, instead of just ending. Now only SIGKILL leaves a folder, 18 of them |
+| New code broken on purpose | 17 ways | the tests noticed 2 of the first 15, and got six more checks. With them they notice 13. The other 4 were read, and they change an empty line or nothing in the cases at hand |
+
+Projects were used for these numbers that had no part in writing the code: 23 of the pushes and 90 of the merges. What nobody tried: a pull request with more than one merge base, on a real project.
+
 ## The page, 1.0.0
 
 Every line on a page was compared with the files that git has, by a program that has nothing in common with rsUnseen.
@@ -19,7 +36,7 @@ A long line also lost characters without width in the part that stayed the same,
 
 The checks for harm of the eighth review ran again with this version on all three systems, with the page as well, and nothing turned up. The code
 of the page was broken on purpose in 45 ways. The tests noticed 30, and the ones about lengths and codes got six more checks after that. The other changes were read.
-Nobody has tried yet how the page opens in a browser from GitHub. It was looked at as a file.
+Nobody had tried at that time how the page opens in a browser from GitHub.
 
 ## Eighth review, 0.19.3
 

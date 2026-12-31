@@ -43,3 +43,22 @@ Bytes of a name that are not UTF-8 become U+FFFD.
 
 From 0.19.2 on the other fields keep their names and meanings until 4.0.0. New fields
 and new values of `kind` can come.
+
+## With --since
+
+Two more fields stand behind `items`. Everything above is the same as without `--since`.
+
+| Field | Meaning |
+| --- | --- |
+| `since` | full id of the older version |
+| `since_files` | the files that the author changed since then, without what came from the base branch |
+
+An entry of `since_files`:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | the file now, or its last name when it was deleted |
+| `old_path` | only when the file moved since then |
+| `added`, `removed` | lines. Both are 0 for a binary file |
+| `both` | the base branch changed the same place. `removed` then counts both sides and the lines of git around them |
+| `unseen` | `items` has an entry for this path |
