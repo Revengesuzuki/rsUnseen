@@ -308,7 +308,8 @@ std::string json_report(const Report& r, const Since* since) {
 
 // 2026-12-31, in UTC
 static std::string day(long long seconds) {
-    const std::chrono::year_month_day d{std::chrono::floor<std::chrono::days>(std::chrono::sys_seconds{std::chrono::seconds{seconds}})};
+    constexpr long long kLast = 253402300799;  // of the year 9999. Anybody can write any date into a commit
+    const std::chrono::year_month_day d{std::chrono::floor<std::chrono::days>(std::chrono::sys_seconds{std::chrono::seconds{std::clamp(seconds, 0LL, kLast)}})};
     char b[32];
     std::snprintf(b, sizeof b, "%04d-%02u-%02u", int(d.year()), unsigned(d.month()), unsigned(d.day()));
     return b;
@@ -339,7 +340,7 @@ std::vector<std::string> audit_notes(const Audit& a, const Audit::File& f) {
     const Step& step = a.steps[s.step];
     std::vector<std::string> v{s.item.proof};
     const std::string size = change(s.item);
-    v.push_back("in " + step.after.substr(0, 10) + ", " + day(step.time) + (size.empty() ? "" : ", " + size) + (f.same ? ", and the file is still the same" : "") + ": " + a.subjects.at(step.after));
+    v.push_back("in " + step.after.substr(0, 10) + ", " + day(step.time) + (size.empty() ? "" : ", " + size) + (f.same ? ", and the file is still the same" : "") + (a.subjects.at(step.after).empty() ? "" : ": " + a.subjects.at(step.after)));
     if (s.item.path != f.path) v.push_back("the file was called " + s.item.path + " then");
     // Something else about the same file.
     std::vector<Kind> told{s.item.kind};

@@ -84,12 +84,15 @@ int rank(const Item& i) {
     return 14;
 }
 
-bool has_characters(sv text) {
+bool has_characters(const std::string& all) {
+    // As in scan.cpp, where a file that is not in UTF-8 has more lines that may have some.
+    const Guess other = is_utf8(all) ? Guess::Other : guess(all);
+    sv text = all;
     bool first = true;
     while (!text.empty()) {
         const size_t end = std::min(text.find('\n'), text.size());
         const sv line = text.substr(0, end);
-        if (!not_shown(line, first).empty() || may_hide(line, first)) return true;
+        if (!not_shown(line, first).empty() || may_hide(line, first) || (other != Guess::Other && may_hide(line, other) && !is_utf8(line))) return true;
         text.remove_prefix(std::min(end + 1, text.size()));
         first = false;
     }
@@ -144,7 +147,7 @@ Audit audit(const Git& git, const std::string& from, const std::string& head) {
             }
             Audit::File& f = files[it->second];
             f.path = it->second;
-            f.seen.push_back({step, std::move(i), c.new_id});
+            f.seen.push_back({step, std::move(i), c.new_mode, c.new_id});
         }
         a.unseen += any;
         // Before this step the files had their old names, and the new ones were not there.
@@ -162,7 +165,7 @@ Audit audit(const Git& git, const std::string& from, const std::string& head) {
     // Some of these things can be over although the file is still there.
     std::set<std::string> ask;
     for (const auto& [path, f] : files)
-        if (is_file(today.at(path).mode) && std::any_of(f.seen.begin(), f.seen.end(), [](const Audit::Seen& s) { return s.item.kind == Kind::Characters; })) ask.insert(today.at(path).id);
+        if (today.at(path).mode != "160000" && std::any_of(f.seen.begin(), f.seen.end(), [](const Audit::Seen& s) { return s.item.kind == Kind::Characters; })) ask.insert(today.at(path).id);
     std::set<std::string> with;
     git.each(ask, [&](const std::string& id, const std::string& text) {
         if (has_characters(text)) with.insert(id);
@@ -171,12 +174,9 @@ Audit audit(const Git& git, const std::string& from, const std::string& head) {
         const Entry& now = today.at(path);
         std::erase_if(f.seen, [&](const Audit::Seen& s) {
             switch (s.item.kind) {
-                case Kind::Characters: return is_file(now.mode) && !with.count(now.id) && not_shown(path).empty() && !may_hide(path);
-                case Kind::Executable: return now.mode != "100755";
-                case Kind::Symlink: return now.mode != "120000";
-                case Kind::Submodule: return now.mode != "160000";
-                case Kind::FileType: return (now.mode == "120000") != (s.item.proof.starts_with("a file became"));
-                default: return !is_file(now.mode);
+                case Kind::Characters: return !with.count(now.id) && not_shown(path).empty() && !may_hide(path);
+                case Kind::Executable: return now.mode != s.new_mode;
+                default: return now.mode.substr(0, 3) != s.new_mode.substr(0, 3);  // a file, a link or a submodule
             }
         });
         if (f.seen.empty()) {

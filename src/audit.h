@@ -19,7 +19,7 @@ struct Audit {
     struct Seen {
         size_t step;
         Item item;
-        std::string new_id;  // of the file, after that step
+        std::string new_mode, new_id;  // of the file, after that step
     };
     struct File {
         std::string path;        // today

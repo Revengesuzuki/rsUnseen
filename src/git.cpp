@@ -234,7 +234,7 @@ std::string Git::call(std::vector<std::string> args, const std::string& input, c
     all.insert(all.end(), args.begin(), args.end());
     ProcessResult r = run(all, input);
     if (r.status != 0) {
-        const bool gone = r.err.find("promisor remote") != std::string::npos || r.err.find("unable to read") != std::string::npos;
+        const bool gone = r.err.find("promisor remote") != std::string::npos || r.err.find("unable to read") != std::string::npos || r.err.find("not a tree object") != std::string::npos;
         if (gone && filtered()) throw CheckError(std::string("could not ") + what + kFiltered);
         std::string why = first_line(r.err);
         throw CheckError(std::string("could not ") + what + (why.empty() ? "" : ": " + why));
@@ -293,7 +293,9 @@ std::vector<Step> Git::steps(const std::string& from, const std::string& to) con
     for (std::string line; std::getline(text, line);) {
         std::istringstream words(line);
         Step s;
-        if (!(words >> s.time >> s.after)) throw CheckError("git printed something unexpected");
+        std::string time;
+        if (!(words >> time >> s.after)) throw CheckError("git printed something unexpected");
+        s.time = std::strtoll(time.c_str(), nullptr, 10);  // the largest number when it does not fit
         if (words >> s.before) out.push_back(std::move(s));
         else whole = false;
     }
