@@ -270,6 +270,8 @@ for i in range(60):
     time.sleep(t * (i + .5) / 60)
     how = signal.SIGTERM if WIN else [signal.SIGKILL, signal.SIGTERM, signal.SIGINT][i // 2 % 3]
     if p.poll() is None: stopped += 1; p.send_signal(how)
+    try: p.wait(30)
+    except subprocess.TimeoutExpired: check(False, f"stopped by {how}, and it did not end in 30 s"); p.kill()
     if not WIN and p.wait() not in (1, -how): check(False, f"stopped by {how}, exit code {p.returncode}")
     p.wait()
     if os.listdir(tmp): stayed[how.name] = stayed.get(how.name, 0) + 1
