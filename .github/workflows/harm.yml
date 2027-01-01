@@ -35,7 +35,7 @@ jobs:
       - name: Example with the action
         id: example
         continue-on-error: true
-        uses: Revengesuzuki/rsUnseen@audit
+        uses: Revengesuzuki/rsUnseen@corrections-3.1
         with:
           base: ${{ env.BASE }}
           head: ${{ env.HEAD }}
@@ -55,7 +55,7 @@ jobs:
       - name: Odd inputs
         id: odd
         continue-on-error: true
-        uses: Revengesuzuki/rsUnseen@audit
+        uses: Revengesuzuki/rsUnseen@corrections-3.1
         with:
           base: |
             $(touch PWNED1)"; touch PWNED2; echo "
@@ -67,7 +67,7 @@ jobs:
       - name: Odd version
         id: version
         continue-on-error: true
-        uses: Revengesuzuki/rsUnseen@audit
+        uses: Revengesuzuki/rsUnseen@corrections-3.1
         with:
           base: ${{ env.BASE }}
           head: ${{ env.HEAD }}
@@ -82,7 +82,7 @@ jobs:
       - name: Build it in a folder with a space
         run: |
           mkdir "$RUNNER_TEMP/a b" && cd "$RUNNER_TEMP/a b"
-          git clone -q --branch audit https://github.com/Revengesuzuki/rsUnseen
+          git clone -q --branch corrections-3.1 https://github.com/Revengesuzuki/rsUnseen
           cmake -S rsUnseen -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF > log && cmake --build build --config Release --parallel 4 >> log || { cat log; exit 1; }
           if [ "$RUNNER_OS" = Windows ]; then
             p="$RUNNER_TEMP/a b/build/Release/rsunseen.exe"
