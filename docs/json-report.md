@@ -81,7 +81,7 @@ An entry of `files`:
 | Field | Meaning |
 | --- | --- |
 | `path` | the file today |
-| `same` | nobody changed the file since the first entry of `items` |
+| `same` | the file is today what it was after the first entry of `items` |
 | `items` | what the pages left out of it. The one that matters most comes first |
 
 An entry of `items` has `kind`, `shown`, `added`, `removed`, `error`, `notice` and `proof` as above, and these:

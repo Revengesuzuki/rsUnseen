@@ -1,11 +1,25 @@
 # Changes
 
-**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v3.0.0`.** In these versions a pull request could make its own
+**Do you use 0.19.1 or an older version in a workflow? Change the tag to `v3.1.0`.** In these versions a pull request could make its own
 code run in the step of the action, and change what the check says. On Linux this was fixed in 0.19.2, and on Windows in 0.19.1. With `@main` you
 have the fix already.
 
-**Do you use `v3.0.1` or `v3.0.2`? Change the tag to `v3.0.0`.** These two and an earlier `v3.0.0` came out on 31 December 2026 and were withdrawn on the same day,
+**Do you use `v3.0.1` or `v3.0.2`? Change the tag to `v3.1.0`.** These two and an earlier `v3.0.0` came out on 31 December 2026 and were withdrawn on the same day,
 because they had corrections and nothing new. All of it is in 0.19.3 and later. The `v3.0.0` that is there now is the version below.
+
+## 3.1.0
+
+Corrections after a review of all of the code. There is nothing new in it.
+
+- `--audit` counted a file that is gone once for each name that it had. Now it is one file. In one project that made 89 of 124.
+- `--audit` named the day of the oldest and the newest commit, and these could stand the wrong way round when somebody made a commit with a wrong clock. It names the first and the last day now.
+- `--audit` wrote "Nothing of that is in the project today. 1 more is gone" when nothing was left, and now it says how many files are gone. And it called a file the same when only its mode was
+  another one.
+- A file that moved into `vendor/` together with its new Go module could be an error, when a package with a longer name stood before it in `vendor/modules.txt`.
+- In a clone made with `--filter` the program says how to get the missing files, also when git speaks another language than English.
+- With `--since`, git could ask the DNS server of your machine for the name of the machine itself, when no name and address are set in the settings of git. Nothing of the project was in it. It does not ask any more.
+- The action left an empty page behind when the check could not be done. There is none now.
+- Two versions of the action in the same job work. The second one could not be compiled.
 
 ## 3.0.0
 

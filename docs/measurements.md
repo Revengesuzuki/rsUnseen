@@ -1,7 +1,20 @@
 # Measurements
 
-25 to 31 December 2026. The tables name the version they were made with. 3.0.1, 3.0.2 and an earlier 3.0.0 were withdrawn, and what they
+25 December 2026 to 1 January 2027. The tables name the version they were made with. 3.0.1, 3.0.2 and an earlier 3.0.0 were withdrawn, and what they
 corrected is in 0.19.3. Where a table says 3.0.2, it means that one.
+
+## Corrections, 3.1.0
+
+All of the code was read again on 1 January 2027. Each mistake in it got a test that failed first, apart from the two in the action and the one about the language of git, which were tried by hand.
+
+- The histories of three public projects with 3.0.0 and 3.1.0. Only the number of files that are gone changed, in one of them, from 124 to 89.
+- 60 random histories with 2,025 changes, compared with a calculation of its own. No difference.
+- A history with Git LFS pointers in a repository whose settings ask for a filter that always fails. The pointers are listed, and the filter was never started.
+
+The check for harm on Linux showed one question to the DNS server of the machine, for its own name. It came from `git fast-import` with `--since`, and
+only without a name and an address in the settings of git. 3.1.0 gives git a made up address, and a trace shows no connection any more.
+
+Not tried: a history as long as the one of the Linux kernel, a real project that keeps its files in Git LFS, and the `since` steps of the action after a real force push.
 
 ## The history of a project, 3.0.0
 

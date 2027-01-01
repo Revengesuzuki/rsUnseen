@@ -317,12 +317,16 @@ static std::string day(long long seconds) {
 
 std::vector<std::string> audit_lines(const Audit& a) {
     if (a.steps.empty()) return {"There are no changes to look at."};
-    std::vector<std::string> v{count_of(a.steps.size(), "change", "changes") + " from " + day(a.steps.back().time) + " to " + day(a.steps.front().time) + ". " +
+    // The clocks of the people who made the commits need not agree.
+    const auto [first, last] = std::minmax_element(a.steps.begin(), a.steps.end(), [](const Step& x, const Step& y) { return x.time < y.time; });
+    std::vector<std::string> v{count_of(a.steps.size(), "change", "changes") + " from " + day(first->time) + " to " + day(last->time) + ". " +
                                (a.unseen ? std::to_string(a.unseen) : "None"s) + " of them had something that a pull request page does not show, or may not show."};
     if (!a.unseen) return v;
-    v.push_back((a.files.empty() ? "Nothing of that is"s : count_of(a.files.size(), "file with something like that is", "files with something like that are")) + " in the project today." +
-                (a.gone ? " " + std::to_string(a.gone) + " more " + (a.gone == 1 ? "is" : "are") + " gone, or not like that any more." : ""));
-    if (!a.files.empty()) v.push_back("This says what the page left out, and not that anything is wrong with it.");
+    const auto files = [](size_t n) { return count_of(n, "file with something like that is", "files with something like that are"); };
+    const std::string over = " gone, or not like that any more.";
+    if (a.files.empty()) return v.push_back(files(a.gone) + over), v;
+    v.push_back(files(a.files.size()) + " in the project today." + (a.gone ? " " + std::to_string(a.gone) + " more " + (a.gone == 1 ? "is" : "are") + over : ""));
+    v.push_back("This says what the page left out, and not that anything is wrong with it.");
     return v;
 }
 

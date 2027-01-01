@@ -451,6 +451,7 @@ static void known_before() {
     const auto new_module = [&](const std::string& entry, const std::string& need) { return moved({}, {{"vendor/modules.txt", {list + entry}}, {"go.mod", {mod + need}}}); };
     check(new_module("# " + package + " v1.0.0\n" + package + "\n", "require " + package + " v1.0.0\n") == quiet, "the module is one package");
     check(new_module("# example.org/log v1.2.0\r\n" + package + "\r\n", "require example.org/log v1.2.0\r\n") == quiet, "lines that end in CRLF");
+    check(new_module("# example.org/log v1.0.0\n" + package + "2\n# " + package + " v1.2.0\n" + package + "\n", "require " + package + " v1.2.0\n") == quiet, "a longer name stands before it, in another module");
     check(new_module("# example.org/other v1.2.0\n" + package + "\n", "require example.org/other v1.2.0\n") == error, "the package is not part of the module above it");
     check(new_module(package + "\n", "require example.org/log v1.2.0\n") == error, "no module stands above the package");
     check(new_module("# example.org/log v1.2.0\n" + package + "\n", "// example.org/log is good\n") == error, "go.mod only talks about the module");
@@ -1970,6 +1971,25 @@ static void versions(const std::string& exe) {
     const auto r = run({"--since", v1}, b1, v2);
     is(r.out, "rsUnseen: since " + v1.substr(0, 10) + ", now " + v2.substr(0, 10) + "\nThe author changed nothing since then.\nThe two versions differ in 4 files. What came from the base branch is left out here.\n", "a force push without a change");
     check(r.status == 0 && r.err.empty() && all_files() == had, "nothing is written into the repository " + r.err);
+#ifndef _WIN32
+    {
+        // Git asks the network for the name of this machine when it has to make up an address for a commit.
+        const std::string path = std::getenv("PATH");
+        std::string real = rsu::run_process({"sh", "-c", "command -v git"}).out;
+        real.pop_back();
+        fs::create_directories(repo.dir / "bin");
+        std::ofstream(repo.dir / "bin" / "git") << "#!/bin/sh\ncase \"$*\" in *fast-import*) [ -n \"$GIT_COMMITTER_NAME\" ] && [ -n \"$GIT_COMMITTER_EMAIL\" ] || { echo no address >&2; exit 7; };; esac\nexec " << real << " \"$@\"\n";
+        fs::permissions(repo.dir / "bin" / "git", fs::perms::owner_all);
+        const char* const keys[] = {"GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"};
+        std::vector<std::string> usual;
+        for (const char* key : keys) usual.push_back(std::getenv(key) ? std::getenv(key) : ""), rsu::set_env(key, "");
+        set_env("PATH", (repo.dir / "bin").string() + ":" + path);
+        const auto same = run({"--since", v1}, b1, v2);
+        set_env("PATH", path);
+        for (size_t i = 0; i < 2; ++i) rsu::set_env(keys[i], usual[i]);
+        check(same.out == r.out && same.err.empty(), "git needs no address for its commits: " + same.err);
+    }
+#endif
     is(run({"--since", v2}, b1, v2).out, "rsUnseen: since " + v2.substr(0, 10) + ", now " + v2.substr(0, 10) + "\nThis is the same version as before.\n", "the same version");
 
     // Changes that came with the force push: in a file of both, in one that only the base branch changed, and one that the author took back.
@@ -3265,6 +3285,41 @@ static void over() {
     check(text.find("3 changes from 1970-01-01 to 9999-12-31.") != std::string::npos, "a date that no calendar has: " + text.substr(0, 90));
 }
 
+// The sentences at the top of a history, and when a file is the same.
+static void counted() {
+    const Repo r("counted");
+    const std::string zero = "a\xE2\x80\x8B" "b\n1\n2\n3\n4\n5\n6\n";
+    Tree t{{"a.txt", {"1\n", "100644"}}};
+    std::vector<Tree> all{t};
+    const auto next = [&](const auto& edit) { edit(), all.push_back(t); };
+    next([&] { t["one.js"] = {zero, "100644"}; });
+    next([&] { t["two.js"] = {t["one.js"].content + "\xE2\x80\x8B" "c\n", "100644"}, t.erase("one.js"); });
+    next([&] { t.erase("two.js"); });
+    const auto ids = r.import(all, {});
+    const rsu::Git git(r.dir.string());
+    rsu::Audit a = rsu::audit(git, "", ids.back());
+    check(a.unseen == 2 && a.gone == 1, "a file that had two names is one file when it is gone: " + std::to_string(a.gone));
+    check(rsu::audit_report(a, false).find("\n1 file with something like that is gone, or not like that any more.\n") != std::string::npos, "nothing is left, and one is gone: " + rsu::audit_report(a, false));
+    a.gone = 2;
+    check(rsu::audit_lines(a).at(1) == "2 files with something like that are gone, or not like that any more.", "nothing is left, and two are gone");
+    // The clock of one machine was wrong.
+    a.steps[0].time = 86400, a.steps[1].time = 86400 * 3, a.steps[2].time = 86400 * 2;
+    check(rsu::audit_lines(a).at(0).starts_with("3 changes from 1970-01-02 to 1970-01-04. "), "the first and the last day: " + rsu::audit_lines(a).at(0));
+
+    // The same name again is another file.
+    next([&] { t["one.js"] = {zero, "100644"}; });
+    next([&] { t["one.js"].mode = "100755"; });
+    next([&] { t["back.js"] = {"x" + zero, "100644"}; });
+    next([&] { t.erase("back.js"); });
+    next([&] { t["back.js"] = {"x" + zero, "100644"}; });
+    next([&] { t.erase("back.js"); });
+    const auto more = r.import(all, {});
+    const rsu::Audit b = rsu::audit(git, "", more.back());
+    check(b.gone == 2, "a file that came back and went again is one file: " + std::to_string(b.gone));
+    check(b.files.size() == 1 && b.files[0].path == "one.js" && !b.files[0].same, "a file with another mode is not the same");
+    check(rsu::audit(git, "", more[4]).files.at(0).same, "and before that it was");
+}
+
 // More files than the page lists, twice, and many small changes.
 static void long_history() {
     const Repo r("long-history");
@@ -3307,7 +3362,7 @@ int main(int argc, char** argv) {
 #ifndef _WIN32
          stopped,
 #endif
-         lock_files, [&] { versions(exe); }, [&] { history(exe); }, over, long_history},
+         lock_files, [&] { versions(exe); }, [&] { history(exe); }, over, counted, long_history},
         {known_before, rewritten, hide_and_change, [&] { program(exe); }, [&] { options(exe); }, [&] { only_commits(exe); }},
         {rules, generated_names, generated_text, reports, lock_readers, measured_page, macros_and_case, attribute_files, first_part_decides, kinds, names_and_contents, removed_files, missing_marks, drawn_files, first_file, own_settings, size_limits, links, half_shown, characters, reasons, sizes, processes, stops, past_the_limit,
          names_and_reports, lines_of_errors, [&] { places(exe); }, [&] { surroundings(exe); }, [&] { pages(exe); }, [&] { no_programs(exe); }, [&] { no_download(exe); }, backslashes,

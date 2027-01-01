@@ -124,8 +124,10 @@ public:
         const std::string &list_old = text(list->second->old_id), &list_new = text(list->second->new_id);
         if (has_line(list_old, package) || !has_line(list_new, package)) return {};
         // "# module version" stands above the packages of the module.
-        const size_t at = ("\n" + list_new).find("\n" + package);
-        const size_t head = ("\n" + list_new).rfind("\n# ", at);
+        const std::string lines = "\n" + list_new + "\n";
+        size_t at = lines.find("\n" + package);
+        while (lines[at + 1 + package.size()] != '\n' && lines[at + 1 + package.size()] != '\r') at = lines.find("\n" + package, at + 1);
+        const size_t head = lines.rfind("\n# ", at);
         if (head == std::string::npos) return {};
         const std::string module = list_new.substr(head + 2, list_new.find_first_of(" \r\n", head + 2) - head - 2);
         if (module.empty() || (package != module && package.rfind(module + "/", 0) != 0)) return {};
