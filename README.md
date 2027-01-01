@@ -164,7 +164,7 @@ jobs:
 ```
 
 The list goes to the job summary, with the lines behind each error and notice. The last step keeps the page with all changes, and a click on `rsunseen.html` below the summary opens it in
-the browser. Leave the step out if you do not need that. Whoever can see the run can also open the page.
+the browser. When the check could not be done there is no page. Leave the step out if you do not need that. Whoever can see the run can also open the page.
 An error makes the check fail. On the pull
 request page the closed file gets a red cross in the file tree, and the error
 stands below the line in `.gitattributes` that closed it. The page leaves out the red cross
@@ -188,7 +188,7 @@ The job summary then has a second part with these changes, and the page with all
 repository the fetch needs the login of the checkout step, so leave `persist-credentials: false` out there.
 
 `@main` is the newest state. To stay on one version, write its tag, for example
-`Revengesuzuki/rsUnseen@v3.0.0`.
+`Revengesuzuki/rsUnseen@v3.1.0`.
 
 A pull request can edit the workflow that runs this check. Look at changes under
 `.github/workflows` yourself.

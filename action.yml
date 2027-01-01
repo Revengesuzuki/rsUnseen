@@ -30,6 +30,8 @@ runs:
         cd "$RUNNER_TEMP"
         flags=()
         if [ "$RUNNER_OS" != Windows ]; then flags=("-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG"); fi
+        # Another version of the action in the same job has its own source, and CMake would stop here.
+        if ! grep -qsxF "CMAKE_HOME_DIRECTORY:INTERNAL=$SOURCE" rsunseen/CMakeCache.txt; then rm -rf rsunseen; fi
         cmake -S "$SOURCE" -B "$RUNNER_TEMP/rsunseen" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF "${flags[@]}" > "$RUNNER_TEMP/rsunseen.log" 2>&1 &&
         cmake --build "$RUNNER_TEMP/rsunseen" --config Release --target rsunseen --parallel 4 >> "$RUNNER_TEMP/rsunseen.log" 2>&1 ||
         { cat "$RUNNER_TEMP/rsunseen.log"; exit 2; }
@@ -43,8 +45,10 @@ runs:
       run: |
         program="$RUNNER_TEMP/rsunseen/rsunseen"
         if [ ! -f "$program" ]; then program="$RUNNER_TEMP/rsunseen/Release/rsunseen.exe"; fi
-        # A page with the changes themselves. The next line says what went wrong, if anything did.
-        "$program" --repo "$REPO" --format html "$BASE" "$HEAD" > "$RUNNER_TEMP/rsunseen.html" 2> /dev/null || true
+        # A page with the changes themselves. The last line says what went wrong, if anything did. There is no page then.
+        code=0
+        "$program" --repo "$REPO" --format html "$BASE" "$HEAD" > "$RUNNER_TEMP/rsunseen.html" 2> /dev/null || code=$?
+        if [ "$code" -gt 1 ]; then rm -f "$RUNNER_TEMP/rsunseen.html"; fi
         since=()
         if [ -n "$SINCE" ]; then
           code=0
