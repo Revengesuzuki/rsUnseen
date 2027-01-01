@@ -124,7 +124,8 @@ Audit audit(const Git& git, const std::string& from, const std::string& head) {
         std::string mode, id;
     };
     std::unordered_map<std::string, Entry> today;
-    std::unordered_map<std::string, std::string> name;  // from the name that a file has after a step to the one that it has today
+    // From the name that a file has after a step to the one that it has today. For one that is gone it is a zero byte and the last name.
+    std::unordered_map<std::string, std::string> name;
     git.each_entry(head, [&](sv mode, sv id, sv path) {
         today[std::string(path)] = {std::string(mode), std::string(id)};
         name.emplace(path, path);
@@ -134,6 +135,8 @@ Audit audit(const Git& git, const std::string& from, const std::string& head) {
     std::set<std::string> gone;
     scan_all(git, a.steps, [&](size_t step, const std::vector<Change>& changes, Report& r) {
         bool any = false;
+        for (const Change& c : changes)
+            if (c.status == 'D') name.emplace(c.old_path, std::string(1, '\0') + c.old_path);
         for (Item& i : r.items) {
             // The page says that a file was deleted. What it had in it is not in the project any more.
             // And a file that only moved has nothing in it that was not there before.
@@ -141,8 +144,8 @@ Audit audit(const Git& git, const std::string& from, const std::string& head) {
             if (i.kind == Kind::Deleted || (i.kind == Kind::PastLimit && c.old_id == c.new_id)) continue;
             any = true;
             const auto it = name.find(i.path);
-            if (it == name.end()) {
-                gone.insert(i.path);
+            if (it == name.end() || it->second[0] == '\0') {
+                gone.insert(it == name.end() ? i.path : it->second);
                 continue;
             }
             Audit::File& f = files[it->second];
@@ -188,7 +191,7 @@ Audit audit(const Git& git, const std::string& from, const std::string& head) {
         f.changes = steps.size();
         f.oldest = *steps.rbegin();
         std::stable_sort(f.seen.begin(), f.seen.end(), [](const Audit::Seen& x, const Audit::Seen& y) { return rank(x.item) < rank(y.item); });
-        f.same = f.seen[0].new_id == now.id;
+        f.same = f.seen[0].new_id == now.id && f.seen[0].new_mode == now.mode;
         a.files.push_back(std::move(f));
     }
     const auto place = [](const Audit::File& f) { return std::pair{rank(f.seen[0].item), f.seen[0].step}; };

@@ -71,6 +71,8 @@ int main(int argc, char** argv) {
 #endif
     rsu::set_env("GIT_ATTR_NOSYSTEM", "1");
     rsu::set_env("GIT_DIFF_OPTS", "");
+    // Git translates what it says about an error, and the program looks for some of these words.
+    rsu::set_env("LANGUAGE", "C");
     // Replaced objects and grafts are on this machine only.
     rsu::set_env("GIT_NO_REPLACE_OBJECTS", "1");
     rsu::set_env("GIT_GRAFT_FILE", kNowhere);
