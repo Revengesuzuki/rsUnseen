@@ -5,13 +5,28 @@ for people who review pull requests, and most useful when you do not know who se
 GitHub Actions or on your own machine. It can also go through everything that a project has merged so far.
 
 To try it on Linux or macOS, paste this command. It needs git, CMake and a C++20 compiler, and reads
-[a pull request that hides a change](https://github.com/Revengesuzuki/rsUnseen-example/pull/1):
+the pull request that turned version 2.0.0 of rsUnseen into 3.0.0:
 
 ```
 git clone https://github.com/Revengesuzuki/rsUnseen &&
-git clone https://github.com/Revengesuzuki/rsUnseen-example &&
 cmake -S rsUnseen -B rsUnseen/build && cmake --build rsUnseen/build --target rsunseen &&
-rsUnseen/build/rsunseen --repo rsUnseen-example origin/main origin/closed-by-itself
+rsUnseen/build/rsunseen --repo rsUnseen v2.0.0 v3.0.0
+```
+
+After the lines of the build it prints this:
+
+```
+rsUnseen: 22a072ff25..e7046a7ed3
+2 of 20 changed files have something the page does not show, or may not show.
+"Closed" means that the page shows a button or a short message, and not the change.
+
+Closed as large, unless the page loads the file on its own: 2
+  src/git.cpp  +237 -109
+      430 diff lines, 22367 bytes
+  tests/tests.cpp  +171 -2
+      201 diff lines, 17772 bytes
+
+To see one of these changes: git diff 22a072ff25 e7046a7ed3 -- <file>
 ```
 
 ## What the page leaves out
