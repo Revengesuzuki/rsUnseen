@@ -1971,6 +1971,25 @@ static void versions(const std::string& exe) {
     const auto r = run({"--since", v1}, b1, v2);
     is(r.out, "rsUnseen: since " + v1.substr(0, 10) + ", now " + v2.substr(0, 10) + "\nThe author changed nothing since then.\nThe two versions differ in 4 files. What came from the base branch is left out here.\n", "a force push without a change");
     check(r.status == 0 && r.err.empty() && all_files() == had, "nothing is written into the repository " + r.err);
+#ifndef _WIN32
+    {
+        // Git asks the network for the name of this machine when it has to make up an address for a commit.
+        const std::string path = std::getenv("PATH");
+        std::string real = rsu::run_process({"sh", "-c", "command -v git"}).out;
+        real.pop_back();
+        fs::create_directories(repo.dir / "bin");
+        std::ofstream(repo.dir / "bin" / "git") << "#!/bin/sh\ncase \"$*\" in *fast-import*) [ -n \"$GIT_COMMITTER_NAME\" ] && [ -n \"$GIT_COMMITTER_EMAIL\" ] || { echo no address >&2; exit 7; };; esac\nexec " << real << " \"$@\"\n";
+        fs::permissions(repo.dir / "bin" / "git", fs::perms::owner_all);
+        const char* const keys[] = {"GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"};
+        std::vector<std::string> usual;
+        for (const char* key : keys) usual.push_back(std::getenv(key) ? std::getenv(key) : ""), rsu::set_env(key, "");
+        set_env("PATH", (repo.dir / "bin").string() + ":" + path);
+        const auto same = run({"--since", v1}, b1, v2);
+        set_env("PATH", path);
+        for (size_t i = 0; i < 2; ++i) rsu::set_env(keys[i], usual[i]);
+        check(same.out == r.out && same.err.empty(), "git needs no address for its commits: " + same.err);
+    }
+#endif
     is(run({"--since", v2}, b1, v2).out, "rsUnseen: since " + v2.substr(0, 10) + ", now " + v2.substr(0, 10) + "\nThis is the same version as before.\n", "the same version");
 
     // Changes that came with the force push: in a file of both, in one that only the base branch changed, and one that the author took back.
