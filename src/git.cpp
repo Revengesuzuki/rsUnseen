@@ -376,7 +376,9 @@ ProcessResult Git::run(const std::vector<std::string>& args, const std::string& 
     if (!folder_) return run_process(args, input);
     // The folder is no repository of the user, so nothing that says where theirs is or how it is set up counts here.
     const Env env({{"GIT_DIR", ""}, {"GIT_COMMON_DIR", ""}, {"GIT_WORK_TREE", ""}, {"GIT_NAMESPACE", ""}, {"GIT_OBJECT_DIRECTORY", ""}, {"GIT_ALTERNATE_OBJECT_DIRECTORIES", ""}, {"GIT_CEILING_DIRECTORIES", ""},
-                   {"GIT_CONFIG", ""}, {"GIT_CONFIG_PARAMETERS", ""}, {"GIT_CONFIG_COUNT", ""}, {"GIT_CONFIG_NOSYSTEM", "1"}, {"GIT_CONFIG_GLOBAL", kNothing}});
+                   {"GIT_CONFIG", ""}, {"GIT_CONFIG_PARAMETERS", ""}, {"GIT_CONFIG_COUNT", ""}, {"GIT_CONFIG_NOSYSTEM", "1"}, {"GIT_CONFIG_GLOBAL", kNothing},
+                   // Without these git makes up an address from the name of this machine, and can ask the network for it.
+                   {"GIT_COMMITTER_NAME", "rsUnseen"}, {"GIT_COMMITTER_EMAIL", "none"}});
     return run_process(args, input);
 }
 
