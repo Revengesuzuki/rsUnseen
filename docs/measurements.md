@@ -11,6 +11,9 @@ All of the code was read again on 1 January 2027. Each mistake in it got a test 
 - 60 random histories with 2,025 changes, compared with a calculation of its own. No difference.
 - A history with Git LFS pointers in a repository whose settings ask for a filter that always fails. The pointers are listed, and the filter was never started.
 
+The check for harm on Linux showed one question to the DNS server of the machine, for its own name. It came from `git fast-import` with `--since`, and
+only without a name and an address in the settings of git. 3.1.0 gives git a made up address, and a trace shows no connection any more.
+
 Not tried: a history as long as the one of the Linux kernel, a real project that keeps its files in Git LFS, and the `since` steps of the action after a real force push.
 
 ## The history of a project, 3.0.0
