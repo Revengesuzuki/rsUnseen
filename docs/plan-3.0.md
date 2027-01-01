@@ -5,12 +5,12 @@ get a small number. The list below was done by 31 December 2026 and is in 0.19.3
 
 ## Next
 
-Nothing large is planned after 3.0.0. If GitHub changes the page, the rules follow, and that is a small number.
-
-Each one comes out only when the tests, a review and the check for harm pass with its code, and after it was tried on real projects.
+Nothing. The program is complete with 3.1.0, and no new features are planned. If GitHub changes the page, the rules can follow with a small number.
+What the program does not do is in the README and under "Not possible so far" and "Decided" below.
 
 ## Done
 
+- 3.1.0: a review of all of the code, and corrections only, see the [list of changes](../CHANGELOG.md).
 - 3.0.0: `--audit`, what the pages of all merged changes of a project left out. It says "the page does not show this", and never that something is harmful. The largest risk
   was the time, so that came first: git reads 9,400 changes in 12 s when it gets them all at once, and one report for each would have taken more than a quarter of an hour. The first trial listed
   changes, and most of what it found was gone from the projects since then. So the list goes by the files of today.
