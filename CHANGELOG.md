@@ -17,6 +17,7 @@ Corrections after a review of all of the code. There is nothing new in it.
   another one.
 - A file that moved into `vendor/` together with its new Go module could be an error, when a package with a longer name stood before it in `vendor/modules.txt`.
 - In a clone made with `--filter` the program says how to get the missing files, also when git speaks another language than English.
+- With `--since`, git could ask the DNS server of your machine for the name of the machine itself, when no name and address are set in the settings of git. Nothing of the project was in it. It does not ask any more.
 - The action left an empty page behind when the check could not be done. There is none now.
 - Two versions of the action in the same job work. The second one could not be compiled.
 
